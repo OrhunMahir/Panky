@@ -70,6 +70,7 @@ def submission(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "page_count", lambda pdf: 1)
     monkeypatch.setattr(run, "read_page", lambda pdf, page: (PAGE, True))
     monkeypatch.setattr(run, "triggered", lambda reasons, raw: False)  # no second look (panky.reread): no PDF here
+    monkeypatch.setattr(run.region, "triggered", lambda decision, raw: False)  # no third look either
 
     def start(answer, *options):
         monkeypatch.setattr(httpx, "post", lambda url, json, **_: answer(json["model"]))
