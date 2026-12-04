@@ -66,5 +66,6 @@ def chat(messages: list[dict], model: str | None = None, schema: dict | None = N
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with LOG_FILE.open("a") as log:
         log.write(json.dumps({"model": body["model"], "request": key, "seconds": round(time.time() - start, 2),
-                              "usage": data.get("usage")}) + "\n")
+                              "usage": data.get("usage"),
+                              "budget_remaining": response.headers.get("x-keera-budget-remaining")}) + "\n")
     return content

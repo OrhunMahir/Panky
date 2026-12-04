@@ -26,9 +26,13 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out", default=None)
     ap.add_argument("--images", action="store_true", help="also send the page images to Apertus")
+    ap.add_argument("--ids", default=None, help="file with one invoice id per line (e.g. make split-ids SPLIT=dev)")
     args = ap.parse_args()
 
     files = sorted((DATA / args.split).glob("*.pdf"))
+    if args.ids:
+        wanted = set(Path(args.ids).read_text().split())
+        files = [f for f in files if f.stem in wanted]
     if args.limit:
         files = files[: args.limit]
     rec = Records.load(DATA / "elsinore.sqlite")
