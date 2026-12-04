@@ -20,9 +20,20 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
 | [`rule_review_round1.md`](rule_review_round1.md) | First rule review (16 rule gaps at `5c90244`) | superseded by v10/v11 |
 | [`B6_license_audit.md`](B6_license_audit.md) | Licence and sovereignty audit of every dependency and model | done at `8962efa`, redo grep on final commit |
-| [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | no answer yet |
+| [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 14:51 — Artificialy answered on Discord (for everyone)
+- Q2 (patched field): **report the printed fields**, i.e. what is visible, not the original underneath. This is our
+  rule already: extract as printed; covered or unreadable → null (which refuses the invoice).
+- Q1, Q3–Q7: "figure out the cases from data analysis". Our data-driven answers stand; they are in TEAM_PLAN §8
+  and match decide v11. Nothing in the rules changes.
+- **Ask (Orhun), check only:** `QR_NOTE` in `extract.py` tells Apertus to prefer the QR digits for IBAN, reference
+  and amount unless the printed text clearly differs, and `on_page` counts the QR payload as page text. On a patched
+  invoice that could return the QR value instead of the printed one. Look at the 3 train invoices whose QR amount
+  differs from the answer; if their answer is the printed value and we return the QR value, the note should say
+  "printed text wins". Do not change it without `make eval`.
 
 ### Fri 4 Dec, 13:35 — final numbers for the report (from Julien)
 - Final = `main` 9b22ad8 = decide v11, 70B + 8B fallback: **dev 0.975, holdout 0.977**. Kaggle public **0.94656**, the
@@ -89,6 +100,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | For | Ask | Since |
 |---|---|---|
 | Orhun | Rule 7d: commit Julien's LLM cache (a) or rerun and commit yours (b) | Fri 13:35 |
+| Orhun | Check `QR_NOTE` / `on_page` against Artificialy's Q2 answer (printed fields win) on the 3 QR-amount mismatches | Fri 14:51 |
 | Team | Select both final picks explicitly on Kaggle (#1 v11, #2 v10 proposed) | Fri 13:35 |
 | Ulaş | Remove `iban_differs_from_records:usual` from the demo | Fri 13:35 |
 | Julien | Final-run rows (9b22ad8) in `eval/runs.csv`, if not pushed yet | Fri 13:35 |
