@@ -1,6 +1,7 @@
 """Apertus reads the fields off the page images of one invoice."""
 
 import base64
+import datetime
 import io
 import json
 import re
@@ -58,12 +59,16 @@ def page_images(pdf: pdfium.PdfDocument, scale: float = 1.5, max_side: int = 140
     return urls
 
 
+def compact(text: str | None) -> str | None:
+    return re.sub(r"\s+", "", text) or None if text else None
+
+
 def parse_amount(text: str | None) -> float | None:
     """'Fr. 66'847.31', '1.234,50 €', '66 847.31' -> float."""
     if not text:
         return None
     s = re.sub(r"[^\d.,'’\s-]", "", text).strip()
-    s = re.sub(r"['’\s]", "", s)
+    s = re.sub(r"['’\s]", "", s).strip(".,")
     if "," in s and "." in s:
         s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
     elif "," in s:
@@ -75,21 +80,59 @@ def parse_amount(text: str | None) -> float | None:
         return None
 
 
+MONTHS = {m: i for i, names in enumerate([
+    "jan janvier januar gennaio january jänner", "feb fevrier février februar febbraio february",
+    "mar mars märz maerz marzo march", "apr avril april aprile", "mai may maggio",
+    "jun juin juni giugno june", "jul juillet juli luglio july", "aug août aout august agosto",
+    "sep sept septembre september settembre", "oct octobre oktober ottobre october",
+    "nov novembre november", "dec déc decembre décembre dezember dicembre december"], 1)
+    for m in names.split()}
+
+
+def parse_date(text: str | None) -> str | None:
+    """ISO, 19.07.24, 19/07/2024, '1 aprile 2025', '4. Dezember 2025', 'December 4, 2025' -> YYYY-MM-DD."""
+    if not text:
+        return None
+    t = text.strip().lower()
+    if m := re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", t):
+        y, mo, d = map(int, m.groups())
+    elif m := re.search(r"(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{2,4})", t):
+        d, mo, y = map(int, m.groups())
+    elif m := re.search(r"(\d{1,2})\.?\s*([a-zéûä]+)\.?\s*(\d{4})", t):
+        d, y, mo = int(m.group(1)), int(m.group(3)), MONTHS.get(m.group(2))
+    elif m := re.search(r"([a-zéûä]+)\.?\s*(\d{1,2}),?\s*(\d{4})", t):
+        mo, d, y = MONTHS.get(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        return None
+    if mo is None:
+        return None
+    y = y + 2000 if y < 100 else y
+    try:
+        return datetime.date(y, mo, d).isoformat()
+    except ValueError:
+        return None
+
+
+def normalize_uid(text: str | None) -> str | None:
+    """Every UID in the answers is written CHE-123.456.789; keep the 9 digits, drop MWST/TVA/IVA."""
+    if not text:
+        return None
+    digits = re.sub(r"\D", "", text)
+    return f"CHE-{digits[:3]}.{digits[3:6]}.{digits[6:]}" if len(digits) == 9 else text
+
+
 def to_extraction(raw: dict) -> InvoiceExtraction:
     """The flat answer of the model, as the scored model; a value that does not fit becomes null."""
-    def date(v):
-        return v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None
-
     currency = (raw.get("currency") or "").upper().strip()
     country = (raw.get("issuer_country") or "").upper().strip()
     data = {
         "number": raw.get("number"),
-        "issued_on": date(raw.get("issued_on")),
-        "due_on": date(raw.get("due_on")),
+        "issued_on": parse_date(raw.get("issued_on")),
+        "due_on": parse_date(raw.get("due_on")),
         "currency": currency if currency in ("CHF", "EUR") else None,
         "issuer": {
             "name": raw.get("issuer_name"),
-            "uid": raw.get("issuer_uid"),
+            "uid": normalize_uid(raw.get("issuer_uid")),
             "address": {
                 "street": raw.get("issuer_street"),
                 "house_number": raw.get("issuer_house_number"),
@@ -100,7 +143,7 @@ def to_extraction(raw: dict) -> InvoiceExtraction:
         },
         "subtotal": parse_amount(raw.get("subtotal")),
         "total": parse_amount(raw.get("total")),
-        "payment": {"iban": raw.get("iban"), "reference": raw.get("reference")},
+        "payment": {"iban": compact(raw.get("iban")), "reference": compact(raw.get("reference"))},
     }
     try:
         return InvoiceExtraction.model_validate(data)

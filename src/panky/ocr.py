@@ -74,7 +74,7 @@ if __name__ == "__main__":  # fill the OCR cache for all invoices: uv run python
     from concurrent.futures import ProcessPoolExecutor
 
     files = sorted(Path("data/train").glob("*.pdf")) + sorted(Path("data/test").glob("*.pdf"))
-    with ProcessPoolExecutor(max(1, (os.cpu_count() or 4) - 2)) as pool:
+    with ProcessPoolExecutor(int(os.environ.get("OCR_WORKERS", "3"))) as pool:
         for i, _ in enumerate(pool.map(_warm, files), 1):
             if i % 50 == 0:
                 print(i, "done", flush=True)

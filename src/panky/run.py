@@ -35,7 +35,7 @@ def main() -> None:
     def one(path: Path) -> dict:
         try:
             x, raw = extract(path, model=args.model, images=args.images)
-        except Exception as error:  # one bad invoice must not stop the run; it is reported below
+        except Exception as error:  # noqa: BLE001 - one bad invoice must not stop the run; it is reported below
             return {"id": path.stem, "error": repr(error)}
         disposition, reasons = decide(x, rec)
         return {"id": path.stem, "extraction": x, "raw": raw, "disposition": disposition, "reasons": reasons}
