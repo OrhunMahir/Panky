@@ -167,6 +167,55 @@ def document_text(pdf_path: Path) -> str:
     return "\n\n".join(f"[page {i + 1}]\n{text}" for i, (text, _) in enumerate(pages))
 
 
+VIEW = "view1"  # the second view of a page (view_text): part of its cache key, apart from the first reading's
+VIEW_SCALE = 4.5  # a higher resolution than read_page's 3.0
+
+
+def skew(image: np.ndarray) -> float:
+    """The angle in degrees by which the text lines of a page are tilted: the median slope of the wide line boxes
+    the OCR detects (0 when it finds too few)."""
+    found = engine()(image)
+    angles = []
+    for box in found.boxes if found.boxes is not None else []:
+        (x0, y0), (x1, y1) = box[0], box[1]
+        width, height = abs(x1 - x0), abs(float(box[3][1]) - float(box[0][1]))
+        if width > 3 * max(height, 1):
+            angles.append(float(np.degrees(np.arctan2(y1 - y0, x1 - x0))))
+    return float(np.median(angles)) if len(angles) >= 5 else 0.0
+
+
+def view(image: np.ndarray) -> np.ndarray:
+    """Another view of a page for a second reading: grey, contrast stretched, and turned straight when its
+    lines are tilted by more than a third of a degree."""
+    from PIL import Image, ImageOps
+
+    grey = ImageOps.autocontrast(Image.fromarray(image).convert("L"), cutoff=1)
+    angle = skew(image)
+    if 0.33 < abs(angle) < 15:
+        grey = grey.rotate(angle, resample=Image.BICUBIC, expand=True, fillcolor=255)
+    return np.array(grey.convert("RGB"))
+
+
+def view_text(pdf_path: Path) -> str:
+    """The pages read a second time, from another view (higher resolution, straightened, more contrast) than
+    document_text. Used only to read a field again before an invoice is refused for it (panky.reread)."""
+    pages = []
+    for index in range(page_count(pdf_path)):
+        name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{READER}:{VIEW}"
+        cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
+        if cached.exists():
+            text = json.loads(cached.read_text())["text"]
+        else:
+            text = read(view(render(pdf_path, index, VIEW_SCALE)))
+            if text.strip():
+                CACHE.mkdir(parents=True, exist_ok=True)
+                partial = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+                partial.write_text(json.dumps({"text": text}))
+                partial.replace(cached)
+        pages.append(f"[page {index + 1}]\n{text}")
+    return "\n\n".join(pages)
+
+
 def _warm(path: Path) -> str:
     document_text(path)
     return path.stem

@@ -16,6 +16,7 @@ import pandas as pd
 from .decide import Records, corrected, decide_all
 from .extract import extract, kept
 from .ocr import document_text
+from .reread import ask, redecided, triggered
 
 DATA = Path("data")
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -90,13 +91,29 @@ def main() -> None:
     # Decide once every invoice is read: the rules check the fields against the OCR text.
     texts = [document_text(f) if "extraction" in r else "" for f, r in zip(files, results, strict=True)]
     decisions = decide_all([(r.get("extraction"), t) for r, t in zip(results, texts, strict=True)], rec)
-    for r, t, (disposition, reasons) in zip(results, texts, decisions, strict=True):
+
+    # Read again before refusing for a reading problem only (panky.reread); recorded in raw["_reread"].
+    def second_look(i: int) -> None:
+        r, (_, reasons) = results[i], decisions[i]
+        if "extraction" in r and triggered(reasons, r["raw"]):
+            try:
+                r["raw"]["_reread"] = ask(files[i], r["extraction"], r["raw"], texts[i], reasons, model=args.model)
+            except Exception as error:  # noqa: BLE001 - no second look: the refusal stands
+                r["raw"]["_reread"] = {"error": repr(error)}
+
+    with ThreadPoolExecutor(args.workers) as pool:
+        list(pool.map(second_look, range(len(results))))
+    for r, t, decision in zip(results, texts, decisions, strict=True):
+        keep = kept(r["raw"]) if "extraction" in r else frozenset()
+        if "extraction" in r:
+            r["extraction"], t, decision, keep = redecided(r["raw"], r["extraction"], t, decision, rec)
+        disposition, reasons = decision
         # reasons that are no scored field: VAT arithmetic, text addressed to the reader (extract.signals)
         reasons = reasons + r.get("raw", {}).get("_signals", [])
         r["disposition"], r["reasons"] = ("not_pay" if reasons else disposition), reasons
         if "extraction" in r:
             # a printed value is written over the reading only where Apertus chose it (extract.confirm_with_page)
-            r["extraction"] = corrected(r["extraction"], t, keep=kept(r["raw"]))
+            r["extraction"] = corrected(r["extraction"], t, keep=keep)
 
     errors = [r for r in results if "error" in r]
     for r in errors:

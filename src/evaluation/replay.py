@@ -18,6 +18,7 @@ import pandas as pd
 from panky.decide import Records, corrected, decide_all
 from panky.extract import kept, to_extraction
 from panky.ocr import document_text
+from panky.reread import redecided
 
 from .common import DATA_DIR
 
@@ -34,14 +35,16 @@ def replay(detail: Path, out: Path, records: Records | None = None, text=documen
     records = records or Records.load(DATA_DIR / "elsinore.sqlite")
     decisions = decide_all(list(zip(readings, texts, strict=True)), records)
     table = []
-    for row, reading, page, (disposition, reasons) in zip(
-        rows, readings, texts, decisions, strict=True
-    ):
+    for row, reading, page, decision in zip(rows, readings, texts, decisions, strict=True):
+        keep = kept(row["raw"]) if reading else frozenset()
+        if reading:  # the second reading before a refusal, as panky.run (panky.reread)
+            reading, page, decision, keep = redecided(row["raw"], reading, page, decision, records)
+        disposition, reasons = decision
         signals = row.get("raw", {}).get("_signals", [])  # as panky.run: any signal means not_pay
         table.append(
             {
                 "id": row["id"],
-                "extraction": corrected(reading, page, keep=kept(row["raw"])).model_dump_json()
+                "extraction": corrected(reading, page, keep=keep).model_dump_json()
                 if reading
                 else "{}",
                 "disposition": "not_pay" if reasons or signals else disposition,
