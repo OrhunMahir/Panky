@@ -394,3 +394,22 @@ def test_a_qr_code_that_pays_an_account_the_page_does_not_print_is_a_signal():
     assert not extract.qr_iban_not_printed(bill("CH9300762011623852957"), printed.replace("5295 7", "5295 1"))
     # the OCR took a 0 for an O: still the same account
     assert not extract.qr_iban_not_printed(bill("CH9300762011623852957"), printed.replace("0076", "OO76"))
+
+
+def test_a_total_read_equal_to_the_net_is_dropped_when_no_total_line_is_printed(monkeypatch):
+    page = "Dettaglio IVA   Imponibile   12 735.00\n0%   12 735.00   0.00"
+    raw = _raw(subtotal="12735.00", total="12735.00")
+    asked = []
+    monkeypatch.setattr(extract, "chat", lambda m, **k: asked.append(m) or json.dumps({"value": None}))
+    x, raw = extract.confirm_gross_total(extract.to_extraction(raw), raw, page, None)
+    assert x.total is None and raw["_gross_total"] is None and len(asked) == 1
+    # a printed total line keeps the reading
+    raw = _raw(subtotal="12735.00", total="12735.00")
+    monkeypatch.setattr(extract, "chat", lambda m, **k: json.dumps({"value": "CHF 12'735.00"}))
+    x, raw = extract.confirm_gross_total(extract.to_extraction(raw), raw, page + "\nTotale CHF 12'735.00", None)
+    assert x.total == 12735.0
+    # total and net differ: no question
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: pytest.fail("no question expected"))
+    raw = _raw(subtotal="100.00", total="108.10")
+    x, _ = extract.confirm_gross_total(extract.to_extraction(raw), raw, page, None)
+    assert x.total == 108.1
