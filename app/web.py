@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import drafts
+import repaint
 import results
 import translate
 import tricks
@@ -286,23 +287,40 @@ def waiting(request: Request) -> Response:
 
 
 @lru_cache(maxsize=200)
-def page_jpeg(invoice_id: str, page: int, language: str = "") -> bytes:
-    """A page as it is, or with its text in another language."""
-    buffer, pdf = io.BytesIO(), results.find_pdf(invoice_id)
+def page_jpeg(invoice_id: str, page: int) -> bytes:
+    return jpeg(Image.fromarray(ocr.render(results.find_pdf(invoice_id), page, 2.0)))
+
+
+@lru_cache(maxsize=200)
+def translated_page(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
+    """The page with its text in another language, and where its lines are now."""
+    pdf = results.find_pdf(invoice_id)
     image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
-    if language:
-        original = translate.invoice_language(read_pages(pdf))
-        translate.paint(image, RESULTS[invoice_id], page_boxes(pdf, page), original, language)
-    image.save(buffer, "JPEG", quality=85)
+    original = translate.invoice_language(read_pages(pdf))
+    boxes = page_boxes(pdf, page)
+    boxes = repaint.paint(image, RESULTS[invoice_id], boxes, original, language)
+    return jpeg(image), boxes
+
+
+def jpeg(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, "JPEG", quality=88)
     return buffer.getvalue()
+
+
+def wanted_language(request: Request) -> str:
+    language = request.query_params.get("to", "")
+    return language if language in words.LANGUAGES else ""
 
 
 def page_image(request: Request) -> Response:
     result, page = get_result(request), request.path_params["page"]
     if page >= ocr.page_count(results.find_pdf(result["id"])):
         raise HTTPException(404)
-    language = request.query_params.get("to", "")
-    image = page_jpeg(result["id"], page, language if language in words.LANGUAGES else "")
+    if language := wanted_language(request):
+        image, _ = translated_page(result["id"], page, language)
+    else:
+        image = page_jpeg(result["id"], page)
     headers = {"Cache-Control": "max-age=3600"}
     return Response(image, media_type="image/jpeg", headers=headers)
 
@@ -313,7 +331,10 @@ def read_pages(pdf: Path) -> list[list[dict]]:
 
 def invoice_marks(request: Request) -> Response:
     result = get_result(request)
-    return JSONResponse(results.marks(result, read_pages(results.find_pdf(result["id"]))))
+    pages = read_pages(results.find_pdf(result["id"]))
+    if language := wanted_language(request):
+        pages = [translated_page(result["id"], page, language)[1] for page in range(len(pages))]
+    return JSONResponse(results.marks(result, pages))
 
 
 class InTheirLanguage:

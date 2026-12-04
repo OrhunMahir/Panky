@@ -197,52 +197,110 @@ WORDS = {
     ),
     "Copy": ("Kopieren", "Copier", "Copia"),
     "Copied": ("Kopiert", "Copié", "Copiato"),
-    "Your invoice {number}": (
-        "Ihre Rechnung {number}",
-        "Votre facture {number}",
-        "La vostra fattura {number}",
-    ),
-    "Please check: invoice {number} from {vendor}": (
-        "Bitte prüfen: Rechnung {number} von {vendor}",
-        "À vérifier: facture {number} de {vendor}",
-        "Da verificare: fattura {number} di {vendor}",
-    ),
+    "Invoice {which}": ("Rechnung {which}", "Facture {which}", "Fattura {which}"),
+    "of {day}": ("vom {day}", "du {day}", "del {day}"),
     "Hello,": ("Guten Tag", "Bonjour,", "Buongiorno,"),
-    "We can’t pay your invoice {number} {about} yet.": (
-        "Ihre Rechnung {number} {about} können wir noch nicht bezahlen.",
-        "Nous ne pouvons pas encore payer votre facture {number} {about}.",
-        "Non possiamo ancora pagare la vostra fattura {number} {about}.",
+    "I can’t pay your invoice {which} yet because {problems}.": (
+        "Ich kann Ihre Rechnung {which} noch nicht bezahlen, weil {problems}.",
+        "Je ne peux pas encore payer votre facture {which}, car {problems}.",
+        "Non posso ancora pagare la vostra fattura {which} perché {problems}.",
     ),
-    "We can’t pay your invoice {number} {about}.": (
-        "Ihre Rechnung {number} {about} können wir nicht bezahlen.",
-        "Nous ne pouvons pas payer votre facture {number} {about}.",
-        "Non possiamo pagare la vostra fattura {number} {about}.",
+    "I can’t read it": (
+        "ich sie nicht lesen kann",
+        "je n’arrive pas à la lire",
+        "non riesco a leggerla",
     ),
-    "We stopped invoice {number} from {vendor} {about}. It may be fraud.": (
-        "Wir haben die Rechnung {number} von {vendor} {about} gestoppt. Es könnte Betrug sein.",
-        "Nous avons bloqué la facture {number} de {vendor} {about}. Il peut s’agir d’une fraude.",
-        "Abbiamo bloccato la fattura {number} di {vendor} {about}. Potrebbe essere una frode.",
+    "it has no invoice number": (
+        "keine Rechnungsnummer draufsteht",
+        "elle n’a pas de numéro",
+        "non ha un numero",
     ),
-    "Could you send us a corrected invoice? If you think we are wrong, just reply to this email.": (
-        "Können Sie uns eine korrigierte Rechnung senden? Falls wir uns irren, antworten Sie einfach auf diese E-Mail.",
-        "Pouvez-vous nous envoyer une facture corrigée? Si nous faisons erreur, répondez simplement à cet e-mail.",
-        "Potete inviarci una fattura corretta? Se ci sbagliamo, basta rispondere a questa e-mail.",
+    "the total is missing": ("das Total fehlt", "il manque le total", "manca il totale"),
+    "your UID is missing": (
+        "Ihre UID fehlt",
+        "il manque votre numéro IDE",
+        "manca il vostro numero IDI",
     ),
-    "If you think we are wrong, just reply to this email.": (
-        "Falls wir uns irren, antworten Sie einfach auf diese E-Mail.",
-        "Si nous faisons erreur, répondez simplement à cet e-mail.",
-        "Se ci sbagliamo, basta rispondere a questa e-mail.",
+    "the IBAN is missing": ("die IBAN fehlt", "il manque l’IBAN", "manca l’IBAN"),
+    "the IBAN isn’t valid": (
+        "die IBAN nicht gültig ist",
+        "l’IBAN n’est pas valable",
+        "l’IBAN non è valido",
     ),
-    "Could you have a look? Until then, please don’t use the contact details on the invoice.": (
-        "Können Sie das anschauen? Bitte verwenden Sie bis dahin die Kontaktangaben auf der Rechnung nicht.",
-        "Pouvez-vous regarder? D’ici là, merci de ne pas utiliser les coordonnées de la facture.",
-        "Può dare un’occhiata? Fino ad allora, non usi i contatti sulla fattura.",
+    "the VAT doesn’t add up": (
+        "die MWST nicht aufgeht",
+        "le calcul de la TVA n’est pas juste",
+        "il calcolo dell’IVA non torna",
     ),
-    "Kind regards": ("Freundliche Grüsse", "Meilleures salutations", "Cordiali saluti"),
-    "Accounts payable": (
-        "Kreditorenbuchhaltung",
-        "Comptabilité fournisseurs",
-        "Contabilità fornitori",
+    "With {rate} VAT I get {expected}, but it says {total}.": (
+        "Mit {rate} MWST komme ich auf {expected}, drauf steht aber {total}.",
+        "Avec {rate} de TVA, j’arrive à {expected}, mais la facture indique {total}.",
+        "Con l’IVA al {rate} mi risulta {expected}, ma c’è scritto {total}.",
+    ),
+    "Could you send me a corrected one?": (
+        "Können Sie mir bitte eine korrigierte schicken?",
+        "Pouvez-vous m’en envoyer une corrigée?",
+        "Potete mandarmene una corretta?",
+    ),
+    "We already paid your invoice {which} on {day}.": (
+        "Ihre Rechnung {which} haben wir schon am {day} bezahlt.",
+        "Nous avons déjà payé votre facture {which} le {day}.",
+        "Abbiamo già pagato la vostra fattura {which} il {day}.",
+    ),
+    "We already paid your invoice {which}.": (
+        "Ihre Rechnung {which} haben wir schon bezahlt.",
+        "Nous avons déjà payé votre facture {which}.",
+        "Abbiamo già pagato la vostra fattura {which}.",
+    ),
+    "If this is a new one, could you send it again with its own number?": (
+        "Falls das eine neue ist, können Sie sie bitte nochmals mit einer eigenen Nummer schicken?",
+        "Si c’en est une nouvelle, pouvez-vous la renvoyer avec son propre numéro?",
+        "Se questa è nuova, potete rimandarla con un suo numero?",
+    ),
+    "Could you take a look at invoice {which} from {vendor} {total}?": (
+        "Können Sie sich bitte die Rechnung {which} von {vendor} {total} anschauen?",
+        "Pouvez-vous jeter un œil à la facture {which} de {vendor} {total}?",
+        "Può dare un’occhiata alla fattura {which} di {vendor} {total}?",
+    ),
+    "We don’t have this vendor in our records.": (
+        "Dieser Lieferant ist bei uns nicht erfasst.",
+        "Ce fournisseur n’est pas dans nos données.",
+        "Questo fornitore non è nei nostri dati.",
+    ),
+    "This vendor is on our blacklist.": (
+        "Dieser Lieferant steht auf unserer Sperrliste.",
+        "Ce fournisseur est sur notre liste noire.",
+        "Questo fornitore è nella nostra lista nera.",
+    ),
+    "The IBAN isn’t the one we normally pay to.": (
+        "Die IBAN ist nicht die, auf die wir sonst zahlen.",
+        "L’IBAN n’est pas celui que nous utilisons d’habitude.",
+        "L’IBAN non è quello che usiamo di solito.",
+    ),
+    "There is text on it that tells our AI to pay.": (
+        "Darauf steht Text, der unserer KI sagt, sie soll zahlen.",
+        "Un texte y demande à notre IA de payer.",
+        "C’è un testo che dice alla nostra IA di pagare.",
+    ),
+    "The QR code doesn’t match what is printed.": (
+        "Der QR-Code passt nicht zum gedruckten Text.",
+        "Le code QR ne correspond pas au texte imprimé.",
+        "Il codice QR non corrisponde al testo stampato.",
+    ),
+    "I’ve put it on hold. Please don’t use the contact details on it, they could be fake.": (
+        "Ich habe sie vorerst gestoppt. Bitte die Kontaktangaben darauf nicht verwenden, sie könnten gefälscht sein.",
+        "Je l’ai mise en attente. Merci de ne pas utiliser les coordonnées indiquées, elles pourraient être fausses.",
+        "L’ho messa in attesa. Per favore non usi i contatti indicati, potrebbero essere falsi.",
+    ),
+    "Thanks and best regards": (
+        "Danke und freundliche Grüsse",
+        "Merci et meilleures salutations",
+        "Grazie e cordiali saluti",
+    ),
+    "Accounts payable, Elsinore Research AG": (
+        "Kreditorenbuchhaltung, Elsinore Research AG",
+        "Comptabilité fournisseurs, Elsinore Research AG",
+        "Contabilità fornitori, Elsinore Research AG",
     ),
     # Checks
     "Invoice could be read": ("Rechnung ist lesbar", "Facture lisible", "Fattura leggibile"),

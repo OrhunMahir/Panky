@@ -52,10 +52,14 @@ function press(button, scroll = true) {
   }
 }
 
+// Where things are on the page depends on its language, as a translated line has another length.
+const findMarks = () =>
+  fetch(document.querySelector(".pages").dataset.marks + new URL(pages[0].querySelector("img").src).search)
+    .then((response) => response.json());
+
 // The pages have to be loaded first: until then their height, and so the place to scroll to, is wrong.
 const loaded = pages.map((page) => page.querySelector("img").decode().catch(() => {}));
-const answer = fetch(document.querySelector(".pages").dataset.marks).then((response) => response.json());
-Promise.all([answer, ...loaded])
+Promise.all([findMarks(), ...loaded])
   .then(([found]) => {
     marks = found;
     for (const button of buttons) {
@@ -78,12 +82,15 @@ document.addEventListener("keydown", (event) => {
 
 // The invoice in the worker's language, or as it was printed.
 const original = document.getElementById("original");
-original?.addEventListener("click", () => {
+original?.addEventListener("click", async () => {
   const images = pages.map((page) => page.querySelector("img"));
   const translated = images[0].src.includes("?");
   for (const image of images)
     image.src = image.src.split("?")[0] + (translated ? "" : `?to=${original.dataset.lang}`);
   [original.textContent, original.dataset.other] = [original.dataset.other, original.textContent];
+  marks = await findMarks();
+  const pressed = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
+  if (pressed) press(pressed, false);
 });
 
 // The email: what the worker writes is kept until the browser tab is closed.

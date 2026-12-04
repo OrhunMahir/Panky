@@ -55,8 +55,7 @@ def test_every_text_of_the_site_is_there_in_all_languages():
     used = {text for _, text in re.findall(r"""\bt\(\s*(["'])(.+?)\1\s*[,)]""", code)}
     used |= {*results.EXPLANATIONS.values(), *results.TAGS.values(), *results.CHECKS}
     used |= set(tricks.TRICKS.values())
-    email = Path(drafts.__file__).read_text(encoding="utf-8")
-    used |= set(re.findall(r'(?:subject|start|end) = "(.+?)"', email))
+    used |= {*drafts.PROBLEMS.values(), *drafts.SUSPICIONS.values()}
     assert len(used) > 80
     assert used - set(words.WORDS) == set()
     for english, others in words.WORDS.items():
@@ -80,19 +79,29 @@ RESULT = {
 def test_the_email_is_in_the_language_of_the_vendor_but_a_possible_fraudster_gets_none():
     honest = drafts.email(RESULT | {"reasons": ["missing:iban"]}, "de")
     assert [text["language"] for text in honest["texts"]] == ["de", "en"]
-    assert "CHF 1’500.00" in honest["texts"][0]["text"]
-    assert "Die IBAN fehlt." in honest["texts"][0]["text"]
+    start = "Ich kann Ihre Rechnung 00045 noch nicht bezahlen, weil die IBAN fehlt."
+    assert start in honest["texts"][0]["text"]
     fraud = drafts.email(RESULT | {"reasons": ["missing:iban", "injection:x"]}, "de")
     assert fraud["fraud"] and [text["language"] for text in fraud["texts"]] == ["en"]
 
 
-def test_a_translation_never_changes_a_number(monkeypatch):
+def test_only_words_are_translated_and_values_keep_their_place(monkeypatch):
+    names = ("Muster AG", "Dorfweg")
+    assert (
+        translate.template("RÉF. DE PAIEMENT: RF88 4405 3299 9789", names)[0]
+        == "RÉF. DE PAIEMENT: {1}"
+    )
+    assert (
+        translate.template("Muster AG · Dorfweg 3 · UID: CHE-123.456.789", names)[0]
+        == "{1} · UID: {2}"
+    )
     line = "Zahlbar innert 30 Tagen: CHF 1'200.50"
-    key, numbers = translate.template(line)
-    assert numbers == ["30", "1'200.50"]
+    key, places = translate.template(line)
+    assert [line[start:end] for start, end in places] == ["30", "1'200.50"]
     assert translate.same_numbers(key, "CHF {2} due in {1} days")
     assert not translate.same_numbers(key, "CHF {2} due in 60 days")
     known = {"de-en": {key: "CHF {2} due in {1} days"}}
     monkeypatch.setattr(translate, "translations", lambda: known)
-    assert translate.translated(line, "de", "en") == "CHF 1'200.50 due in 30 days"
-    assert translate.translated("SUBTOTAL", "en", "de") == "ZWISCHENSUMME"
+    assert translate.translated(line, (), "de", "en") == "CHF {2} due in {1} days"
+    assert translate.translated("Zwischensumme", (), "de", "en") == "Subtotal"
+    assert translate.translated("CH-4052 Basel", (), "de", "en") is None
