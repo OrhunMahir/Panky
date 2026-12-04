@@ -423,12 +423,66 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
         if answer in dates_on_page(text) and not (extraction.issued_on and answer < extraction.issued_on.isoformat()):
             raw["due_on"] = answer
             extraction = to_extraction(raw)
+    # Every training invoice prints its issuer's name and full address and its currency. One of them that the
+    # first pass left empty gets the focused question too (Apertus answers; nothing is filled in by code).
+    overlooked = [key for key in ALWAYS_PRINTED if not (raw.get(key) or "").strip()]
+    for key in overlooked:
+        answer = reask(key, prompt, model)
+        if answer and answer.strip().lower() not in NULLS:
+            raw[key] = answer
+    if overlooked:
+        raw["_overlooked"] = overlooked
+        extraction = to_extraction(raw)
+    extraction, raw = repair_dates(extraction, raw, text)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
     raw["_signals"] = signals(raw, text, page, bill)
     extraction, raw = confirm_with_page(extraction, raw, prompt, text, model)
     extraction, raw = confirm_gross_total(extraction, raw, text, model)
     extraction, raw = correct_by_qr(extraction, raw, bill)
     return extraction, raw
+
+
+ALWAYS_PRINTED = ("issuer_name", "issuer_street", "issuer_house_number", "issuer_zip", "issuer_city",
+                  "issuer_country", "currency")
+PAYMENT_TERMS = (10, 14, 20, 30, 45, 60)  # days from the invoice date to the due date, on every training invoice
+
+
+def repair_dates(extraction: InvoiceExtraction, raw: dict, text: str) -> tuple[InvoiceExtraction, dict]:
+    """The invoice date and the due date, held to the payment terms Apertus read.
+
+    Every training invoice is due 10, 14, 20, 30, 45 or 60 days after its date. When Apertus read such terms and
+    its two dates are not that far apart, one of them is another date of the page: a delivery date from the next
+    column, or a due date it computed wrong. The date the terms point to is taken when the page prints it: the
+    invoice date plus the terms as the due date, or the due date minus the terms as the invoice date, or (only
+    when neither fits) the date read as due date as the invoice date, with the printed date the terms then give.
+    Exactly one of these must fit. Without terms nothing is changed: guessing among the six terms made a right
+    date wrong on the damaged copies (dev: 5 dates corrected, damaged copies: 4, none made wrong).
+    Code only does the date arithmetic on Apertus's readings and takes dates the page prints.
+    raw["_dates_repaired"] records the readings it replaced."""
+    match = re.search(r"\d{1,3}", str(raw.get("payment_terms_days") or ""))
+    terms = int(match.group()) if match else None
+    if terms not in PAYMENT_TERMS:
+        return extraction, raw
+    issued, due = parse_date(raw.get("issued_on")), parse_date(raw.get("due_on"))
+    day, span = datetime.date.fromisoformat, datetime.timedelta(days=terms)
+    if issued and due and day(due) - day(issued) == span:
+        return extraction, raw
+    printed = dates_on_page(text)
+    kept_both = set()
+    if issued and (day(issued) + span).isoformat() in printed:
+        kept_both.add((issued, (day(issued) + span).isoformat()))
+    if due and (day(due) - span).isoformat() in printed:
+        kept_both.add(((day(due) - span).isoformat(), due))
+    shifted = set()
+    if due and due in printed and (day(due) + span).isoformat() in printed:
+        shifted.add((due, (day(due) + span).isoformat()))
+    found = kept_both if kept_both else shifted
+    if len(found) != 1:
+        return extraction, raw
+    new_issued, new_due = found.pop()
+    raw["_dates_repaired"] = {"issued_on": raw.get("issued_on"), "due_on": raw.get("due_on")}
+    raw["issued_on"], raw["due_on"] = new_issued, new_due
+    return to_extraction(raw), raw
 
 
 QR_TEXT = {  # raw key: field of the QR bill that holds the same value, character for character
