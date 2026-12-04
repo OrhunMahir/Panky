@@ -95,18 +95,61 @@ def rf_reference_valid(ref: str) -> bool:
 
 
 def normalize_reference(text: str | None) -> str | None:
-    """Keep only a well-formed QR or RF reference; descriptions and delivery notes are not references."""
+    """Keep only a well-formed QR or RF reference; descriptions and delivery notes are not references.
+
+    The QR slip prints the reference twice, so an answer may hold it twice: a valid first 27 digits win.
+    An OCR 'O' in the two check digits of an RF reference is a 0.
+    """
     ref = compact(text)
     if not ref:
         return None
-    if re.fullmatch(r"\d{27}", ref) or re.fullmatch(r"(?i)RF\d{2}[A-Z0-9]{1,21}", ref):
-        return ref.upper()
+    ref = ref.upper()
+    if re.fullmatch(r"RF[0-9O]{2}[A-Z0-9]{1,21}", ref):
+        return "RF" + ref[2:4].replace("O", "0") + ref[4:]
+    if re.fullmatch(r"\d{27}", ref):
+        return ref
+    if re.fullmatch(r"\d{28,}", ref) and qr_reference_valid(ref[:27]):
+        return ref[:27]
     return None
 
 
 def normalize_number(text: str | None) -> str | None:
+    """The invoice number without the words around it ('Fattura N. 00008' -> '00008', 'r 2025-0001')."""
     text = clean(text)
-    return NUMBER_PREFIX.sub("", text).strip() or None if text else None
+    if not text:
+        return None
+    for _ in range(3):
+        text = NUMBER_PREFIX.sub("", text).strip()
+    text = re.sub(r"^r\.?\s+(?=\d)", "", text)  # the 'N' of 'Nr' lost by OCR
+    return text or None
+
+
+IBAN_LENGTHS = {"CH": 21, "LI": 21, "DE": 22, "AT": 20, "IT": 27, "FR": 27, "LU": 20, "IE": 22, "NL": 18,
+                "BE": 16, "GB": 22, "ES": 24, "PT": 25, "MC": 27, "SM": 27}
+
+
+def normalize_iban(text: str | None) -> str | None:
+    """An IBAN: two letters, two digits, the account. A UID or a reference in its place becomes null;
+    letters stuck to the end of a known country's IBAN are cut to that country's length."""
+    s = compact(text)
+    if not s:
+        return None
+    s = re.sub(r"^IBAN:?", "", s.upper())
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", s):
+        return None
+    n = IBAN_LENGTHS.get(s[:2])
+    return s[:n] if n and len(s) > n else s
+
+
+def normalize_name(text: str | None) -> str | None:
+    """'Bianchi &Ruffoni SA' -> 'Bianchi & Ruffoni SA'; an OCR 'I' in the legal forms S.r.l. / S.à r.l."""
+    text = clean(text)
+    if not text:
+        return None
+    text = re.sub(r"\s*&\s*", " & ", text)
+    text = re.sub(r"\b(S\.\s?r\.\s?)I\.", r"\1l.", text)
+    text = re.sub(r"\b(r\.\s?)I\.(?=\s|$|s\.)", r"\1l.", text)
+    return text
 
 
 AMOUNT_TOKEN = re.compile(
@@ -199,7 +242,7 @@ def normalize_uid(text: str | None) -> str | None:
     text = clean(text)
     if not text:
         return None
-    match = re.search(r"CHE?[\s.:-]*((?:\d[\s.-]?){9})(?!\d)", text.upper())
+    match = re.search(r"CHE?[\s.:-]*((?:\d[\s.-]?){9})(?![\s.-]?\d)", text.upper())
     if not match:
         return None
     digits = re.sub(r"\D", "", match.group(1))
@@ -219,7 +262,7 @@ def to_extraction(raw: dict) -> InvoiceExtraction:
         "due_on": parse_date(raw.get("due_on")) or due_from_terms(issued_on, raw.get("payment_terms_days")),
         "currency": currency if currency in ("CHF", "EUR") else None,
         "issuer": {
-            "name": clean(raw.get("issuer_name")),
+            "name": normalize_name(raw.get("issuer_name")),
             "uid": normalize_uid(raw.get("issuer_uid")),
             "address": {
                 "street": clean(raw.get("issuer_street")),
@@ -231,7 +274,7 @@ def to_extraction(raw: dict) -> InvoiceExtraction:
         },
         "subtotal": parse_amount(raw.get("subtotal")),
         "total": parse_amount(raw.get("total")),
-        "payment": {"iban": compact(raw.get("iban")), "reference": normalize_reference(raw.get("reference"))},
+        "payment": {"iban": normalize_iban(raw.get("iban")), "reference": normalize_reference(raw.get("reference"))},
     }
     try:
         return InvoiceExtraction.model_validate(data)
