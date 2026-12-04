@@ -55,7 +55,7 @@ install-ocr: # the OCR engines for make ocr-bench (Docling, PaddleOCR); rerun af
 reproduce: # rerun test from the committed caches, model server unreachable; compare with FINAL byte for byte (rule 7d)
 	@mkdir -p runs
 	LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/reproduce_test.csv
-	@cmp runs/reproduce_test.csv $(FINAL) && echo "identical to $(FINAL)" && shasum -a 256 runs/reproduce_test.csv
+	@cmp runs/reproduce_test.csv $(FINAL) && echo "identical to $(FINAL)" && (shasum -a 256 runs/reproduce_test.csv 2>/dev/null || sha256sum runs/reproduce_test.csv)
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)"
