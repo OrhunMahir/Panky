@@ -1,0 +1,66 @@
+[page 1 band 1]
+Friesland Foods N.V.   Tel. +31 80 208 3998
+Esales@friesland-foods.com
+Europalaan 78
+Websitewww.friesland-foods.com
+8911KHLeeuwarden
+Netherlands
+InvoiceNo   00049   Elsinore Research AG
+Date   14-05-2026   Attn: AccountsPayable
+Deliveredon 12-05-2026   Austrasse39
+4052Basel
+Oroer date   19-04-2026
+Switzerland
+Accounano.   16662
+Invoice
+Dear Sir or Madam,
+Service   Quantity   Rate €   VAT   Total €
+
+[page 1 band 2]
+Invoice
+Dear Sir or Madam,
+Service   Quantity   Rate €   VAT   Total
+Mineral water 6 x 1.5 l   5   24,00 / pc 2,6%   120,00
+FRI-378
+04-05-2026· DeliverynoteBL979340
+Mineralwater 6 x 1.5 l   6   ,00 /pc2,6%   144,00
+FRI-378
+04-05-2026· Delivery note BL391974
+Mineral water 6x 1.5 l   50   24,00 / pc   2,6%   1.200,00
+FRI-378
+04-05-2026· Delivery note BL625400
+Croissants, pack of 50   25   51,50 / pc 2,6% 1.287,50
+FRI-198
+
+[page 1 band 3]
+50   24,00 7° pc   2,   1.200,00
+FRI-378
+04-05-2026·DeliverynoteBL625400
+Croissants, pack of 50   25   51,50 / pc 2,6% 1.287,50
+FRI-198
+01-05-2026·Delivery noteBL237278
+Croissants, pack of 50   40   51,50/pc 2,6%2.060,00
+FRI-198
+30-04-2026·Delivery note BL275412
+Friesland FoodsN.V. · Europalaan78· 8911 KH Leeuwarden· Tel. +31 80 208 3998· E sales@friesland-
+foods.com· Website www.friesland-foods.com· VAT No. NL48192428eBG9·CoC73258034.All deliveries are
+subject to our general terms and conditions.. Registered office:Leeuwarden
+
+[page 2 band 1]
+Taxsummary   Net total   4.811,50
+VAT Taxableamount   VAT   VAT   125,10
+2,6%   4.811,50   125,10
+Amount due   4.936,60€
+Due date:13-06-2026
+Banking
+IBAN:NL46FZME5602832173
+BIC:FZMENLAE
+Reference: RF51 9154 0185 2915
+
+[page 2 band 2]
+
+
+[page 2 band 3]
+Friesland Foods N.V.· Europalaan 78· 8911 KH Leeuwarden · Tel. +31 80 2083998• E sales@friesland-
+foods.com· Website www.friesland-foods.com· VATNo. NL481924280B09· CoC 73258034 · All deliveries are
+subject to our generalterms and conditions. · Registeredoffice: Leeuwarden

@@ -1,0 +1,64 @@
+[page 1 band 1]
+1/2
+Wyss GmbH
+Schützenstrasse 130
+3900 Brig
+Schweiz
+T +41 63 807 47 02Mail finanzengwwss.ch Internet www.wyss.ch
+Wyss GmbH- Schützenstee 130· 3900 Brig
+Elsinore Research AG
+Austrasse 39
+4052 Basel
+Schweiz
+UID Kunde: CHE-030.006.295 MWST
+Faktura
+
+[page 1 band 2]
+4052 Basel
+Schweiz
+UID Kunde: CHE-030.006.295 MWST
+Faktura
+Leistungsdatum   04.11.2025
+Lieferung Nr.   LS-529984
+Ihre Referenz   4532954775
+Kundennummer   D754119
+Belegdatum   06.11.2025
+Rechnungs-Nr.   2025-0001
+Besten Dank für Ihren Auftrag. Wir verrechnen Ihnen:
+Artikel   Bezeichnung   Anzahl ME Preis/Einheit Fr. Total Fr.
+WYS-206   Spesen und Auslagen   1 PA   150.00   150.-
+29.10.2025· Lieferung Nr. LS-411068
+Steuerbeträge   Nettobetrag   150.-
+MWST %   Bemessungsgrundlage   MWST   MWST   12.15
+8.10%   150.-   12.15
+Rechnungsbetrag   162.15 Fr.
+
+[page 1 band 3]
+29.10.2025· Lieferung Nr. LS-411068
+Steuerbeträge   Nettobetrag   150.-
+MWST % Bemessungsgrundlage   MWST   MWST   12.15
+8.10%   150.-   12.15
+Rechnungsbetrag   162.15 Fr.
+Zahlungsfrist: 30 Tage netto
+Zahlbar bis: 06.12.2025
+Schützenstrasse 130   Wyss GmbH   7 +41 63 807 47 02   Mait finanzen@wyss.ch   Gerichtsstand ist Brig.
+3900 Brig   Internet wwwwyss.ch
+
+[page 2 band 1]
+
+
+[page 2 band 2]
+Zahlteil   CH08 3177 4793 850 2935 0   Konto / Zahlbar an
+Empfangsschein   Konto / Zahtbar an   CH08 3177 4793 8504 2935 0   Wyss GmbH   Schützenstrasse 130   CH-3900 Brig
+Wyss GmbH   Schützenstrasse 130   Referenz
+
+[page 2 band 3]
+Zahlteil   CH08 3177 4793 8502935 0   Konto / Zahlbar an
+Empfangsschein   Konto / Zahibar an   CH08 3177 4793 8504 2935 0   Wyss GmbH   Schützenstrasse 130   CH-3900 Brig
+Wyss GmbH   Schützenstrasse 130   CH-3900 Brig   Referenz   18 07649 27197 16183 22821 29836
+18 07649 27197 16183 22821 29836   Referenz   Faktura 2025-0001   Zusätzliche Informationen
+Zahibar durch   Elsinore Research AG   CH-4052 Basel   Austrasse 39   Zahibar durch   Elsinore Research AG   Austrasse 39   CH-4052 Basel
+Wahrung Betrag
+Wahrung   Betrag   CHF   162.15
+CHF   162.15
+Annahmestelle
