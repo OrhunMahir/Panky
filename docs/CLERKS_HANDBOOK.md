@@ -31,9 +31,9 @@ paid 28 invoices with names like "Weber Kunsststoffe AG" and 18 with a different
 as printed (that is the scoring rule), but they don't change the decision. Empty columns in `vendors` mean "not on
 file", never "mismatch". Delivery dates after the billing period are normal (33 paid dev invoices show it).
 
-**When in doubt: HOLD.** In production an invoice the rules can't fully clear goes to a clerk instead of being
-paid or refused (J8). On dev 16.3% go to HOLD and none of them is a good invoice. Kaggle needs a binary answer, so
-the submission maps HOLD to a decision.
+**When in doubt: HOLD (proposed).** In production an invoice the rules can't fully clear would go to a clerk instead
+of being paid or refused (J8, analysis only, not yet in the code). On dev 16.3% would go to HOLD and none of them is
+a good invoice. Kaggle needs a binary answer, so the submission has no HOLD.
 
 Every refusal carries its reason code, shown next to the invoice in the demo app, so a reviewer sees *why* in one
 line. Worked cases: `docs/B5_finance_review.md`, `docs/B6_unexplained_not_pay.md`.
