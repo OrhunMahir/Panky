@@ -9,7 +9,8 @@
 {% set pay = show == "ready" %}
 {% block title %}{{ "Pay" if pay else "Don’t pay" }}: {{ (x and x.issuer.name) or result.id }}{% endblock %}
 {% block body %}
-<header class="band">
+{% if not pane %}
+<header class="band stays">
   <nav class="bar" aria-label="Invoices">
     <a href="/?show={{ show }}">All {{ "invoices ready to pay" if pay else "stopped invoices" }}</a>
     {% if place %}
@@ -21,6 +22,7 @@
     {% endif %}
   </nav>
 </header>
+{% endif %}
 <main class="desk">
   <section class="pages" aria-label="The invoice" data-marks="/invoice/{{ result.id }}/marks">
     {% for page in pages %}
@@ -28,7 +30,7 @@
     {% endfor %}
   </section>
   <aside class="decision">
-    <h1 class="verdict {{ show }}">{{ "Pay" if pay else "Don’t pay" }}</h1>
+    <div class="verdict {{ show }}"><h1>{{ "Pay" if pay else "Don’t pay" }}</h1>{% if pane %}<a href="/invoice/{{ result.id }}" target="_top">See all details</a>{% endif %}</div>
     {% if x %}
     <p class="payee">{{ x.issuer.name or "Unknown vendor" }}<strong>{% if x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}No total{% endif %}</strong></p>
     {% endif %}
@@ -39,7 +41,7 @@
       {% endfor %}
     </ul>
     {% endif %}
-    {% if x %}
+    {% if x and not pane %}
     <dl class="details">
       {{ field("number", "Invoice number", x.number) }}
       {{ field("uid", "Company number", x.issuer.uid) }}
@@ -49,9 +51,11 @@
       {{ field("reference", "Reference", x.payment.reference) }}
     </dl>
     {% endif %}
+    {% if not pane %}
     <ul class="checks">
       {% for check, outcome in checks %}<li class="{{ outcome | replace(' ', '-') }}">{{ mark(outcome) }}{{ check }}</li>{% endfor %}
     </ul>
+    {% endif %}
   </aside>
 </main>
 <script src="/static/invoice.js"></script>

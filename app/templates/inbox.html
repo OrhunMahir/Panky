@@ -16,32 +16,40 @@
     {% endfor %}
   </nav>
 </header>
-<main>
-  {% if reasons %}
-  <nav class="filters" aria-label="Why stopped">
-    {% for tag, count in reasons %}
-    <a href="/?{{ {'show': show, 'why': '' if tag == why else tag} | urlencode }}" {% if tag == why %}aria-current="true"{% endif %}>{{ tag }} <b>{{ count }}</b></a>
-    {% endfor %}
-  </nav>
-  {% endif %}
-  {% if invoices %}
-  <table class="ledger">
-    <thead><tr><th>Vendor</th><th>Invoice</th><th>Decision</th><th>Due</th><th class="amount">Amount</th></tr></thead>
-    <tbody>
+<main class="split">
+  <div>
+    {% if reasons %}
+    <section class="chart">
+      <h2>Money stopped, by reason</h2>
+      <ul>
+        {% for reason in reasons %}
+        <li><a href="/?{{ {'show': show, 'why': '' if reason.tag == why else reason.tag} | urlencode }}" {% if reason.tag == why %}aria-current="true"{% endif %}>
+          <span class="name">{{ reason.tag }}</span>
+          <span class="value">{% if reason.francs %}<i style="--share: {{ reason.francs / reasons[0].francs }}"></i>{{ reason.francs | short }}{% else %}No amount{% endif %}</span>
+          <span class="tip">{{ reason.count }} invoices{% if reason.sums %}, {{ reason.sums }}{% endif %}</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      <p>In CHF, with 1 euro as {{ rate }}. An invoice with two reasons counts in both.</p>
+    </section>
+    {% endif %}
+    {% if why or find %}
+    <p class="chosen">{{ invoices | length }} found for “{{ why or find }}” <a href="/?show={{ show }}">Show all</a></p>
+    {% endif %}
+    <ol class="rows">
     {% for r in invoices %}
       {% set x = r.extraction %}
-      <tr>
-        <td class="vendor">{{ mark("passed" if r.disposition == "pay" else "failed") }}<a href="/invoice/{{ r.id }}">{{ (x and x.issuer.name) or "Unknown vendor" }}</a></td>
-        <td class="number">{{ (x and x.number) or "" }}</td>
-        <td class="why">{% for tag in r.reasons | tags %}<span class="tag">{{ tag }}</span> {% else %}<span class="tag ok">Ready to pay</span>{% endfor %}</td>
-        <td class="due">{{ (x and x.due_on) | day }}</td>
-        <td class="amount">{% if x and x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% endif %}</td>
-      </tr>
+      <li><a href="/invoice/{{ r.id }}">
+        {{ mark("passed" if r.disposition == "pay" else "failed") }}
+        <strong>{{ (x and x.issuer.name) or "Unknown vendor" }}</strong>
+        <span class="amount">{% if x and x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% endif %}</span>
+        <span class="tags">{% for tag in r.reasons | tags %}<span class="tag">{{ tag }}</span> {% else %}<span class="tag ok">Ready to pay</span>{% endfor %}</span>
+        <span class="due">{% if x and x.due_on %}Due {{ x.due_on | day }}{% endif %}</span>
+      </a></li>
     {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="empty">No invoice matches. <a href="/?show={{ show }}">Show all</a></p>
-  {% endif %}
+    </ol>
+  </div>
+  <iframe class="preview" title="The selected invoice"></iframe>
 </main>
+<script src="/static/inbox.js"></script>
 {% endblock %}

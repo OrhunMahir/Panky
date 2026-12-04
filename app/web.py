@@ -8,7 +8,7 @@ It shows saved results (logs/*_detail.jsonl, or the recorded invoices), so it ne
 import io
 import os
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from functools import lru_cache
 
 import results
@@ -29,6 +29,7 @@ HERE = results.ROOT / "app"
 templates = Jinja2Templates(HERE / "templates")
 templates.env.filters |= {
     "money": results.money,
+    "short": results.short_money,
     "day": results.long_date,
     "iban": results.iban_groups,
     "tags": results.tags,
@@ -69,6 +70,28 @@ def sums(chosen: list[dict]) -> str:
     )
 
 
+def stopped_by_reason(stopped: list[dict]) -> list[dict]:
+    """For each reason, the invoices it stopped and their amounts, the largest first."""
+    by_tag = defaultdict(list)
+    for result in stopped:
+        for tag in results.tags(result["reasons"]):
+            by_tag[tag].append(result)
+    rows = [
+        {
+            "tag": tag,
+            "count": len(chosen),
+            "sums": sums(chosen),
+            "francs": sum(
+                results.in_francs(amount(r), r["extraction"]["currency"])
+                for r in chosen
+                if amount(r)
+            ),
+        }
+        for tag, chosen in by_tag.items()
+    ]
+    return sorted(rows, key=lambda row: row["francs"], reverse=True)
+
+
 def inbox(request: Request) -> Response:
     show = request.query_params.get("show", "all")
     show = show if show in TABS else "all"
@@ -80,9 +103,8 @@ def inbox(request: Request) -> Response:
         "why": why,
         "find": find,
         "tabs": [(tab, len(halves[tab]), name, sums(halves[tab])) for tab, name in TABS.items()],
-        "reasons": Counter(
-            t for r in halves[show] for t in results.tags(r["reasons"])
-        ).most_common(),
+        "reasons": [] if show == "ready" else stopped_by_reason(halves["stopped"]),
+        "rate": results.EUR_IN_CHF,
         "invoices": invoices(show, why, find),
     }
     return templates.TemplateResponse(request, "inbox.html", context)
@@ -115,6 +137,7 @@ def invoice(request: Request) -> Response:
         "invoice.html",
         {
             "result": result,
+            "pane": "pane" in request.query_params,  # next to the inbox: only the decision on top
             "x": x,
             "show": show,
             "reasons": reasons,

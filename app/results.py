@@ -16,6 +16,8 @@ PDF_DIRS = (ROOT / "data" / "train", ROOT / "eval" / "redteam", RECORDED)
 HOLDOUT = ROOT / "eval" / "holdout_ids.txt"
 RECORDS = ROOT / "data" / "elsinore.sqlite"
 
+EUR_IN_CHF = 0.9187  # the European Central Bank's rate of 3 December 2026
+
 # Check shown -> the reason codes that fail it (the part before the colon).
 CHECKS = {
     "Invoice could be read": ("unreadable",),
@@ -152,6 +154,14 @@ def iban_groups(iban: str | None) -> str:
 
 def money(amount: float | None, decimals: int = 2) -> str:
     return "" if amount is None else f"{amount:,.{decimals}f}".replace(",", "’")
+
+
+def in_francs(amount: float, currency: str | None) -> float:
+    return amount * EUR_IN_CHF if currency == "EUR" else amount
+
+
+def short_money(amount: float) -> str:
+    return f"{amount / 1e6:.1f}m" if amount >= 1e6 else f"{amount / 1e3:.0f}k"
 
 
 def evidence(reason: str, extraction: dict) -> str:
