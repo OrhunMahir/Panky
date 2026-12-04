@@ -60,7 +60,7 @@ invalid check digit · amounts don't add up.
 
 | Claim | Value | Source |
 |---|---|---|
-| Kaggle public (most honest number) | 0.947 | Kaggle: v9, v10, v11 (final `main`) all 0.94656 |
+| Kaggle public (most honest number) | 0.947 | Kaggle: v9, v10, v11 uploads |
 | Holdout overall score (used during tuning, optimistic) | 0.977 | final `main` 9b22ad8, 70B + 8B fallback |
 | Dev overall score | 0.975 | final `main` 9b22ad8 |
 | Starting point | 0.24 (8B, page images only, 40 invoices) | TEAM_PLAN §1 |
