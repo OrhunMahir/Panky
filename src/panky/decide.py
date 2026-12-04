@@ -358,7 +358,10 @@ def corrected(
             "payment": x.payment.model_copy(
                 update={"iban": x.payment.iban if iban and "iban" in keep else iban}
             ),
-            "number": x.number if c.number and "number" in keep else c.number,
+            # a kept reading without an invoice number's shape is another number (a customer code)
+            "number": x.number
+            if c.number and "number" in keep and INVOICE_NUMBER.fullmatch((x.number or "").strip())
+            else c.number,
             "subtotal": x.subtotal if c.subtotal is not None and "subtotal" in keep else c.subtotal,
             "total": x.total if total is not None and "total" in keep else total,
         }

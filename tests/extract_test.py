@@ -369,7 +369,8 @@ def test_apertus_keeps_its_reading_against_the_page_value(monkeypatch):
     assert x.number == "20417-3" and raw["_page_choice"]["number"]["chosen"] == "read"
     assert extract.kept(raw) == frozenset({"number"})
     assert decide.corrected(x, CONFIRM_PAGE).number == "2024-0007"  # code alone would write the page value
-    assert decide.corrected(x, CONFIRM_PAGE, keep=extract.kept(raw)).number == "20417-3"
+    # a kept reading without an invoice number's shape (a delivery-note number) is not written: the page's is
+    assert decide.corrected(x, CONFIRM_PAGE, keep=extract.kept(raw)).number == "2024-0007"
 
 
 def test_a_printed_value_apertus_chose_is_not_corrected_again():
