@@ -4,10 +4,9 @@
 - **Challenge:** To Pay, or Not to Pay, that is the question (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026, on site
 - **Team:** Panky: Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission:** `main` 132d120 (code 526d15f: PR #29 + PR #31, answer cache from PR #34), Apertus
-  `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback: dev **0.991**, holdout **0.990** (read once for this
-  version). With the gross-total question (row 25) dev is **0.9945** with 0 wrong decisions, and the test file
-  stays byte-identical. Kaggle public: best upload so far **0.947** (0.94729, PR #29 readings); private `TODO`.
+- **Final submission:** `main` ff35e5a (PR #42: OCR second reading and due-date question), Apertus
+  `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback: dev **0.998**, holdout **0.995** (read once for this
+  version), 0 wrong decisions on both. Kaggle public **0.960** (0.95990, submission 59354584); private `TODO`.
 - **Demo:** `TODO link` (≤ 2 min, unlisted)
 
 Every score below comes from `eval/runs.csv`, which records the commit, model and predictions hash of each run.
@@ -84,7 +83,7 @@ Every change that could move the score is scored with `make eval`, which appends
 (commit, model, change, per-field and per-format scores, false pays, false refusals, seconds per invoice,
 predictions hash); `make replay` re-decides a saved run without model calls. A change is kept when dev improves
 and the holdout does not drop. Kaggle public scores of the uploads: v1 0.796, v2 0.890, v5 0.868, v6 0.903, v7
-0.909, v8 0.910, v9 / v10 / v11 0.947 (0.94656), PR #29 readings 0.947 (0.94729), hedge A 0.907.
+0.909, v8 0.910, v9 / v10 / v11 0.947 (0.94656), PR #29 readings 0.947 (0.94729), hedge A 0.907, final (PR #42) **0.960** (0.95990).
 
 ### 4.1 What we tried, kept
 
@@ -111,21 +110,25 @@ and the holdout does not drop. Kaggle public scores of the uploads: v1 0.796, v2
 | 24h | same, holdout read once for this version | fd9a625 | holdout | 0.990 | 1.0 | **0.990** | 0 / 0 | confirmation |
 | 25 | Gross-total question: when the read total equals the net, Apertus says whether a total line is printed; only "null" removes the total | 92ed81b | dev | 0.9945 | 1.0 | **0.9945** | 0 / 0 | Kept; test file byte-identical |
 | 25h | same, holdout read once | 92ed81b | holdout | 0.990 | 1.0 | 0.990 | 0 / 0 | confirmation |
+| 26 | **Final**: OCR reads every line twice and keeps the more confident reading (the line-orientation guess turned long upright lines into noise); focused question for an empty due date, kept only when printed (PR #42) | 8a03719 | dev | 0.9982 | 1.0 | **0.9982** | 0 / 0 | Final; Kaggle public 0.95990 |
+| 26h | same, holdout read once | 8a03719 | holdout | 0.995 | 1.0 | **0.995** | 0 / 0 | confirmation |
 
-Dev went from 0.837 to 0.991, the holdout from 0.808 to 0.990. 95% bootstrap intervals of the final run: dev
-0.984–0.996, holdout 0.984–0.995. Per language and format (v1 readings, `eval/score_tables.md`): Italian and
+Dev went from 0.837 to 0.998, the holdout from 0.808 to 0.995. 95% bootstrap intervals of the final run: dev
+0.997–0.999, holdout 0.991–0.999. Per language and format (v1 readings, `eval/score_tables.md`): Italian and
 phone photos are the weakest.
 
-**What is left on dev** (`eval/dev_errors_fd9a625_70b.txt`): 29 wrong fields, all on scans and photos: due_on 12,
-issued_on 9, subtotal 3, city 2, IBAN, number and total 1 each. Dates fail when the OCR misses the invoice-date
-header and the model takes a service or delivery date instead; the due date computed from the terms follows it.
+**What is left on dev** (`eval/dev_errors_8a03719_70b.txt`): 11 wrong fields, all on scans and photos: subtotal 3,
+issued_on 3, due_on 2, city 2, number 1. Before row 26 there were 29: most wrong dates had no correct date in the
+OCR text at all, because the OCR had turned the line upside down before reading it; reading every line a second
+time without that step recovered 16 of 21 dates, and the missed IBAN and total. No field that was right broke.
 The one false pay (a total line hidden, while the 0%-VAT base is printed) is fixed by the gross-total question
 (row 25): on the 11 dev invoices whose total equals their net, Apertus answered null on that one and copied the
 printed total on the other 10, 4 of them good 0%-VAT invoices. Dev has 0 wrong decisions.
 
-**Kaggle 0.947 vs holdout 0.990.** The public score covers about 100 test invoices, so one decision moves it by
-about 0.01. An all-pay upload of the PR #29 readings (0.49434) splits the public score: extraction 0.989 (dev
-0.994), decision 0.958 (dev 0.997). The gap is in the decisions, about 2–3 invoices. Test invoices are harder:
+**Kaggle 0.960 vs holdout 0.995.** The public score covers about 100 test invoices, so one decision moves it by
+about 0.01. An all-pay upload of the PR #29 readings (0.49434) split that version's public score: extraction 0.989
+(dev 0.994), decision 0.958 (dev 0.997). The gap was in the decisions, about 2–3 invoices; the OCR fix of row 26
+changed 2 test decisions and 6 test extractions and raised the public score from 0.947 to 0.960. Test invoices are harder:
 46.5% have no QR code (37.7% on dev), and 40% come from suppliers that appear in no train invoice (23% of holdout
 invoices are unseen in dev). The holdout also flatters: earlier versions were scored on it many times.
 
@@ -239,8 +242,8 @@ downloaded at runtime.
 ## 9. Limitations
 
 **How far to trust our numbers** (`docs/reality_check.md`). Earlier versions were scored on the holdout many
-times and the rules were confirmed on its true fields, so dev 0.991 and holdout 0.990 are optimistic. The most
-honest number is **Kaggle public 0.947**, on about 100 unseen invoices (one decision ≈ 0.01). 40% of test invoices
+times and the rules were confirmed on its true fields, so dev 0.998 and holdout 0.995 are optimistic. The most
+honest number is **Kaggle public 0.960**, on about 100 unseen invoices (one decision ≈ 0.01). 40% of test invoices
 come from suppliers in no train invoice; paying them depends only on reading new layouts well. We expect the
 private score between **0.93 and 0.96**. The rules are not the risk: none names an invoice, vendor, amount or date,
 and the database rules alone explain 61% of dev refusals. One v11 branch for invoice numbers was written from a
@@ -257,11 +260,11 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
 - **One command from PDFs to CSV** (with `LLM_BASE_URL` and `LLM_API_KEY` in `.env`):
   `LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test`
 - **Rule 7d:** the 70B is not bit-deterministic at temperature 0 on the gateway (from an empty cache, 7 of 300 dev
-  invoices change one field), so the Apertus answers of the final run are committed in `cache/llm/` (848, 3.3 MB:
-  825 from the final run, 23 for the gross-total question), next to the OCR text in `cache/ocr/`. A fresh clone of
-  `main` 132d120, run with the model server unreachable, reproduces `submissions/final_test_526d15f.csv` byte for
-  byte with 0 model calls; so does commit 92ed81b with the gross-total question (offline, 0 model calls).
-- **Final commit** `132d120`; models as in section 8; temperature 0. Hardware: Apple M3 laptop, 16 GB (OCR on
+  invoices change one field), so the 845 Apertus answers of the final run are committed in `cache/llm/`, next to
+  the OCR text of every page in `cache/ocr/`. A fresh clone of `main` ff35e5a, run with the model server
+  unreachable, reproduces `submissions/final_test_ocr2.csv` (the 0.95990 upload) byte for byte with 0 model calls.
+  Earlier candidates are listed with their producing commits in `submissions/MANIFEST.md`.
+- **Final commit** `ff35e5a`; models as in section 8; temperature 0. Hardware: Apple M3 laptop, 16 GB (OCR on
   CPU), Apertus on the gateway. Runtime of the final run: 81 s for 400 train and 40 s for 200 test invoices with
   the cache, about 2.5 s per invoice without.
 
