@@ -87,8 +87,7 @@ def main() -> None:
             for i, r in zip(failed, pool.map(one, [files[i] for i in failed]), strict=True):
                 results[i] = r
 
-    # Decide once every invoice is read: the rules check the fields against the OCR text, and one
-    # rule compares each vendor's IBAN with the one its other invoices in the batch use.
+    # Decide once every invoice is read: the rules check the fields against the OCR text.
     texts = [document_text(f) if "extraction" in r else "" for f, r in zip(files, results, strict=True)]
     decisions = decide_all([(r.get("extraction"), t) for r, t in zip(results, texts, strict=True)], rec)
     for r, t, (disposition, reasons) in zip(results, texts, decisions, strict=True):
