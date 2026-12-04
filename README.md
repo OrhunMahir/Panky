@@ -50,6 +50,7 @@ Keep the files and directories as shown below — don't rename or move them.
 | `technical_report.md` | The deeper write-up: architecture, evaluation, limitations |
 | `challenge_description.md` | Complete Challenge description incl. deliverables |
 | `LICENSE` | Apache-2.0 |
+| `LICENSE-DATA` | CDLA-Permissive-2.0 for the competition data shared in the repository |
 | `src/` | Your code |
 | `utils/` | What we give you to start from: the model of an extraction and the scoring code |
 | `tests/` | The tests of `utils/`, which `make test` runs |
