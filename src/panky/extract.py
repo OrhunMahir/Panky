@@ -425,26 +425,29 @@ def signals(raw: dict, text: str, page: str, bill: qr.QrBill | None = None) -> l
 
 
 _VAT_WORD = r"(?:vat|mwst|ust|tva|iva|taxes?|steuern?)\.?"
-NET_LABEL = re.compile(  # the line of the net total, as the OCR text prints it lowercased and without accents
+NET_LABEL = re.compile((  # the label of the net total, in the OCR text lowercased and without accents
     r"total[e]?\s+(?:excl|exkl|escl|ohne|hors|sans|senza|before|avant|vor)\.?\s*" + _VAT_WORD
-    + r"|(?:total|montant)\s+h\.?t\.?(?![a-z])|montant\s+(?:hors\s+" + _VAT_WORD + r"|net)"
+    + r"|total\s+h\.?t\.?(?![a-z])|montant\s+(?:hors\s+" + _VAT_WORD + r"|net)"
     r"|net\s+(?:total|amount)|total[e]?\s+net(?:to)?(?![a-z])|netto\s*(?:total|betrag|summe)|importo\s+netto"
-    r"|sous[\s-]?total|sub[\s-]?total[e]?|zwischen(?:summe|total)|(?:totale\s+)?imponibile")
-_AFTER_LABEL = re.compile(r"\s*:?\s*(?:chf|eur|sfr\.?|fr\.?|€)?\s*(" + AMOUNT_TOKEN.pattern + r")(?!\s?%)")
+    r"|sous[\s-]?total|sub[\s-]?total[e]?|zwischen(?:summe|total)|(?:totale\s+)?imponibile"
+).replace("l", "[li1|]"))  # the OCR prints an l as I, 1 or |: 'Total exkI. MWST'
+_AFTER_LABEL = re.compile(r"\s*:?\s*(?:chf|eur|sfr\.?|fr\.?|€)?\s*(" + AMOUNT_TOKEN.pattern
+                          + r")(?!\s?%)(?!\s?[:;.,'’]?\d)")
 
 
 def labelled_net(text: str) -> tuple[float, str] | None:
     """The net total a page prints right after its label ('Total exkl. MWST 3'673.-'), with that label.
 
-    None when no such line is printed or the labelled lines give different amounts. A table heading
-    ('Net amount   VAT amount') has no amount right after the label and is not taken; a label after a VAT
-    rate on its line ('2.6 %   net amount   191.88') is the base of that rate and is not taken either.
+    None when no such line is printed or the labelled lines give different amounts. Not taken: a table
+    heading ('Net amount   VAT amount', no amount right after the label), a label with a number before it
+    on its line (an item row, or the base of a rate: '2.6 %   net amount   191.88'), and an amount the OCR
+    broke ('9:000.00', '1733 478.50').
     """
     found = {}
     for line in text.splitlines():
         plain = unicodedata.normalize("NFKD", line).encode("ascii", "ignore").decode().lower()
         for label in NET_LABEL.finditer(plain):
-            if re.search(r"\d\s?%", plain[: label.start()]):
+            if re.search(r"\d", plain[: label.start()]):
                 continue
             amount = _AFTER_LABEL.match(plain, label.end())
             value = parse_amount(amount.group(1)) if amount else None
@@ -474,9 +477,13 @@ def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[
                               ("subtotal", extraction.subtotal, found.subtotal)):
         if theirs is not None and theirs != mine:
             proposals[key] = (f"{theirs:.2f}", raw.get(key))
-    net = labelled_net(text)
-    if net is not None and extraction.subtotal is not None and abs(net[0] - extraction.subtotal) > 0.005:
-        proposals["subtotal"] = (f"{net[0]:.2f}", raw.get("subtotal"))  # Apertus took another amount for the net total
+    net, read = labelled_net(text), extraction.subtotal
+    if net is not None and read is not None and abs(net[0] - read) > 0.005:
+        # Apertus took another amount for the net total. Not when the OCR put the VAT amount next to the label
+        # (the total minus the reading), or a fraction of the reading (a broken amount, a VAT amount).
+        vat_cell = extraction.total is not None and abs(net[0] - (extraction.total - read)) <= 0.011
+        if not vat_cell and net[0] >= 0.1 * read:
+            proposals["subtotal"] = (f"{net[0]:.2f}", raw.get("subtotal"))
     return {key: (page, str(read) if read not in (None, "") else None) for key, (page, read) in proposals.items()}
 
 

@@ -259,6 +259,10 @@ NET_PAGE = "Total exkl. MWST   3'673.-\n8.1%   3'645.00   295.25\n2.6%   28.-   
     ("Récapitulatif TVA   Total HT   3'262.90", (3262.9, "total ht")),
     ("Total before VAT   CHF 23'743.00", (23743.0, "total before vat")),
     ("Sous-total   10'900.00\nMontant hors TVA: 10'900.00 CHF", (10900.0, "sous-total")),
+    ("Total exkI. MWST   3'673.-", (3673.0, "total exki. mwst")),  # the OCR printed the l as a capital I
+    ("TOTAL EXCL. VAT   9:000.00", None),  # an amount the OCR broke
+    ("Total excl. VAT   1733 478.50", None),
+    ("Pos 3   PREZZO UN. 0.23   IMPONIBILE 14743.-Fr.", None),  # an item row
     ("Tax rate   Net amount   VAT amount   VAT amount   919.96", None),  # a table heading
     ("VAT %   2.6 %   Net amount   191.88   4.99", None),  # the base of one rate
     ("Zwischensumme   100.00\nTotal netto   90.00", None),  # two net amounts: no single one to propose
@@ -278,6 +282,10 @@ def test_the_labelled_net_total_is_proposed_when_apertus_read_another_amount(mon
     x, raw = extract.confirm_with_page(extract.to_extraction(raw), raw, PAGE_PROMPT, NET_PAGE, None)
     assert x.subtotal == 3673.0
     assert raw["_page_choice"]["subtotal"] == {"read": "3'645.00", "page": "3673.00", "chosen": "page"}
+    # the OCR put the VAT amount next to the label (total - reading), or a fraction of the reading: no question
+    for page in ("TOTAL HT   295.98\nTotal CHF 3'968.98", "Net amount   36.73\nTotal CHF 3'968.98"):
+        raw = _raw(subtotal="3'673.-", total="3'968.98")
+        assert "subtotal" not in extract.page_proposals(extract.to_extraction(raw), raw, page)
     # read right: nothing to ask
     monkeypatch.setattr(extract, "chat", lambda *a, **k: pytest.fail("no question expected"))
     raw = _raw(subtotal="3'673.-", total="3'968.98")
