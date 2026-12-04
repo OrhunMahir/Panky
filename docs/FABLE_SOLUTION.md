@@ -56,3 +56,32 @@ Verified byte for byte on Julien's machine from his caches. **Rule 7d is not met
 - 6 test invoices break invariants that hold on all of train (payment terms of 10/14/20/30/45/60 days, reference
   check digits, zip format per country, never-empty fields). They are certain reading errors and not fixed yet.
 - The findings behind these rules are in `TEAM_STATUS_JULIEN.md` (section 7, not in git).
+
+
+## Candidate C3 (Kaggle 0.97397, submission 59364731): rule 7d
+
+`submissions/candidate_c3_test.csv` (sha256 `7d21e8c408e65855…`) is rebuilt byte for byte from the
+committed caches, with the model server unreachable and no OCR run:
+
+```bash
+make reproduce-c3
+```
+
+which runs:
+
+```bash
+PANKY_READER=m2 LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all \
+  uv run python -m panky.run --split test --out runs/c3_first.csv
+PANKY_READER=2  LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all \
+  uv run python -m panky.run --split test --out runs/c3_second.csv
+uv run python -m panky.second_opinion runs/c3_first.csv runs/c3_second.csv --out runs/reproduce_c3.csv
+```
+
+Committed for it:
+- `cache/llm`: every answer both runs read (703)
+- `cache/ocr`: the first reading of all 416 test pages with both readers (`m2` and `2`), and the second-look views (`view1`)
+- `cache/qr`: all 200 test invoices
+
+With every page cached, RapidOCR builds no engine, so the medium model files are never downloaded during a rerun.
+Running the medium reader on pages that are not cached downloads them from modelscope (det sha256 `92078b73…`,
+rec `eef44482…`).

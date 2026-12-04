@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -57,6 +57,15 @@ reproduce: # rerun test from the committed caches, model server unreachable; com
 	@mkdir -p runs
 	LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/reproduce_test.csv
 	@cmp runs/reproduce_test.csv $(FINAL) && echo "identical to $(FINAL)" && shasum -a 256 runs/reproduce_test.csv
+
+OFFLINE = LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all
+C3 ?= submissions/candidate_c3_test.csv
+reproduce-c3: # rebuild candidate C3 (Kaggle 0.97397) from the committed caches: medium-OCR run, small-OCR run, second opinion
+	@mkdir -p runs
+	PANKY_READER=m2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c3_first.csv
+	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c3_second.csv
+	uv run python -m panky.second_opinion runs/c3_first.csv runs/c3_second.csv --out runs/reproduce_c3.csv
+	@cmp runs/reproduce_c3.csv $(C3) && echo "identical to $(C3)" && shasum -a 256 runs/reproduce_c3.csv
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv; FROM=train|test|degraded for an old DETAIL
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)" $(if $(FROM),--split $(FROM))
