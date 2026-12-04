@@ -173,7 +173,7 @@ def invoice_number(number: str | None, text: str = "") -> str | None:
     """The invoice number, checked. A reading with an invoice number's shape is kept. Otherwise the
     model took another number (customer, delivery note, an amount, 4 of 5 dev false pays): take the
     one number printed at an invoice-number label, else a 4/4 or 4-4 shape inside the reading, else
-    none when the page labels no invoice number."""
+    the reading itself (hedge A: a number in a shape train never shows is read, not missing)."""
     number = (number or "").strip()
     if INVOICE_NUMBER.fullmatch(number):
         return number
@@ -182,8 +182,6 @@ def invoice_number(number: str | None, text: str = "") -> str | None:
         return labelled.pop()
     if inside := re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number):
         return inside.group()
-    if text and not labelled:
-        return None
     return number or None
 
 
