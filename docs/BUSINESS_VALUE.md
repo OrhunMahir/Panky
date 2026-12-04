@@ -35,6 +35,14 @@ stopped **all 58 invoices the clerk refused**, each with a reason, and wrongly h
 
 Formula: hours = (refused × 9 min + paid × 1–2 min) / 60, with refused = 20,000 × (5% × 100% + 95% × 2.4%).
 
+## With HOLD for human review (J8)
+
+Kaggle needs a binary answer; production does not. With a HOLD state, Panky sends the invoices it can't fully
+clear to a clerk: on dev, **16.3%** go to HOLD, **none of them a good invoice**, and the invoices it decides on its
+own reach a balanced accuracy of **0.976** (Julien, J8; [R] row in `runs.csv`). The HOLD share on dev is high
+because 58% of the dev invoices are refusals; on a real invoice mix with few bad invoices it would be much lower.
+HOLD costs clerk minutes, not wrong payments, so it does not change the savings range above by much.
+
 ## Wrong-payment risk
 
 - **Fewer bad invoices reach payment unchecked.** On the holdout Panky stopped all 58 invoices the clerk refused,
