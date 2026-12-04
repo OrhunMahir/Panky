@@ -166,6 +166,19 @@ def test_a_recorded_second_look_is_not_applied_over_a_firm_reason():
     assert reread.redecided(answer, reading, HEAD, firm, RECORDS)[2] == firm
 
 
+def test_a_saved_second_look_must_answer_new_reading_reasons_on_replay():
+    answer = raw(number=None, iban=None)
+    page = HEAD.split("\n")[0] + "\nTotal CHF 108.10\n"
+    reading, decision = first(answer, page)
+    assert set(decision[1]) == {"missing:number", "missing:iban"}
+    answer["_reread"] = {
+        "reasons": ["missing:number"],
+        "text": CLEAN,
+        "fields": {"number": "2024-0002"},
+    }
+    assert reread.redecided(answer, reading, page, decision, RECORDS)[2] == decision
+
+
 def test_a_malformed_answer_is_asked_once_more_then_counts_as_none(monkeypatch):
     page = HEAD + "Total CHF 108.10\n"
     answer = raw(number=None)
