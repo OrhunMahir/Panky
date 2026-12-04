@@ -535,7 +535,8 @@ def answer(asked: str) -> dict:
         return {"text": text, "labels": ask.labels(search), "rows": rows}
     piles = [(r, pile(r)) for r in known]
     found = ask.find(search, piles, date.today())
-    if not found and search["status"] != "any":
+    # With nothing else asked for, any status would be every invoice.
+    if not found and search | {"status": "any"} != ask.NONE:
         search["status"] = "any"
         found = ask.find(search, piles, date.today())
     text = t("No invoice fits.")
