@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -42,12 +43,21 @@ def main() -> None:
 
     with ThreadPoolExecutor(args.workers) as pool:
         results = list(pool.map(one, files))
+    for attempt in range(2):  # gateway timeouts and 429s: retry the failed invoices, slower each time
+        failed = [i for i, r in enumerate(results) if "error" in r]
+        if not failed:
+            break
+        time.sleep(10 * (attempt + 1))
+        with ThreadPoolExecutor(max(1, args.workers // 2)) as pool:
+            for i, r in zip(failed, pool.map(one, [files[i] for i in failed]), strict=True):
+                results[i] = r
 
     errors = [r for r in results if "error" in r]
     for r in errors:
         print("ERROR", r["id"], r["error"])
     rows = [{"id": r["id"],
-             "extraction": r["extraction"].model_dump_json() if "extraction" in r else "",
+             # "{}" keeps the row readable, so its not_pay decision is still scored
+             "extraction": r["extraction"].model_dump_json() if "extraction" in r else "{}",
              "disposition": r.get("disposition", "not_pay")} for r in results]
     out = Path(args.out or f"{args.split}_submission.csv")
     pd.DataFrame(rows).to_csv(out, index=False)
