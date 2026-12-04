@@ -18,8 +18,8 @@ FIELDS = {
     "number": "invoice number only (without words like Invoice, Rechnung, Facture, Fattura), exactly as printed",
     "issued_on": "invoice date as YYYY-MM-DD",
     "due_on": "due date as YYYY-MM-DD, only if a date is printed",
-    "currency": "CHF or EUR",
-    "issuer_name": "legal name of the company that issued the invoice, exactly as printed, typos included",
+    "currency": "CHF or EUR, the currency printed next to the amounts and the total (CHF, Fr., SFr. mean CHF; EUR, € mean EUR); never guess it from the IBAN or the country",
+    "issuer_name": "legal name of the company that issued the invoice, with its legal form (AG, SA, GmbH, Sàrl, Sagl, S.r.l., Ltd ...), exactly as printed, typos included",
     "issuer_street": "street of the issuer, without the house number",
     "issuer_house_number": "house number of the issuer",
     "issuer_zip": "postal code of the issuer",
@@ -27,9 +27,9 @@ FIELDS = {
     "issuer_country": "country of the issuer as ISO code, e.g. CH, DE, FR, IT",
     "issuer_uid": "Swiss company identifier (UID, format CHE-xxx.xxx.xxx) of the issuer, not the one of Elsinore Research AG",
     "subtotal": "net total before VAT, exactly as printed",
-    "total": "gross total to pay, exactly as printed",
-    "iban": "IBAN to pay to, exactly as printed",
-    "reference": "structured payment reference only: a 27-digit QR reference or an RF creditor reference; null for anything else",
+    "total": "gross total to pay including VAT (Total, Gesamtbetrag, Totale, Montant total, Total TTC, Amount due), exactly as printed; null if no total line is printed. Never put the net subtotal here",
+    "iban": "IBAN to pay to, exactly as printed (any country: CH, LI, DE, IT, FR, AT, LU, IE, NL ...); only the IBAN itself, without the word IBAN",
+    "reference": "payment reference printed with the payment details (labels such as Referenz, Zahlungsreferenz, Référence, Causale, Riferimento di pagamento, Payment reference): an RF creditor reference such as RF51 7011 6276 2854, or a 27-digit QR reference such as 21 00000 00003 13947 14300 09017, copied with its spaces; null if neither is printed",
 }
 SCHEMA = {
     "type": "object",
