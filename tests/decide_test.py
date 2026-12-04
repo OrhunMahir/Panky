@@ -4,6 +4,7 @@ from datetime import date
 
 from panky.decide import (
     Records,
+    checked,
     corrected,
     decide,
     decide_all,
@@ -149,14 +150,17 @@ def test_each_vendor_with_history_has_the_one_shape_of_its_paid_invoices():
     assert RECORDS.shapes == {1: "dddd-dddd"}
 
 
-def test_a_missed_invoice_number_is_found_in_the_vendors_shape():
+def test_a_number_in_the_vendors_shape_corrects_a_reading_but_never_fills_in_a_missed_one():
     page = PAGE + "Total CHF 108.10\nLieferung vom 12.03.2024   Rechnung Nr.   2024-0009"
-    assert decide(invoice(number=None), RECORDS, page) == ("pay", [])
+    assert decide(invoice(number="C74556"), RECORDS, page) == ("pay", [])  # a customer code is corrected
     under = PAGE + "Total CHF 108.10\nDatum   Rechnung Nr.\n12.03.2024   2024-0009"
-    assert decide(invoice(number=None), RECORDS, under) == ("pay", [])  # a header line, then its values
-    # a paid number found this way is still a duplicate
+    assert decide(invoice(number="C74556"), RECORDS, under) == ("pay", [])  # a header line, then its values
+    # rule 6a(i): Apertus read no number, so none is filled in; the number found serves the duplicate check
+    assert decide(invoice(number=None), RECORDS, page) == ("not_pay", ["missing:number"])
+    assert checked(invoice(number=None), page, RECORDS).unread_number == "2024-0009"
+    assert corrected(invoice(number=None), page, rec=RECORDS).number is None
     duplicate = PAGE + "Total CHF 108.10\nRechnung Nr. 2024-0001"
-    assert decide(invoice(number=None), RECORDS, duplicate)[1] == ["already_paid"]
+    assert "already_paid" in decide(invoice(number=None), RECORDS, duplicate)[1]
 
 
 def test_a_number_in_the_vendors_shape_away_from_an_invoice_number_label_is_not_taken():
@@ -179,7 +183,8 @@ def test_a_postcode_is_never_taken_for_the_invoice_number():
     x = invoice(number=None)
     x.issuer.address.zip = "23900"
     assert decide(x, rec, zip_page)[1] == ["missing:number"]
-    assert decide(x, rec, zip_page + "\nFacture n° 00042")[0] == "pay"
+    assert checked(x, zip_page, rec).unread_number is None  # the postcode is never the number
+    assert checked(x, zip_page + "\nFacture n° 00042", rec).unread_number == "00042"
 
 
 def test_a_number_printed_only_after_a_customer_or_order_label_is_not_the_invoice_number():
@@ -219,6 +224,8 @@ def test_a_delivery_or_order_date_is_never_the_invoice_date():
 
 def test_a_number_alone_under_a_line_ending_with_the_invoice_number_label_is_taken():
     page = PAGE + "Total CHF 108.10\nDATA EMISSIONE 29/04/2024 · NUMERO FATTURA\n2024-0009"
-    assert decide(invoice(number=None), RECORDS, page) == ("pay", [])
+    assert checked(invoice(number=None), page, RECORDS).unread_number == "2024-0009"
+    assert decide(invoice(number="C74556"), RECORDS, page) == ("pay", [])
     page = PAGE + "Total CHF 108.10\nDate   Réf. facture\n31/12/2025   2024-0009"
-    assert decide(invoice(number=None), RECORDS, page) == ("pay", [])
+    assert checked(invoice(number=None), page, RECORDS).unread_number == "2024-0009"
+    assert decide(invoice(number="C74556"), RECORDS, page) == ("pay", [])

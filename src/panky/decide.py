@@ -389,6 +389,10 @@ class Checked:
     net_as_total: bool = (
         False  # the total line is not printed and the model read the net as the total
     )
+    # Rule 6a(i): when Apertus read no invoice number, the number the page and the records point to is not
+    # filled in. It is kept here for the duplicate check only: it can add already_paid, never make an
+    # invoice payable.
+    unread_number: str | None = None
 
 
 def net_amount(subtotal: float | None, total: float | None) -> float | None:
@@ -408,7 +412,7 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
     uid, iban = uid_key(x.issuer.uid), compact(x.payment.iban)
     subtotal = net_amount(x.subtotal, x.total)
     if not text:
-        return Checked(uid, iban, x.total, subtotal, numbered(x, text, uid, rec))
+        return Checked(uid, iban, x.total, subtotal, *read_number(x, text, uid, rec))
     uids = printed_uids(text)
     if len(uids) == 1:
         uid = next(iter(uids))
@@ -425,7 +429,7 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
             iban = next(iter(ibans))  # the model missed it; keep the printed one, valid or not
         elif not ibans and not iban_valid(iban):
             iban = ""  # an invented or partial IBAN, and the page prints none (6 of 7 dev)
-    number = numbered(x, text, uid, rec)
+    number, unread_number = read_number(x, text, uid, rec)
     page = page_view(text)
     printed = amounts(page, before_percent=True)
     # an invented total: 12 of 14 dev invoices that print none got one; 126 of 126 to pay print theirs
@@ -456,7 +460,21 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
         }
         rows_net = nets.pop() if len(nets) == 1 else None
     net_as_total = total is not None and net_read_as_total(total, page, printed)
-    return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total)
+    return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total, unread_number)
+
+
+def read_number(
+    x: InvoiceExtraction, text: str, uid: str, rec: "Records | None"
+) -> tuple[str | None, str | None]:
+    """(the invoice number to decide on and write, the number found for a reading that is empty).
+
+    Without the records (extract.page_proposals) nothing changes: the proposal Apertus is asked about.
+    With them (the decision, the written answer), rule 6a(i): a reading is checked and corrected, but an
+    empty one is never filled in from the page or the records; that number serves the duplicate check only."""
+    found = numbered(x, text, uid, rec)
+    if rec is None or (x.number or "").strip():
+        return found, None
+    return None, found
 
 
 def numbered(x: InvoiceExtraction, text: str, uid: str, rec: "Records | None") -> str | None:
@@ -560,7 +578,10 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, text: str = "")
     if vendor:
         if vendor["iban"] and ident.iban and compact(vendor["iban"]) != ident.iban:
             reasons.append("iban_differs_from_records")
-        if ident.number and (vendor["vendor_key"], number_key(ident.number)) in rec.paid:
+        if any(
+            n and (vendor["vendor_key"], number_key(n)) in rec.paid
+            for n in (ident.number, ident.unread_number)
+        ):
             reasons.append("already_paid")
     net = ident.subtotal if ident.rows_net is None else ident.rows_net
     total = ident.total
@@ -609,6 +630,11 @@ def corrected(
     uid = format_uid(c.uid) if c.uid else (None if text else x.issuer.uid)
     iban = c.iban or (None if text else x.payment.iban)
     total = c.total if text else x.total
+    # Rule 6a(i): a field Apertus left empty stays empty. Where the page offers a value, Apertus was asked
+    # (extract.confirm_with_page) and its pick is the reading; code corrects readings, it does not fill in.
+    uid = uid if x.issuer.uid else None
+    iban = iban if x.payment.iban else None
+    total = total if x.total is not None else None
     return x.model_copy(
         update={
             "issuer": x.issuer.model_copy(
@@ -622,7 +648,11 @@ def corrected(
             if c.number and "number" in keep and INVOICE_NUMBER.fullmatch((x.number or "").strip())
             else c.number,
             "issued_on": invoice_date(x.issued_on, text),
-            "subtotal": x.subtotal if c.subtotal is not None and "subtotal" in keep else c.subtotal,
+            "subtotal": None
+            if x.subtotal is None
+            else x.subtotal
+            if c.subtotal is not None and "subtotal" in keep
+            else c.subtotal,
             "total": x.total if total is not None and "total" in keep else total,
         }
     )
