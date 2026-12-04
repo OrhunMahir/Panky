@@ -72,3 +72,18 @@ def test_a_total_the_page_does_not_print_counts_as_missing():
 
 def test_a_vat_amount_taken_for_the_net_is_corrected():
     assert decide(invoice(subtotal=8.1, total=108.1), RECORDS) == ("pay", [])
+
+
+PAGE = "Alpha AG CHE-111.222.333\nIBAN CH93 0076 2011 6238 5295 7\n"
+
+
+def test_printed_vat_lines_that_do_not_add_up_refuse():
+    vat_not_added = PAGE + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 100.00"
+    assert decide(invoice(total=100.0), RECORDS, vat_not_added)[1] == ["vat_implausible:printed_vat"]
+    consistent = PAGE + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 108.10"
+    assert decide(invoice(), RECORDS, consistent) == ("pay", [])
+
+
+def test_a_total_one_digit_short_of_a_printed_amount_is_a_misread():
+    page = PAGE + "Net 12'140.00\nMWST 8.1% 12'140.00 983.34\nTotal CHF 13'123.34"
+    assert decide(invoice(subtotal=12140.0, total=13123.3), RECORDS, page) == ("pay", [])

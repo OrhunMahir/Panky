@@ -13,6 +13,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import combinations
 from pathlib import Path
 
 from evaluation.ocr_bench import passes  # whether the OCR text prints a value, in Swiss formats
@@ -25,6 +26,14 @@ IBAN_LENGTHS = {"CH": 21, "LI": 21, "DE": 22, "AT": 20, "FR": 27, "MC": 27, "BE"
                 "NL": 18, "IT": 27, "SM": 27, "IE": 22, "ES": 24, "PT": 25, "FI": 18, "MT": 31, "GR": 27}
 PRINTED_UID = re.compile(r"CHE[-\s.:]*(\d{3})[.\s]*(\d{3})[.\s]*(\d{3})")
 PRINTED_IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?)")
+# An amount as invoices print it: 5'549.74, 5 549.74, 5.549,74, Fr.14'906.99, 1'875.- (not dates, not rates)
+PRINTED_AMOUNT = re.compile(
+    r"(?:(?<=[a-z]\.)|(?<![\w.,'’′*]))(\d{1,3}(?:(?:['’′]|\s(?=\d{3}(?!\d))|,(?=\d{3}(?!\d))|\.(?=\d{3}(?!\d)))\d{3})*|\d+)"
+    r"(?:[.,](\d{2})(?![\d])(?![.,]\d)|\.[-–])(?!\s?%)"
+)
+RATE = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?) ?%")
+SWISS_RATE = re.compile(r"(?<![\d.,])(8[.,]10?|2[.,]60?|3[.,]80?|7[.,]70?|2[.,]50?|3[.,]70?) ?%")
+VAT_WORD = re.compile(r"mwst|mehrwertsteuer|\btva\b|\biva\b|\bvat\b|\bust\b|imposta|taxe")
 
 
 def compact(s: str | None) -> str:
@@ -52,6 +61,60 @@ def iban_valid(iban: str) -> bool:
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", s):
         return False
     return int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
+
+
+def amounts(text: str) -> list[float]:
+    return [float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "00")) for m in PRINTED_AMOUNT.finditer(text)]
+
+
+def page_view(text: str) -> str:
+    """The OCR text lowercased, without accents and runs of spaces: what the page checks read."""
+    plain = unicodedata.normalize("NFKD", text)
+    return re.sub(r"[ \t]+", " ", "".join(c for c in plain if not unicodedata.combining(c)).lower())
+
+
+def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[float]]:
+    """The VAT lines, the (base, rate) pairs printed on them, and the VAT amounts they end with."""
+    lines = [line for line in page.split("\n") if VAT_WORD.search(line) and "%" in line]
+    pairs, printed_vats = [], []
+    for line in lines:
+        rates, found = [float(r.replace(",", ".")) for r in RATE.findall(line)], amounts(line)
+        if len(rates) != 1 or rates[0] == 0 or not found:
+            continue
+        pairs += [(base, rates[0]) for base in found]
+        if len(found) >= 2 and not re.search(r"total|endbetrag|gesamt", line) and 0 < found[-1] <= 0.1 * max(found[:-1]):
+            printed_vats.append(found[-1])  # a VAT line ends with its VAT amount
+    return lines, pairs, printed_vats
+
+
+def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) -> bool:
+    """The VAT lines on the page do not add up. Dev: 17 of 174 refusals, 0 of 126 invoices to pay.
+
+    A VAT amount that equals no base x rate printed on the VAT lines, or net + VAT != total. The second
+    check runs only when the net and the total are both printed, so a misread amount cannot fire it.
+    """
+    page = page_view(text)
+    lines, pairs, printed_vats = vat_lines(page)
+    explained = {round(base * rate / 100, 2) for base, rate in pairs}
+    if any(all(abs(vat - e) > 0.02 for e in explained) for vat in printed_vats):
+        return True
+    on_page = amounts(page)
+    if not all(v is not None and any(abs(a - v) <= 0.005 for a in on_page) for v in (subtotal, total)):
+        return False
+    vat = round(total - subtotal, 2)
+    if abs(vat) < 0.005:  # nothing added: wrong when the page prints a Swiss VAT rate
+        return bool(SWISS_RATE.search(page))
+    if any(abs(a - vat) <= 0.011 for a in on_page):
+        return False
+    computed = 0.0
+    for line in lines:
+        rates, found = RATE.findall(line), amounts(line)
+        if len(rates) == 1 and found:
+            computed += round(max(found) * float(rates[0].replace(",", ".")) / 100, 2)
+    if abs(computed - vat) <= 0.05:
+        return False
+    candidates = sorted({a for line in lines for a in amounts(line)})
+    return not any(abs(sum(c) - vat) <= 0.011 for k in (2, 3) for c in combinations(candidates, k))
 
 
 def printed_uids(text: str) -> set[str]:
@@ -104,6 +167,11 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
             iban = next(iter(ibans))
     # an invented total: 12/14 dev invoices that print none got one, while 126/126 to pay print theirs
     total = x.total if x.total is not None and passes("total", x.total, text) else None
+    page = page_view(text)
+    on_page = set(amounts(page))
+    if total is None and x.total is not None:  # a dropped digit (13123.3 for 13123.34) is a misread
+        near = {a for a in on_page if abs(a - x.total) <= 0.05}
+        total = near.pop() if len(near) == 1 else None
     return Checked(uid, iban, total, subtotal)
 
 
@@ -152,7 +220,7 @@ def usual_ibans(identities: Sequence[Checked | None], rec: Records) -> dict[str,
     return usual
 
 
-def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict) -> list[str]:
+def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict, text: str = "") -> list[str]:
     reasons = []
     if ident.uid in rec.black_uids or ident.iban in rec.black_ibans or fold(x.issuer.name) in rec.black_names:
         reasons.append("blacklist")
@@ -177,12 +245,14 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict) ->
     in_band = net is None or total is None or net - 0.005 <= total <= net * VAT_BAND + 0.01
     if not in_band:
         reasons.append("vat_implausible")
+    elif text and printed_vat_wrong(net, total, text):
+        reasons.append("vat_implausible:printed_vat")
     return reasons
 
 
 def decide(x: InvoiceExtraction, rec: Records, text: str = "") -> tuple[str, list[str]]:
     """Return ('pay' | 'not_pay', reasons) for one invoice. Any reason means not_pay."""
-    reasons = _reasons(x, checked(x, text), rec, {})
+    reasons = _reasons(x, checked(x, text), rec, {}, text)
     return ("not_pay" if reasons else "pay"), reasons
 
 
@@ -194,8 +264,8 @@ def decide_all(
     usual = usual_ibans(identities, rec)
     return [
         ("not_pay", ["unreadable"]) if x is None or ident is None
-        else (("not_pay" if (r := _reasons(x, ident, rec, usual)) else "pay"), r)
-        for (x, _), ident in zip(items, identities, strict=True)
+        else (("not_pay" if (r := _reasons(x, ident, rec, usual, text)) else "pay"), r)
+        for (x, text), ident in zip(items, identities, strict=True)
     ]
 
 
