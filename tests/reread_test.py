@@ -124,6 +124,13 @@ def test_an_amount_must_be_printed_in_the_second_reading():
     assert not reread.supported("total", "12 735.00", "Imponibile 12 735.00", HEAD + "Imponibile 12 735.00\n")
 
 
+def test_a_restored_accent_does_not_hide_a_printed_span():
+    second = "Steuerbetrage   Total exkl. MWST   CHF 100.00\n"
+    evidence = "Steuerbeträge   Total exkl. MWST   CHF 100.00"
+    assert reread.supported("subtotal", "CHF 100.00", evidence, second)
+    assert not reread.supported("subtotal", "CHF 100.01", evidence, second)
+
+
 def test_the_net_read_as_the_total_does_not_pay_a_0_percent_invoice():
     page = HEAD + "Rechnung Nr. 2024-0002\nImponibile CHF 12735.00\nIVA 0%\n"
     answer = raw(subtotal="12735.00", total=None)
