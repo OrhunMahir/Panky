@@ -480,8 +480,18 @@ def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[
     return {key: (page, str(read) if read not in (None, "") else None) for key, (page, read) in proposals.items()}
 
 
+def label_before(value: str, text: str) -> str | None:
+    """The words printed right before a value on its line, which is its label ('Faktura-Nr.' before 0021/2025)."""
+    for line in text.splitlines():
+        at = line.find(value)
+        if at >= 0:
+            parts = [part.strip(" :#") for part in re.split(r"\s{2,}", line[:at]) if part.strip(" :#")]
+            return parts[-1][-40:] if parts else None
+    return None
+
+
 def candidate_facts(key: str, value: str, text: str) -> str:
-    """What code can say about a candidate value: the lines that print it, its check digits, the net total's label."""
+    """What code can say about a candidate: the lines that print it, its check digits, the label it stands after."""
     if key in ("total", "subtotal"):
         amount = parse_amount(value)
         lines = [line for line in text.splitlines() if amount in amounts_on_page(line)]
@@ -492,6 +502,8 @@ def candidate_facts(key: str, value: str, text: str) -> str:
     valid = {"iban": checks.iban_valid, "issuer_uid": checks.uid_valid}.get(key)
     if valid is not None:
         facts.append("its check digits are right" if valid(value) else "its check digits are wrong")
+    if key == "number" and (label := label_before(value, text)):
+        facts.append(f"it stands after the words '{label}'")
     net = labelled_net(text) if key == "subtotal" else None
     if net is not None:
         labelled = abs(net[0] - (parse_amount(value) or 0)) < 0.005

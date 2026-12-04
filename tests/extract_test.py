@@ -217,8 +217,9 @@ def test_a_value_from_the_page_is_written_when_apertus_chooses_it(monkeypatch):
     x, raw, asked = _confirm(monkeypatch, "2024-0007")
     (question, options), = asked
     assert options == ["2024-0007", "20417-3", None]
-    assert "- 2024-0007 (printed on the line: Rechnung Nr. 2024-0007)\n" in question
-    assert "- 20417-3 (printed on the line: Lieferschein-Nr. 20417-3)\n" in question
+    assert "- 2024-0007 (printed on the line: Rechnung Nr. 2024-0007; it stands after the words 'Rechnung Nr.')\n" in question
+    assert ("- 20417-3 (printed on the line: Lieferschein-Nr. 20417-3; it stands after the words 'Lieferschein-Nr.')\n"
+            in question)
     assert "you read" not in question  # the two candidates are shown alike
     assert x.number == "2024-0007"
     assert raw["_page_choice"] == {"number": {"read": "20417-3", "page": "2024-0007", "chosen": "page"}}
@@ -238,6 +239,15 @@ def test_a_candidate_comes_with_what_code_can_say_about_it():
         "printed on the line: Total exkl. MWST   3'673.-; it stands right after the label 'total exkl. mwst'")
     assert facts("subtotal", "3'645.00", NET_PAGE) == (
         "printed on the line: 8.1%   3'645.00   295.25; it does not stand after the label 'total exkl. mwst'")
+
+
+def test_the_label_of_a_number_is_what_stands_before_it_on_its_line():
+    line = "Ihre Kundennummer   C74556   Faktura-Nr.:   0021/2025\nDatum 12.03.2025"
+    assert extract.label_before("C74556", line) == "Ihre Kundennummer"
+    assert extract.label_before("0021/2025", line) == "Faktura-Nr."
+    assert extract.label_before("12.03.2025", line) == "Datum"
+    assert extract.label_before("0021/2025", "0021/2025   Rechnung") is None  # nothing before it
+    assert extract.label_before("77", line) is None  # not printed
 
 
 NET_PAGE = "Total exkl. MWST   3'673.-\n8.1%   3'645.00   295.25\n2.6%   28.-   0.73\nTotal CHF   3'968.98"
