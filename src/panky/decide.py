@@ -242,6 +242,32 @@ def denied_number(number: str, text: str) -> bool:
     return bool(kinds) and all(kind == "not_number" for kind in kinds)
 
 
+def at_invoice_label(number: str, text: str) -> bool:
+    """The number is printed right at an invoice-number label: after it in the same cell ('Rechnung Nr.
+    2025-0012', 'Réf. facture: 1234'), under it in the header line above (a header, then its values), or
+    alone on the line after a line that ends with the label ('... · NUMERO FATTURA', then '00015').
+    The cell must hold the label alone: 'ref. previous invoice 2025-0012' is no invoice-number label."""
+    lines = plain_lines(text)
+    value = re.compile(rf"(?<![\w/-]){re.escape(number.casefold())}(?![\w/-]|[.,]\d)")
+    alone = re.compile(rf"(?:(?:ref|no|nr|n°)\.?\s*)?(?:{INVOICE_LABEL.pattern})\s*[:#.]?", re.IGNORECASE)
+    split = re.compile(r"\s{2,}|·")
+    for at, line in enumerate(lines):
+        for m in value.finditer(line):
+            cells = [c.strip() for c in split.split(line[: m.start()]) if c.strip()]
+            if cells and re.search(r"[a-z]", cells[-1]):
+                if alone.fullmatch(cells[-1]):
+                    return True
+                continue
+            if not at:
+                continue
+            header = [c.strip() for c in split.split(lines[at - 1]) if c.strip()]
+            if len(cells) < len(header) and alone.fullmatch(header[len(cells)]):
+                return True
+            if line.strip() == m.group() and header and alone.fullmatch(header[-1]):
+                return True
+    return False
+
+
 def shaped_numbers(text: str, shape: str) -> set[str]:
     """Every number printed in the vendor's shape, not glued to a letter and not part of an amount."""
     body = "".join(r"\d" if c == "d" else re.escape(c) for c in shape)
@@ -265,8 +291,8 @@ def invoice_number(
     panky.extract do not, so the model cache stays valid):
     - shape: the one shape of the vendor's paid invoices (117 of 117 vendors have one; 265 of 265
       training invoices of these vendors fit it). A reading in that shape is kept; a reading in
-      another shape, or none, is replaced by the one number printed in that shape, at a label first,
-      then anywhere on the page (exclude: postcodes). Without such a number the reading stays: a
+      another shape, or none, is replaced by the one number printed in that shape right at an
+      invoice-number label (at_invoice_label; exclude: postcodes), never by one printed elsewhere. Without such a number the reading stays: a
       shape never refuses an invoice on its own.
     - labels: a reading printed only after a customer, order or delivery-note label is no invoice
       number; it is replaced as above, else missing.
@@ -286,7 +312,9 @@ def invoice_number(
         fits = {
             n
             for n in shaped_numbers(text, shape)
-            if n not in exclude and not (labels and denied_number(n, text))
+            if n not in exclude
+            and not (labels and denied_number(n, text))
+            and (n in labelled or at_invoice_label(n, text))
         }
         if len(fits & labelled) == 1:
             return (fits & labelled).pop()
