@@ -83,7 +83,7 @@ Every change that could move the score is scored with `make eval`, which appends
 (commit, model, change, per-field and per-format scores, false pays, false refusals, seconds per invoice,
 predictions hash); `make replay` re-decides a saved run without model calls. A change is kept when dev improves
 and the holdout does not drop. Kaggle public scores of the uploads: v1 0.796, v2 0.890, v5 0.868, v6 0.903, v7
-0.909, v8 0.910, v9 / v10 / v11 0.947 (0.94656), PR #29 readings 0.947 (0.94729).
+0.909, v8 0.910, v9 / v10 / v11 0.947 (0.94656), PR #29 readings 0.947 (0.94729), hedge A 0.907.
 
 ### 4.1 What we tried, kept
 
@@ -138,6 +138,7 @@ invoices are unseen in dev). The holdout also flatters: earlier versions were sc
 | Second OCR pass (scale 2.0 and 4.0) for missing invoice numbers | Nothing new on dev | Not built |
 | A kept IBAN that fails its check digits gives way to the valid printed one | Changes 0 fields on the final run (the confirm questions already fixed both dev cases) | Not added |
 | A total printed only on net-total (or VAT-rate) lines is not a total (the last dev false pay) | Net lines: misses it. With rate lines: refuses 4 dev and 6 holdout good invoices on correct fields | Not added |
+| Hedge A for the second final pick: an invoice number in a shape train never shows is read, not missing (branch `julien/final-hedge-a`, 3da2728) | Dev 0.982 (4 false pays), holdout 0.951 (4), Kaggle public **0.907** vs 0.947 | The strict number rule holds on test too; not in `main` |
 | Usual-IBAN batch rule | Never the sole reason for a refusal; removing it changes 0 of 1,000 decisions | Removed (PR #26) |
 
 ### 4.3 Rules on correct fields
