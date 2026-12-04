@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr split-ids holdout eval peek errors history degrade ocr-bench test-eval
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval
 SPLIT ?= dev
 CHANGE ?=
 RUN_SECONDS ?=
@@ -45,9 +45,14 @@ LIMIT ?= 0
 DEGRADED ?=
 FIELD ?=
 MODEL ?=
+DETAIL ?=
+OUT ?= runs/replay.csv
 
 install-ocr: # the OCR engines for make ocr-bench (Docling, PaddleOCR); rerun after make install, which removes them
 	uv sync --group ocr
+
+replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv
+	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)"
 
 split-ids: # print the ids of SPLIT, one per line, to run the pipeline on exactly that split
 	@uv run python -m evaluation.splits --list $(SPLIT)
