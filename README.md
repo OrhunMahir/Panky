@@ -60,7 +60,8 @@ Keep the files and directories as shown below — don't rename or move them.
 ## Run it
 
 You need [uv](https://docs.astral.sh/uv/) and the data of the competition in `data/` (see
-[Getting started](#getting-started)). These commands work on Linux, macOS and Windows.
+[Getting started](#getting-started)). These commands work on Linux, macOS and Windows
+(on Windows, set `PYTHONUTF8=1` first).
 
 ```shell
 uv sync --group demo
