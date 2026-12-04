@@ -10,7 +10,6 @@ page does not print counts as missing, and a VAT amount taken for the net amount
 import re
 import sqlite3
 import unicodedata
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -27,9 +26,11 @@ VAT_RATES = (0.081, 0.026, 0.038)
 # Every true invoice number on dev has one of these shapes (296/296). A reading without one is another
 # number (customer, delivery note, amount): it is not written, but never refuses an invoice on its own.
 INVOICE_NUMBER = re.compile(r"\d{4}/\d{4}|\d{4}-\d{4}|\d{5}")
-NUMBER_ON_PAGE = re.compile(r"(?<![\d/-])(\d{4}/\d{4}|\d{4}-\d{4}|\d{5})(?![\d/-])")
+# not glued to a letter: C74556 or K-66285 is a customer code, not an invoice number
+NUMBER_ON_PAGE = re.compile(r"(?<![\w/-])(\d{4}/\d{4}|\d{4}-\d{4}|\d{5})(?![\d/-])")
 INVOICE_LABEL = re.compile(
-    r"rechnung(?:snummer|s-nr\.?|\s*nr\.?|\s*n[or°]\.?)?|facture(?:\s*n[o°]\.?)?|n[o°]\.?\s*(?:de\s*)?facture"
+    r"rechnung(?:snummer|s-nr\.?|\s*nr\.?|\s*n[or°]\.?)?|re\.?-?nr\.?|faktura(?:-?nr\.?)?|beleg-?nr\.?"
+    r"|facture(?:\s*n[o°]\.?)?|n[o°]\.?\s*(?:de\s*)?facture"
     r"|fattura(?:\s*n[or°]?\.?)?|numero\s*(?:di\s*)?fattura|invoice(?:\s*(?:no\.?|number|nr\.?|#))?|tax invoice",
     re.IGNORECASE,
 )
@@ -145,23 +146,40 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
 
 
 def printed_invoice_numbers(text: str) -> set[str]:
-    """Numbers with an invoice number's shape printed right after an invoice-number label."""
+    """Numbers with an invoice number's shape printed right after an invoice-number label, or, when
+    the label's line has none, in the label's column of the next line (a header row, then values)."""
     found = set()
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for at, line in enumerate(lines):
         for label in INVOICE_LABEL.finditer(line):
             if number := NUMBER_ON_PAGE.search(line[label.end() : label.end() + 40]):
                 found.add(number.group(1))
+            elif at + 1 < len(lines):
+                column = (
+                    len(re.split(r"\s{2,}", line[: label.start()].strip()))
+                    if line[: label.start()].strip()
+                    else 0
+                )
+                cells = re.split(r"\s{2,}", lines[at + 1].strip())
+                if column < len(cells) and (
+                    number := NUMBER_ON_PAGE.fullmatch(cells[column].strip())
+                ):
+                    found.add(number.group(1))
     return found
 
 
 def invoice_number(number: str | None, text: str = "") -> str | None:
     """The invoice number, checked. A reading with an invoice number's shape is kept. Otherwise the
     model took another number (customer, delivery note, an amount, 4 of 5 dev false pays): take the
-    one number printed after an invoice-number label, a 4/4 or 4-4 shape inside the reading, or none
-    when the page labels no invoice number."""
+    shape inside the reading that the page also prints, else the one number printed at an
+    invoice-number label, else a 4/4 or 4-4 shape inside the reading, else none when the page
+    labels no invoice number."""
     number = (number or "").strip()
     if INVOICE_NUMBER.fullmatch(number):
         return number
+    standalone = set(NUMBER_ON_PAGE.findall(text)) if text else set()
+    if len(also_printed := set(INVOICE_NUMBER.findall(number)) & standalone) == 1:
+        return also_printed.pop()  # e.g. a garbled reading that ends in the printed number 00097
     labelled = printed_invoice_numbers(text) if text else set()
     if len(labelled) == 1:
         return labelled.pop()
@@ -271,26 +289,7 @@ class Records:
         return cls(vendors, blacklist, paid)
 
 
-def usual_ibans(identities: Sequence[Checked | None], rec: Records) -> dict[str, str]:
-    """Per vendor UID, the IBAN most of its invoices in the batch use; the record counts twice."""
-    votes: dict[str, Counter] = {}
-    for ident in identities:
-        if ident and ident.uid and iban_valid(ident.iban):  # a misread IBAN does not vote
-            votes.setdefault(ident.uid, Counter())[ident.iban] += 1
-    usual = {}
-    for uid, counter in votes.items():
-        vendor = rec.by_uid.get(uid)
-        if vendor and vendor["iban"]:
-            counter[compact(vendor["iban"])] += 2
-        iban, n = counter.most_common(1)[0]
-        if n > sum(counter.values()) / 2:
-            usual[uid] = iban
-    return usual
-
-
-def _reasons(
-    x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict, text: str = ""
-) -> list[str]:
+def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, text: str = "") -> list[str]:
     reasons = []
     if (
         ident.uid in rec.black_uids
@@ -311,8 +310,6 @@ def _reasons(
     if vendor:
         if vendor["iban"] and ident.iban and compact(vendor["iban"]) != ident.iban:
             reasons.append("iban_differs_from_records")
-        elif not vendor["iban"] and ident.iban and usual.get(ident.uid, ident.iban) != ident.iban:
-            reasons.append("iban_differs_from_records:usual")
         if ident.number and (vendor["vendor_key"], number_key(ident.number)) in rec.paid:
             reasons.append("already_paid")
     net, total = ident.subtotal, ident.total
@@ -326,25 +323,26 @@ def _reasons(
 
 def decide(x: InvoiceExtraction, rec: Records, text: str = "") -> tuple[str, list[str]]:
     """Return ('pay' | 'not_pay', reasons) for one invoice. Any reason means not_pay."""
-    reasons = _reasons(x, checked(x, text), rec, {}, text)
+    reasons = _reasons(x, checked(x, text), rec, text)
     return ("not_pay" if reasons else "pay"), reasons
 
 
 def decide_all(
     items: Sequence[tuple[InvoiceExtraction | None, str]], rec: Records
 ) -> list[tuple[str, list[str]]]:
-    """Decide a batch of (extraction or None, OCR text); adds the batch rule on usual IBANs."""
+    """Decide a batch of (extraction or None, OCR text); an invoice that could not be read is refused."""
     identities = [checked(x, text) if x else None for x, text in items]
-    usual = usual_ibans(identities, rec)
     return [
         ("not_pay", ["unreadable"])
         if x is None or ident is None
-        else (("not_pay" if (r := _reasons(x, ident, rec, usual, text)) else "pay"), r)
+        else (("not_pay" if (r := _reasons(x, ident, rec, text)) else "pay"), r)
         for (x, text), ident in zip(items, identities, strict=True)
     ]
 
 
-def corrected(x: InvoiceExtraction, text: str, keep: frozenset[str] = frozenset()) -> InvoiceExtraction:
+def corrected(
+    x: InvoiceExtraction, text: str, keep: frozenset[str] = frozenset()
+) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields).
 
     `keep` names the fields (uid, iban, number, subtotal, total) where the model saw the checked value
@@ -357,7 +355,9 @@ def corrected(x: InvoiceExtraction, text: str, keep: frozenset[str] = frozenset(
     total = c.total if text else x.total
     return x.model_copy(
         update={
-            "issuer": x.issuer.model_copy(update={"uid": x.issuer.uid if uid and "uid" in keep else uid}),
+            "issuer": x.issuer.model_copy(
+                update={"uid": x.issuer.uid if uid and "uid" in keep else uid}
+            ),
             "payment": x.payment.model_copy(
                 update={"iban": x.payment.iban if iban and "iban" in keep else iban}
             ),
