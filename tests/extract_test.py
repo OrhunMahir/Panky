@@ -236,13 +236,25 @@ def test_a_candidate_comes_with_what_code_can_say_about_it():
     assert facts("issuer_uid", "CHE-313.358.926", "N° TVA: CHE-313.358.926 TVA").endswith("its check digits are right")
     assert facts("total", "3968.98", NET_PAGE) == "printed on the line: Total CHF   3'968.98"
     assert facts("subtotal", "3673.00", NET_PAGE) == (
-        "printed on the line: Total exkl. MWST   3'673.-; it stands right after the label 'total exkl. mwst'; "
+        "printed on the line: Total exkl. MWST   3'673.-; it stands right after the label 'Total exkl. MWST'; "
         "it is the sum of the net amounts of all 2 VAT rates")
     assert facts("subtotal", "3'645.00", NET_PAGE) == (
-        "printed on the line: 8.1%   3'645.00   295.25; it does not stand after the label 'total exkl. mwst'; "
+        "printed on the line: 8.1%   3'645.00   295.25; it does not stand after the label 'Total exkl. MWST'; "
         "it is the net amount of the 8.1 % rate alone, and the invoice has 2 VAT rates")
     one_rate = "Imponibile   6'804.-\n8.1%   7'812.-   632.77"
-    assert facts("subtotal", "7'812.-", one_rate).endswith("it does not stand after the label 'imponibile'")
+    assert facts("subtotal", "7'812.-", one_rate).endswith("it does not stand after the label 'Imponibile'")
+
+
+def test_ocr_look_alikes_in_names_and_streets_are_read_as_printed():
+    raw = _raw(issuer_name="Aciers Berset Sârl", issuer_street="Rue de I'Industrie", issuer_city="Villars-sur-Glâne")
+    x = extract.to_extraction(raw)
+    assert (x.issuer.name, x.issuer.address.street, x.issuer.address.city) == (
+        "Aciers Berset Sàrl", "Rue de l'Industrie", "Villars-sur-Glâne")
+    # what is not a look-alike stays: a printed typo, a name without accent, a capital I that starts a name
+    raw = _raw(issuer_name="I'Atelier Sarl", issuer_street="Via dell'Industria", issuer_city="Urdofr")
+    x = extract.to_extraction(raw)
+    assert (x.issuer.name, x.issuer.address.street, x.issuer.address.city) == (
+        "I'Atelier Sarl", "Via dell'Industria", "Urdofr")
 
 
 def test_the_label_of_a_number_is_what_stands_before_it_on_its_line():
@@ -258,12 +270,12 @@ NET_PAGE = "Total exkl. MWST   3'673.-\n8.1%   3'645.00   295.25\n2.6%   28.-   
 
 
 @pytest.mark.parametrize(("text", "found"), [
-    (NET_PAGE, (3673.0, "total exkl. mwst")),
-    ("Imponibile   6'804.-\nIVA al 8.1% su 7'812.-   632.77", (6804.0, "imponibile")),
-    ("Récapitulatif TVA   Total HT   3'262.90", (3262.9, "total ht")),
-    ("Total before VAT   CHF 23'743.00", (23743.0, "total before vat")),
-    ("Sous-total   10'900.00\nMontant hors TVA: 10'900.00 CHF", (10900.0, "sous-total")),
-    ("Total exkI. MWST   3'673.-", (3673.0, "total exki. mwst")),  # the OCR printed the l as a capital I
+    (NET_PAGE, (3673.0, "Total exkl. MWST")),
+    ("Imponibile   6'804.-\nIVA al 8.1% su 7'812.-   632.77", (6804.0, "Imponibile")),
+    ("Récapitulatif TVA   Total HT   3'262.90", (3262.9, "Total HT")),
+    ("Total before VAT   CHF 23'743.00", (23743.0, "Total before VAT")),
+    ("Sous-total   10'900.00\nMontant hors TVA: 10'900.00 CHF", (10900.0, "Sous-total")),
+    ("Total exkI. MWST   3'673.-", (3673.0, "Total exkI. MWST")),  # the OCR printed the l as a capital I
     ("TOTAL EXCL. VAT   9:000.00", None),  # an amount the OCR broke
     ("Total excl. VAT   1733 478.50", None),
     ("Pos 3   PREZZO UN. 0.23   IMPONIBILE 14743.-Fr.", None),  # an item row
@@ -273,7 +285,42 @@ NET_PAGE = "Total exkl. MWST   3'673.-\n8.1%   3'645.00   295.25\n2.6%   28.-   
     ("Nettoyage des vitres   12.00   58.50   702.00\nTotal CHF 702.00", None),
 ])
 def test_the_net_total_is_the_amount_right_after_its_label(text, found):
-    assert extract.labelled_net(text) == found
+    assert (extract.labelled_net(text) or (None,))[:2] == (found or (None,))
+
+
+def test_apertus_reads_the_net_total_line_again_when_it_keeps_one_rate_against_the_sum(monkeypatch):
+    asked = []
+
+    def chat(messages, model=None, schema=None, max_tokens=0):
+        asked.append(messages[0]["content"])
+        if "enum" in schema["properties"]["value"]:
+            return json.dumps({"value": "3'645.00"})  # keeps the net amount of the 8.1% rate
+        return json.dumps({"value": "3'673.-"})  # reads the labelled line
+
+    monkeypatch.setattr(extract, "chat", chat)
+    raw = _raw(subtotal="3'645.00", total="3'968.98")
+    x, raw = extract.confirm_with_page(extract.to_extraction(raw), raw, PAGE_PROMPT, NET_PAGE, None)
+    assert len(asked) == 2 and "<<<\nTotal exkl. MWST   3'673.-\n>>>" in asked[1]
+    assert "3'645" not in asked[1]  # the line alone, without the rest of the page
+    assert x.subtotal == 3673.0 and raw["subtotal"] == "3'673.-"
+    assert raw["_page_choice"]["subtotal"] == {"read": "3'645.00", "page": "3673.00", "chosen": "page",
+                                               "reread": "3'673.-"}
+    assert extract.kept(raw) == frozenset()
+
+
+def test_the_reading_stays_when_the_line_is_read_as_another_amount_or_the_sum_does_not_hold(monkeypatch):
+    def chat(messages, model=None, schema=None, max_tokens=0):
+        return json.dumps({"value": "3'645.00" if "enum" in schema["properties"]["value"] else "295.98"})
+
+    monkeypatch.setattr(extract, "chat", chat)
+    raw = _raw(subtotal="3'645.00", total="3'968.98")
+    x, raw = extract.confirm_with_page(extract.to_extraction(raw), raw, PAGE_PROMPT, NET_PAGE, None)
+    assert x.subtotal == 3645.0 and raw["_page_choice"]["subtotal"]["chosen"] == "read"
+    # one VAT rate only: the labelled amount is not confirmed by a sum, so there is no second question
+    one_rate = "Imponibile   6'804.-\n8.1%   7'812.-   632.77\nTotale   8'444.77"
+    assert extract.summed_net_line(one_rate, 6804.0) is None
+    assert extract.summed_net_line(NET_PAGE, 3673.0) == ("Total exkl. MWST", "Total exkl. MWST   3'673.-")
+    assert extract.summed_net_line(NET_PAGE, 3645.0) is None
 
 
 def test_the_lines_of_a_vat_summary_give_the_net_amount_per_rate():
