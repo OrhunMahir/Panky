@@ -20,6 +20,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
 | [`rd_reading_ideas.md`](rd_reading_ideas.md) | R&D: new reading ideas for unseen invoices (line-cited answers, layout coordinates, retrieved few-shot, vendor number shape), B7 case by case, measurement plan | new, Fri 20:00, nothing measured yet |
 | [`web_research_reading.md`](web_research_reading.md) | Web research: ranked ideas to cut reading errors on unseen invoices (OCR model, disagreement re-read, QR fallback) | new, Fri 19:30, nothing measured yet |
+| [`B11_vendor_shape_and_labels.md`](B11_vendor_shape_and_labels.md) | Tonight's plan, Batu: vendor number shape + forbidden labels in `decide.py`, measured offline | new, Fri 21:15, PR for Julien |
 | [`B9_risk_report.md`](B9_risk_report.md) | Risk report on the final: number-shape rule measured, the two final picks, risk register | new, Fri 19:00 |
 | [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | Fri 18:15; second pick superseded by B9 |
 | [`rule_review_round1.md`](rule_review_round1.md) | First rule review (16 rule gaps at `5c90244`) | superseded by v10/v11 |
@@ -27,6 +28,17 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 21:15 — B11, tonight's plan tasks in `decide.py` (for Julien, Orhun)
+- **Vendor number shape:** a missed or wrong-shaped invoice number is replaced by the one number printed in the
+  vendor's shape (from `paid_invoices`; 117/117 vendors have one shape). Postcodes never count; no new refusals.
+- **Forbidden labels:** a number only after a customer/order/delivery-note label is not the invoice number; a date
+  only after a delivery/order label is not the invoice date. A merged header row (two labels side by side) is
+  skipped: without that guard 2 correct dev dates broke.
+- Offline: no new wrong decision on dev or holdout; missed number dev 293 -> 300 decisions right, confused number
+  362 -> 393 (hidden duplicates found). **Test file byte-identical** to the 0.95990 file (0 cache misses).
+- **Julien:** review and merge into the combined run. **Whoever has the final dev detail log:** `make replay` it
+  (commands in the doc). Details: [`B11_vendor_shape_and_labels.md`](B11_vendor_shape_and_labels.md).
 
 ### Fri 4 Dec, 20:00 — R&D on reading for unseen invoices (for Orhun, Julien)
 - Dev is saturated; the gap to the top is unseen invoices (40% of test UIDs not in train). The common failure is
