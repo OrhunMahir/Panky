@@ -3,6 +3,8 @@
 > **Update (Fri 4 Dec, 18:10):** the final file (PR #42) scores **Kaggle public 0.960**, at the top of the range below;
 > dev 0.998 / holdout 0.995 with 0 wrong decisions (both tuning sets, so optimistic). The analysis below was done at
 > `8abee64` and its numbers are kept as written.
+> The second-pick proposal in section 5 (simplest `decide()`) was not built; the recommended second pick is now
+> `final_test_526d15f.csv` (`docs/stream_d/B9_risk_report.md`).
 
 > **Update (Fri 4 Dec, 13:35):** Flag 1 is done: decide v11 (PR #26) removed the usual-IBAN batch rule; removing it
 > changes 0 of 1,000 real decisions. Final numbers: `main` 9b22ad8, dev 0.975 / holdout 0.977, Kaggle public 0.94656.
