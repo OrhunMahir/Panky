@@ -138,6 +138,13 @@ def test_codes_and_currencies_are_never_translated():
     assert not translate.same_values("Price {1}", "Prix € {1}")
 
 
+def test_a_translation_does_not_make_up_vat():
+    assert not translate.same_values("Summe {1}", "Total {1} MWST")
+    assert translate.same_values("Total HT {1}", "Total excl. VAT {1}")
+    assert translate.same_values("N° IDE: {1}", "VAT ID: {1}")
+    assert translate.fixed("Total {1}", "de", "it") == "Totale {1}"
+
+
 def test_usual_words_have_one_translation():
     line = "07.05.2025 · Bolla n. LS-941675"
     assert translate.translated(line, (), "it", "en") == "{1} · Delivery note no. {2}"

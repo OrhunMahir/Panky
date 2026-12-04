@@ -60,6 +60,12 @@ VALUES = (
     ),
 )
 CURRENCY = re.compile(r"\b(?:CHF|EUR|USD|GBP|Fr\.|euros?|franc\w*)(?![^\W_])|€", re.IGNORECASE)
+VAT = re.compile(r"(?<![^\W\d_])(?:VAT|MWST|USt|TVA|IVA)(?![^\W\d_])", re.IGNORECASE)
+# Words that can become one with VAT in another language: HT, Steuersatz, Imponibile, UID, N° IDE
+ABOUT_VAT = re.compile(
+    r"VAT|MWST|USt\b|TVA|IVA|\bH\.?T\b|TTC|tax|steuer|impon|impos|aliquot|UID|ID[EI]\b",
+    re.IGNORECASE,
+)
 OUR_NAMES = ("Elsinore Research AG", "Elsinore", "Austrasse", "Basel")
 BATCH = 25
 _saving = Lock()
@@ -90,6 +96,7 @@ FIXED = [
     ("Quantity", "Menge|Anzahl", "Quantité", "Quantità"),
     # Amounts
     ("Amount", "Betrag", "Montant", "Importo"),
+    ("Total", "Total", "Total", "Totale"),
     ("Subtotal", "Zwischensumme", "Sous-total", "Subtotale"),
     ("Taxable amount", "Steuerbarer Betrag", "Base imposable", "Imponibile"),
     ("Amount due", "Zu zahlender Betrag", "Montant à payer|Montant dû", "Importo da pagare"),
@@ -316,7 +323,9 @@ def learn(boxes: list[dict], names: tuple[str, ...], source: str, target: str) -
 
 
 def same_values(before: str, after: str) -> bool:
-    """Every value is still there once, and no number or currency was made up."""
+    """Every value is still there once, and no number, currency or VAT was made up."""
+    if VAT.search(after) and not ABOUT_VAT.search(before):
+        return False
     places = [Counter(re.findall(r"\{\d+\}", text)) for text in (before, after)]
     words = re.sub(r"\{\d+\}", " ", after)
     return places[0] == places[1] and not re.search(r"\d", words) and not CURRENCY.search(words)

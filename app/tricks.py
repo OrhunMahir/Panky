@@ -10,8 +10,9 @@ from words import t
 
 from panky import ocr
 from panky.decide import Records, compact, corrected, decide_all
-from panky.extract import extract, kept
+from panky.extract import extract
 from panky.ocr import document_text
+from panky.reread import ask, redecided, triggered
 from panky.run import with_timeout
 
 sys.path.insert(0, str(results.ROOT / "eval"))
@@ -73,11 +74,14 @@ def check(invoice_id: str) -> dict:
     fields, raw = with_timeout(lambda: extract(path), TIMEOUT)
     text = document_text(path)
     records = Records.load(results.RECORDS)
-    disposition, reasons = decide_all([(fields, text)], records)[0]
+    decision = decide_all([(fields, text)], records)[0]
+    if triggered(decision[1], raw):  # read again before refusing for a reading problem only
+        raw["_reread"] = with_timeout(lambda: ask(path, fields, raw, text, decision[1]), TIMEOUT)
+    fields, text, (disposition, reasons), keep = redecided(raw, fields, text, decision, records)
     reasons = reasons + raw.get("_signals", [])
     return {
         "id": invoice_id,
-        "extraction": corrected(fields, text, keep=kept(raw)).model_dump(mode="json"),
+        "extraction": corrected(fields, text, keep=keep, rec=records).model_dump(mode="json"),
         "raw": raw,
         "disposition": "not_pay" if reasons else disposition,
         "reasons": reasons,

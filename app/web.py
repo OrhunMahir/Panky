@@ -5,6 +5,7 @@
 It shows saved results (logs/*_detail.jsonl, or the recorded invoices), so it needs no API key.
 """
 
+import ctypes
 import io
 import json
 import os
@@ -15,6 +16,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+import arrivals
 import drafts
 import payments
 import people
@@ -97,7 +99,7 @@ def amount(result: dict) -> float:
 
 def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
     """One pile of invoices, or all of them, largest amount first. Attack tests are left out."""
-    chosen = [r for r in RESULTS.values() if not r["id"].startswith("rt-")]
+    chosen = [r for r in list(RESULTS.values()) if not r["id"].startswith("rt-")]
     if show == "done":
         chosen = [r for r in chosen if r["id"] in DECISIONS and pile(r) != "asked"]
     elif show != "all":
@@ -324,7 +326,7 @@ def news(request: Request) -> Response:
 
 
 def with_fields() -> list[dict]:
-    return [result for result in RESULTS.values() if result.get("extraction")]
+    return [result for result in list(RESULTS.values()) if result.get("extraction")]
 
 
 def pay(request: Request) -> Response:
@@ -404,6 +406,51 @@ def payment_file(request: Request) -> Response:
         media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     headers = {"Content-Disposition": f'attachment; filename="{name}.{kind}"'}
     return Response(content, media_type=media, headers=headers)
+
+
+async def add_invoice(request: Request) -> Response:
+    """Read a new invoice and decide on it. The answer says what was decided and where it is now."""
+    content = bytearray()
+    async for part in request.stream():
+        content += part
+        if len(content) > arrivals.LARGEST:
+            break
+    return await run_in_threadpool(read_new, bytes(content))
+
+
+def read_new(content: bytes) -> Response:
+    try:
+        name = arrivals.save(content, [r["id"] for r in invoices("all")])
+    except arrivals.NotPossible as problem:
+        return JSONResponse({"problem": str(problem)})
+    if name not in SENT:
+        try:
+            with ThreadPoolExecutor(1) as pool:  # the highlights are found while Apertus reads
+                highlights = pool.submit(read_pages, results.find_pdf(name))
+                result = tricks.check(name)
+                highlights.result()
+        except Exception as error:  # noqa: BLE001 - the AI server may be down; nothing is decided then
+            print(f"New invoice not read: {error!r}", file=sys.stderr)
+            return JSONResponse({"problem": t("That did not work. Please try again.")})
+        others = [r for r in with_fields() if r["id"] != name and not r["id"].startswith("rt-")]
+        arrivals.refuse_if_twice(result, [r for r in others if pile(r) in ("ready", "sent")])
+        RESULTS[name] = result
+        arrivals.remember(result)
+        people.log("new", name)
+    result = RESULTS[name]
+    x, waits = result["extraction"], pile(result)
+    verdicts = {"ready": t("Pay"), "unsure": t("Not sure"), "sent": t("In a bank file")}
+    verdict = verdicts.get(waits, t("Don’t pay"))
+    if waits in ("stopped", "unsure"):
+        verdict += f": {', '.join(t(tag) for tag in results.tags(result['reasons']))}"
+    return JSONResponse(
+        {
+            "href": f"/invoices?show={waits}#{name}",
+            "vendor": x["issuer"]["name"] or t("Unknown vendor"),
+            "verdict": verdict,
+            "pile": waits,
+        }
+    )
 
 
 def trick_page(request: Request) -> Response:
@@ -559,6 +606,7 @@ app = Starlette(
         Route("/payments", pay),
         Route("/payments", make_payments, methods=["POST"]),
         Route("/payments/{name}.{kind}", payment_file),
+        Route("/new", add_invoice, methods=["POST"]),
         Route("/trick", trick_page),
         Route("/trick", send_trick, methods=["POST"]),
         Route("/trick/{id}/check", check_trick, methods=["POST"]),
@@ -568,7 +616,20 @@ app = Starlette(
     ],
 )
 
+
+def full_speed() -> None:
+    """Windows slows programs without a window down: an invoice then takes over three times as long."""
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        # PROCESS_POWER_THROTTLING_STATE: version 1, execution speed, not throttled
+        state = (ctypes.c_ulong * 3)(1, 1, 0)
+        process = ctypes.c_void_p(kernel.GetCurrentProcess())
+        kernel.SetProcessInformation(process, 4, state, ctypes.sizeof(state))
+
+
 if __name__ == "__main__":
+    full_speed()
     if not RESULTS:
         sys.exit("No results yet. Run: uv run python -m panky.run --split train --limit 20")
     uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=8000, log_level="warning")

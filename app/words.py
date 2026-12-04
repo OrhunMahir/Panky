@@ -148,6 +148,45 @@ WORDS = {
         "Pas envoyé à la banque? Alors annuler",
         "Non caricato in banca? Allora annulla",
     ),
+    "Drop new invoices here": (
+        "Neue Rechnungen hier ablegen",
+        "Déposez les nouvelles factures ici",
+        "Trascini qui le nuove fatture",
+    ),
+    "or choose files": ("oder Dateien wählen", "ou choisissez des fichiers", "o scelga dei file"),
+    "PDF, JPG or PNG": ("PDF, JPG oder PNG", "PDF, JPG ou PNG", "PDF, JPG o PNG"),
+    "Waiting…": ("Wartet…", "En attente…", "In attesa…"),
+    "This file is too large.": (
+        "Diese Datei ist zu gross.",
+        "Ce fichier est trop volumineux.",
+        "Questo file è troppo grande.",
+    ),
+    "This invoice is kept for the final test, so nobody may open it.": (
+        "Diese Rechnung ist für den Schlusstest reserviert, niemand darf sie öffnen.",
+        "Cette facture est réservée au test final, personne ne peut l’ouvrir.",
+        "Questa fattura è riservata al test finale, nessuno può aprirla.",
+    ),
+    "Please use a PDF, JPG or PNG file.": (
+        "Bitte eine PDF-, JPG- oder PNG-Datei verwenden.",
+        "Veuillez utiliser un fichier PDF, JPG ou PNG.",
+        "Usi un file PDF, JPG o PNG.",
+    ),
+    "This file has too many pages for an invoice.": (
+        "Diese Datei hat zu viele Seiten für eine Rechnung.",
+        "Ce fichier a trop de pages pour une facture.",
+        "Questo file ha troppe pagine per una fattura.",
+    ),
+    "The same invoice is already being paid.": (
+        "Dieselbe Rechnung wird schon bezahlt.",
+        "La même facture est déjà en cours de paiement.",
+        "La stessa fattura è già in pagamento.",
+    ),
+    "Duplicate": ("Doppelt", "En double", "Doppia"),
+    "Added an invoice": (
+        "Hat eine Rechnung hinzugefügt",
+        "A ajouté une facture",
+        "Ha aggiunto una fattura",
+    ),
     "That did not work. Please try again.": (
         "Das hat nicht geklappt. Bitte nochmals versuchen.",
         "Cela n’a pas fonctionné. Veuillez réessayer.",

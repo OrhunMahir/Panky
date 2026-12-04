@@ -73,6 +73,8 @@ def write(result: dict) -> dict[str, str]:
 
 def emails(result: dict, original: str) -> list[dict]:
     """The draft in the vendor's language and in the worker's, or none if it may be fraud."""
+    if "already_here" in result["reasons"]:  # the vendor need not send anything
+        return []
     if not result["reasons"] or any(kind(reason) in SUSPICIONS for reason in result["reasons"]):
         return []
     texts = []
