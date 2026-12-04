@@ -280,11 +280,11 @@ OCR_NOTE = (
 
 
 def route() -> tuple[str, str | None]:
-    """Model routing from the environment: LLM_ROUTE (none | vat | hard | all) and LLM_NAME_STRONG."""
+    """Model routing from the environment: LLM_ROUTE (none | hard | all) and LLM_NAME_STRONG."""
     strong = os.environ.get("LLM_NAME_STRONG") or None
     mode = os.environ.get("LLM_ROUTE", "none") if strong else "none"
-    if mode not in ("none", "vat", "hard", "all"):
-        raise ValueError(f"LLM_ROUTE must be none, vat, hard or all, not {mode!r}")
+    if mode not in ("none", "hard", "all"):
+        raise ValueError(f"LLM_ROUTE must be none, hard or all, not {mode!r}")
     return mode, strong
 
 
@@ -320,7 +320,7 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
             extraction, raw = extract_once(pdf_path, model, images)
             raw["_fallback"] = repr(error)
             return extraction, raw
-    extraction, raw = extract_once(pdf_path, model, images, vat_model=strong if mode == "vat" else None)
+    extraction, raw = extract_once(pdf_path, model, images)
     if mode == "hard" and (why := hard_reasons(extraction, raw)):
         try:
             extraction, raw = extract_once(pdf_path, strong, images)
@@ -330,8 +330,7 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     return extraction, raw
 
 
-def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
-                 vat_model: str | None = None) -> tuple[InvoiceExtraction, dict]:
+def extract_once(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
     bill = qr.find_file(pdf_path)
     # The invoice's own text goes into the prompt only as data that cannot close its block (guard).
     text = guard.neutralise(ocr.document_text(pdf_path))
@@ -392,7 +391,7 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
-    raw["_signals"] = signals(extraction, raw, text, page, vat_model or model, bill)
+    raw["_signals"] = signals(raw, text, page, bill)
     return extraction, raw
 
 
@@ -407,26 +406,20 @@ def qr_iban_not_printed(bill: qr.QrBill | None, text: str) -> bool:
     return any(found.valid and flat(found.value) != flat(bill.iban) for found in checks.find_ibans(text))
 
 
-def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, model: str | None,
-            bill: qr.QrBill | None = None) -> list[str]:
+def signals(raw: dict, text: str, page: str, bill: qr.QrBill | None = None) -> list[str]:
     """Reasons not to pay that are no field of the scored answer; the decision adds them to its own.
 
-    The VAT lines, read by a separate question (so the main call and its cache stay as they are) and
-    checked in code; text on the page or in the QR payload that addresses the software reading it; and
-    a QR code whose account is not the one the page prints.
+    Text on the page or in the QR payload that addresses the software reading it, and a QR code whose
+    account or amount the page does not print. (The VAT arithmetic is checked by decide on the printed
+    VAT lines; a separate VAT question to Apertus added no correct refusal on top of it and was removed.)
     """
-    from . import vat  # vat uses this module's parsers
-
-    raw["vat_lines"] = vat.read(text, model)
-    found = vat.check(raw["vat_lines"]["vat_lines"], raw["vat_lines"]["vat_total"],
-                      extraction.subtotal, extraction.total)
     injected = guard.scan(page)
     if injected:
         raw["_injection"] = [finding.excerpt for finding in injected]
     forged = ["qr:iban_not_printed"] if qr_iban_not_printed(bill, text) else []
     if bill is not None and bill.amount and float(bill.amount) not in amounts_on_page(text):
         forged.append("qr:amount_not_printed")  # the code asks for an amount that stands nowhere on the pages
-    return found + guard.reasons(injected) + forged
+    return guard.reasons(injected) + forged
 
 
 CHECKED = {  # field of the answer: (raw key, check digits, finder on the page text)
