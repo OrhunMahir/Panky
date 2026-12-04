@@ -96,3 +96,44 @@ def test_normalize_name(text, value):
 def test_normalize_uid(text, value):
     from panky.extract import normalize_uid
     assert normalize_uid(text) == value
+
+
+def _raw(**kw):
+    base = {"number": "1", "issued_on": "2025-01-01", "due_on": None, "currency": "CHF", "issuer_name": "A AG",
+            "issuer_street": None, "issuer_house_number": None, "issuer_zip": None, "issuer_city": None,
+            "issuer_country": "CH", "issuer_uid": None, "subtotal": None, "total": "10.00",
+            "iban": "CH1431590351542689445", "reference": None}
+    return base | kw
+
+
+PAGE_PROMPT = "You read ... Return JSON ...\n\nText of the invoice pages:\n<<<\nIVA: CHE-242.794.631 IVA\n>>>"
+PAGE = "VS.IDI: CHE-030.006.295 IVA\nIVA: CHE-242.794.631 IVA\nIBAN CH14 3159 0351 5426 8944 5"
+
+
+def test_correct_by_checksum_takes_apertus_choice(monkeypatch):
+    from panky import extract
+    asked = []
+    monkeypatch.setattr(extract, "chat", lambda messages, **kw: asked.append(kw["schema"]) or
+                        '{"value": "CHE-242.794.631"}')
+    raw = _raw()
+    x, raw = extract.correct_by_checksum(extract.to_extraction(raw), raw, PAGE_PROMPT, PAGE, None)
+    assert x.issuer.uid == "CHE-242.794.631"
+    # the customer's UID is never offered; the answer is constrained to the candidates
+    assert asked[0]["properties"]["value"]["enum"] == ["CHE-242.794.631", None]
+
+
+def test_correct_by_checksum_keeps_invalid_printed_value(monkeypatch):
+    from panky import extract
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no call")))
+    raw = _raw(issuer_uid="CHE-242.794.632")  # printed with a wrong check digit: stays
+    page = PAGE.replace("631", "632")
+    x, _ = extract.correct_by_checksum(extract.to_extraction(raw), raw, PAGE_PROMPT, page, None)
+    assert x.issuer.uid == "CHE-242.794.632"
+
+
+def test_correct_by_checksum_refuses_answer_outside_candidates(monkeypatch):
+    from panky import extract
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: '{"value": "CHE-111.111.111"}')
+    raw = _raw()
+    x, _ = extract.correct_by_checksum(extract.to_extraction(raw), raw, PAGE_PROMPT, PAGE, None)
+    assert x.issuer.uid is None
