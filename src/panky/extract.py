@@ -8,6 +8,7 @@ import os
 import re
 import unicodedata
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pypdfium2 as pdfium
@@ -428,11 +429,21 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
     overlooked = [key for key in ALWAYS_PRINTED if not (raw.get(key) or "").strip()]
     for key in overlooked:
         answer = reask(key, prompt, model)
+        offer = (getattr(bill, QR_TEXT.get(key, ""), "") or "").strip() if bill else ""
+        if (not answer or answer.strip().lower() in NULLS) and offer:
+            # still nothing, and the QR bill holds the field: Apertus is shown that value and says whether it is it
+            answer = choose(key, [SimpleNamespace(value=offer, line=f"QR bill, {QR_TEXT[key]}: {offer}")], prompt, model)
         if answer and answer.strip().lower() not in NULLS:
             raw[key] = answer
     if overlooked:
         raw["_overlooked"] = overlooked
         extraction = to_extraction(raw)
+    if dates_need_terms(raw):
+        # the two dates are not a payment term apart (or one is missing) and no terms were read: one focused question
+        raw["_terms_reasked"] = reask("payment_terms_days", prompt, model)
+        if raw["_terms_reasked"]:
+            raw["payment_terms_days"] = raw["_terms_reasked"]
+            extraction = to_extraction(raw)
     extraction, raw = repair_dates(extraction, raw, text)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
     raw["_signals"] = signals(raw, text, page, bill)
@@ -447,6 +458,22 @@ ALWAYS_PRINTED = ("issuer_name", "issuer_street", "issuer_house_number", "issuer
 PAYMENT_TERMS = (10, 14, 20, 30, 45, 60)  # days from the invoice date to the due date, on every training invoice
 
 
+def terms_read(raw: dict) -> int | None:
+    """The payment terms Apertus read, in days, when they are terms of the training data."""
+    match = re.search(r"\d{1,3}", str(raw.get("payment_terms_days") or ""))
+    return int(match.group()) if match and int(match.group()) in PAYMENT_TERMS else None
+
+
+def dates_need_terms(raw: dict) -> bool:
+    """No terms were read, and the invoice date and the due date are not a payment term apart or one is missing."""
+    if terms_read(raw):
+        return False
+    issued, due = parse_date(raw.get("issued_on")), parse_date(raw.get("due_on"))
+    if not issued or not due:
+        return True
+    return (datetime.date.fromisoformat(due) - datetime.date.fromisoformat(issued)).days not in PAYMENT_TERMS
+
+
 def repair_dates(extraction: InvoiceExtraction, raw: dict, text: str) -> tuple[InvoiceExtraction, dict]:
     """The invoice date and the due date, held to the payment terms Apertus read.
 
@@ -459,9 +486,8 @@ def repair_dates(extraction: InvoiceExtraction, raw: dict, text: str) -> tuple[I
     date wrong on the damaged copies (dev: 5 dates corrected, damaged copies: 4, none made wrong).
     Code only does the date arithmetic on Apertus's readings and takes dates the page prints.
     raw["_dates_repaired"] records the readings it replaced."""
-    match = re.search(r"\d{1,3}", str(raw.get("payment_terms_days") or ""))
-    terms = int(match.group()) if match else None
-    if terms not in PAYMENT_TERMS:
+    terms = terms_read(raw)
+    if not terms:
         return extraction, raw
     issued, due = parse_date(raw.get("issued_on")), parse_date(raw.get("due_on"))
     day, span = datetime.date.fromisoformat, datetime.timedelta(days=terms)
