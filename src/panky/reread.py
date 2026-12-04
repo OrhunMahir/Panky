@@ -36,7 +36,7 @@ from .extract import (
     route,
     to_extraction,
 )
-from .llm import chat
+from .llm import chat, unanswered
 
 READING = {  # reason: fields of the answer that are read again
     "missing:number": ("number",),
@@ -125,6 +125,7 @@ def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: li
             answer = json.loads(chat([{"role": "user", "content": question}], model=model, schema=SCHEMA,
                                      max_tokens=300))
         except json.JSONDecodeError:
+            unanswered(f"the second look at {key}")
             answer = {"value": None, "evidence": None}
         value, evidence = answer.get("value"), answer.get("evidence")
         ok = supported(key, value or "", evidence or "", second)

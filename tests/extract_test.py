@@ -431,3 +431,29 @@ def test_an_empty_due_date_is_asked_again_and_kept_only_when_printed():
     assert extract.dates_on_page(page) == {"2025-12-12", "2026-02-10"}
     assert extract.parse_date("10.02.26") in extract.dates_on_page(page)
     assert "2026-02-11" not in extract.dates_on_page(page)  # a computed date is not printed
+
+
+def test_an_unreachable_strong_model_is_an_error_not_a_base_reading(monkeypatch):
+    import httpx
+    monkeypatch.setenv("LLM_NAME_STRONG", "strong")
+    asked = []
+
+    def once(pdf_path, model=None, images=False):
+        asked.append(model)
+        if model == "strong":
+            raise httpx.ConnectError("gateway down")
+        return "reading", {}
+
+    monkeypatch.setattr(extract, "extract_once", once)
+    for mode in ("all", "hard"):
+        monkeypatch.setenv("LLM_ROUTE", mode)
+        monkeypatch.setattr(extract, "hard_reasons", lambda x, raw: ["no_qr"])
+        with pytest.raises(httpx.ConnectError):
+            extract.extract(Path("invoice.pdf"), model="base")
+    assert "strong" in asked and asked.count("base") == 1  # only the hard route's first reading
+
+
+def test_a_broken_answer_is_reported_and_reads_as_no_answer(monkeypatch, capsys):
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: "{   \n  \n  ")
+    assert extract.reask("number", PAGE_PROMPT, None) is None
+    assert "WARNING unanswered" in capsys.readouterr().err

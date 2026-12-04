@@ -6,6 +6,8 @@ Settings come only from the environment (or a `.env` file): LLM_NAME, LLM_BASE_U
 import hashlib
 import json
 import os
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -13,6 +15,7 @@ import httpx
 
 CACHE_DIR = Path(os.environ.get("PANKY_CACHE", "cache/llm"))
 LOG_FILE = Path("logs/llm_calls.jsonl")
+_LAST = threading.local()  # the request key of this thread's last chat(), for unanswered()
 
 
 def load_dotenv(path: Path = Path(".env")) -> None:
@@ -48,6 +51,7 @@ def chat(messages: list[dict], model: str | None = None, schema: dict | None = N
         }
     key = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     cached = CACHE_DIR / key[:2] / f"{key}.json"
+    _LAST.request = key
     if cached.exists():
         return json.loads(cached.read_text())["content"]
 
@@ -58,12 +62,16 @@ def chat(messages: list[dict], model: str | None = None, schema: dict | None = N
         try:
             response = httpx.post(url, headers=headers, json=body, timeout=180)
             response.raise_for_status()
+            # a body that is no JSON (a proxy's error page) is a failure of the server, not an answer of Apertus
+            try:
+                data = response.json()
+            except ValueError as error:
+                raise httpx.DecodingError(f"the server's reply is no JSON: {error}", request=response.request) from error
             break
         except (httpx.HTTPError, httpx.TimeoutException):
             if attempt == retries - 1:
                 raise
             time.sleep(2 * (attempt + 1))
-    data = response.json()
     content = data["choices"][0]["message"]["content"] or ""
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_text(json.dumps({"model": body["model"], "content": content}))
@@ -73,3 +81,13 @@ def chat(messages: list[dict], model: str | None = None, schema: dict | None = N
                               "usage": data.get("usage"),
                               "budget_remaining": response.headers.get("x-keera-budget-remaining")}) + "\n")
     return content
+
+
+def unanswered(where: str) -> None:
+    """Say loudly that Apertus' last answer in this thread was no JSON and is read as "no answer".
+
+    The reading is not changed (the committed answers must still give the same file, rule 7d); the warning
+    names the cached answer, so a run shows how often a question went unanswered instead of hiding it.
+    """
+    print(f"WARNING unanswered: Apertus' answer to {where} is no JSON and counts as no answer "
+          f"(request {getattr(_LAST, 'request', '?')[:12]})", file=sys.stderr)

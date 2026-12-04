@@ -9,12 +9,13 @@ import re
 import unicodedata
 from pathlib import Path
 
+import httpx
 import pypdfium2 as pdfium
 
 from utils.models import InvoiceExtraction
 
 from . import checks, guard, ocr, qr
-from .llm import chat
+from .llm import chat, unanswered
 
 FIELDS = {
     "number": "invoice number only (without words like Invoice, Rechnung, Facture, Fattura), exactly as printed",
@@ -327,13 +328,17 @@ def hard_reasons(extraction: InvoiceExtraction, raw: dict) -> list[str]:
 def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
     """Read one invoice; with LLM_NAME_STRONG set, LLM_ROUTE sends some questions to the stronger model.
 
-    When the stronger model fails on an invoice (an answer that is no valid JSON twice, a timeout), the base
-    model's reading is used and raw["_fallback"] names the failure.
+    When the stronger model answers with no valid JSON twice (the whitespace runaway of ADR 0001), the base
+    model's reading is used and raw["_fallback"] names the failure. When the stronger model cannot be reached
+    (timeout, 429, 5xx after chat's retries), the error is raised: the invoice fails loudly and panky.run asks
+    again, instead of an 8B reading taking the 70B's place unnoticed.
     """
     mode, strong = route()
     if mode == "all":
         try:
             return extract_once(pdf_path, strong, images)
+        except httpx.HTTPError:  # the strong model was not reached: a failure of the run, never an 8B reading
+            raise
         except Exception as error:  # noqa: BLE001 - the strong model's failure is recorded; the base model reads
             extraction, raw = extract_once(pdf_path, model, images)
             raw["_fallback"] = repr(error)
@@ -343,6 +348,8 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
         try:
             extraction, raw = extract_once(pdf_path, strong, images)
             raw["_routed"] = why
+        except httpx.HTTPError:
+            raise
         except Exception as error:  # noqa: BLE001 - keep the base model's reading and record the failure
             raw["_fallback"] = repr(error)
     return extraction, raw
@@ -450,6 +457,7 @@ def confirm_gross_total(extraction: InvoiceExtraction, raw: dict, text: str, mod
         answer = json.loads(chat([{"role": "user", "content": question}], model=model, schema=schema,
                                  max_tokens=60)).get("value")
     except json.JSONDecodeError:  # no usable answer: the reading stays, and the record says so
+        unanswered("the gross-total question")
         raw["_gross_total"] = "unanswered"
         return extraction, raw
     raw["_gross_total"] = answer
@@ -595,6 +603,7 @@ def read_net_line(label: str, line: str, model: str | None) -> str | None:
             return json.loads(chat([{"role": "user", "content": question}], model=reader, schema=schema,
                                    max_tokens=100)).get("value")
         except json.JSONDecodeError:
+            unanswered(f"the net-line reread ({reader or 'base model'})")
             continue
     return None
 
@@ -670,6 +679,7 @@ def confirm_with_page(extraction: InvoiceExtraction, raw: dict, prompt: str, tex
             answer = json.loads(chat([{"role": "user", "content": question}], model=model, schema=schema,
                                      max_tokens=100)).get("value")
         except json.JSONDecodeError:
+            unanswered(f"the confirm question for {key}")
             answer = None
         chosen = "page" if answer == proposal else "read" if answer is not None and answer == read else "none"
         choices[key] = {"read": read, "page": proposal, "chosen": chosen}
@@ -747,6 +757,7 @@ def choose(key: str, candidates: list, prompt: str, model: str | None) -> str | 
         answer = json.loads(chat([{"role": "user", "content": question}], model=model, schema=schema,
                                  max_tokens=100)).get("value")
     except json.JSONDecodeError:
+        unanswered(f"the candidate choice for {key}")
         return None
     return answer if answer in values else None
 
@@ -790,4 +801,5 @@ def reask(key: str, prompt: str, model: str | None, hint: str = "") -> str | Non
         return json.loads(chat([{"role": "user", "content": question}], model=model, schema=schema,
                                max_tokens=200)).get("value")
     except json.JSONDecodeError:
+        unanswered(f"the second question for {key}")
         return None
