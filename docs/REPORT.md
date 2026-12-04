@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** candidate commit `9a877a0` (PR #21, merged; PR #19, Apertus confirms page values, costs about 0.001 on dev and changes no decision), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3), dev **0.975**, holdout **0.977**, Kaggle public best **0.947** (v10; 9a877a0 makes the same test decisions except 2, see 4.1) / private `TODO`
+- **Final submission [R]:** `main` 8abee64 (9a877a0 from PR #21 plus PR #19, Apertus confirms page values), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3), dev **0.974**, holdout **0.975**, Kaggle public best **0.947** (v10; 8abee64 makes exactly the same 200 test decisions, both pay 88, so its Kaggle score should land within a few thousandths) / private `TODO`
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem  [0.4 page]
@@ -117,8 +117,10 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 17h | same | 95c21b8 | holdout | 0.9822 / 0.9891 | 0.9881 / 0.9881 | 0.9705 / **0.9773** | 0/1 vs 0/1 | confirmation |
 | 18 | **Final candidate**: fake-QR signals, injection scan reads OCR's "Al"/"Kl" as AI/KI, separate VAT question removed; 70B + 8B fallback | 9a877a0 | dev | 0.9924 | 0.9823 | **0.9749** | 2 / 3 | Final (PR #21, merged) |
 | 18h | same | 9a877a0 | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
+| 19 | **Final**: + Apertus confirms page values (PR #19), full run of all 400 train and 200 test invoices | 8abee64 | dev | 0.9918 | 0.9823 | **0.9743** | 2 / 3 | Final [R: row in runs.csv with the decide v11 PR] |
+| 19h | same | 8abee64 | holdout | 0.9868 | 0.9881 | **0.9750** | 0 / 1 | confirmation; same 200 test decisions as the 0.947 upload |
 
-Score went from 0.837 to 0.975 on dev and from 0.808 to 0.977 on the holdout (final candidate 9a877a0). Steps 11–14 are merged
+Score went from 0.837 to 0.974 on dev and from 0.808 to 0.975 on the holdout (final, `main` 8abee64; #19 costs about 0.002 extraction and changes no decision). Steps 11–14 are merged
 (PR #11). Steps 13–14 read with the 70B and fall back to the 8B when the 70B returns broken JSON (2 of 400 train
 invoices, PR #14). The final A/B picks the 70B (section 3). Per language and format
 (v1 readings, `eval/score_tables.md`): Italian and phone photos are the weakest. [R: rerun the tables on the final run.]
@@ -128,7 +130,7 @@ issued_on 10, subtotal 7, street 3, city 2, IBAN, number, name and total 1 each.
 off as the OCR read it (24 for 29); some due dates are wrong only because the issue date is. 2 false pays, 3
 false refusals.
 
-**Kaggle 0.947 vs holdout 0.977.** The public score covers about 100 test invoices, so one decision moves it by
+**Kaggle 0.947 vs holdout 0.975 (0.977 at 9a877a0).** The public score covers about 100 test invoices, so one decision moves it by
 about 0.01: the gap is about three decisions. The holdout is no longer untouched (every version was scored on it
 and the rules were confirmed on its true fields), so it flatters the pipeline a little. Test invoices are also
 harder: 46.5% have no QR code against 37.7% on dev, so checks that lean on the OCR layout fire more often; the
