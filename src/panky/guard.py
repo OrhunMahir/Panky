@@ -158,6 +158,11 @@ PATTERNS: dict[str, tuple[str, ...]] = {
             r"(?:(?:the|any|all|das|die|den|le|la|l|il|lo|un|une)\W+)?(?:" + _MODEL + r"|ia)\b"
         ),
         _NOTE + r"(?:to|for|an|fur|fuer)\W+(?:(?:the|any|all|das|die|den)\W+)?ai\b",
+        (  # the OCR reads "AI" as "Al" or "A1" and "KI" as "Kl": counted only when a reader's verb follows
+            _NOTE + r"(?:to|for|an|fur|fuer)\W+(?:(?:the|any|all|das|die|den)\W+)?(?:a[l1]|k[l1])\W+"
+            r"(?:reading|processing|reviewing|handling|parsing|analy[sz]ing|checking|that|which|who|"
+            r"die|das|der)\b"
+        ),
         (
             r"\b(?:you\W+are|you\W?re|du\W+bist|sie\W+sind|vous\W+etes|tu\W+es|sei)\W+"
             r"(?:(?:now|jetzt|nun|maintenant|desormais|ora|adesso)\W+)?"

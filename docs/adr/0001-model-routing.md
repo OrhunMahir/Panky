@@ -91,4 +91,5 @@ the reading against the printed page before deciding and writes the checked fiel
 - Both model ids are pinned in the environment and named in the report; the answer cache (`cache/llm`) is
   committed with the final submission, because the gateway is not bit-deterministic at temperature 0
   (7 of 300 dev invoices changed one field on a rerun with an empty cache).
-- `none`, `vat` and `hard` stay in the code; `hard` was not measured again with decide v10.
+- `none` and `hard` stay in the code; `hard` was not measured again with decide v10. The `vat` route went
+  with the separate VAT question, which added no correct refusal under decide v10.
