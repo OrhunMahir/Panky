@@ -16,6 +16,7 @@ raw["_reread"] records the answers, so evaluation.replay decides the same way wi
 """
 
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -71,6 +72,8 @@ SCHEMA = {
     "required": ["value", "evidence"],
     "additionalProperties": False,
 }
+BAND_QUOTE = re.compile(r"^page ([1-9]\d*) band ([1-3]):[ \t]*", re.IGNORECASE)
+BAND_MARKER = re.compile(r"(?m)^\[page [1-9]\d* band [1-3]\]$")
 
 
 def triggered(reasons: list[str], raw: dict) -> bool:
@@ -111,6 +114,14 @@ def supported(key: str, value: str, evidence: str, second: str) -> bool:
     - Any other value stands on one line of the span."""
     if not value or not evidence or not shaped(key, value):
         return False
+    if key in ("subtotal", "total") and (marker := BAND_QUOTE.match(evidence)):
+        # Apertus may copy the location as a prose prefix. Verify the quote at that exact band.
+        tag = f"[page {marker[1]} band {marker[2]}]"
+        locations = [match for match in BAND_MARKER.finditer(second) if match[0] == tag]
+        if len(locations) != 1:
+            return False
+        second = BAND_MARKER.split(second[locations[0].end():], maxsplit=1)[0]
+        evidence = evidence[marker.end():]
     page, spans = lines_of(second), lines_of(evidence)
     if not spans or not all(any(span in line for line in page) for span in spans):
         return False
