@@ -23,8 +23,9 @@ Predictions are always a CSV in the `submission.csv` format (`id`, `extraction` 
 2. **Peek while iterating.** `make peek PREDICTIONS=<file> SPLIT=dev` prints the table against the best run without logging. Use it freely on uncommitted work.
 3. **Log the committed result.** Commit the pipeline code that produced the predictions, so the row's commit can reproduce them (Artificialy may rerun the commits we name). Then:
    `make eval PREDICTIONS=<file> SPLIT=dev CHANGE="<one line, plain words>" RUN_SECONDS=<seconds the dev run took>`
+   Add `MODEL=apertus-v1-5-70b` when the predictions came from another model than `.env`'s `LLM_NAME`; the row records it.
 4. **Confirm on the holdout** when dev improved: run the pipeline on the holdout ids and `make eval ... SPLIT=holdout` with the same `CHANGE`.
-5. **Decide.** Keep the change when dev improves and the holdout product does not drop: dev decides, the holdout confirms, so we never slowly tune to the holdout. Otherwise revert it; the logged row stays as evidence.
+5. **Decide.** Keep the change when dev improves and the holdout product does not drop: dev decides, the holdout confirms, so we never slowly tune to the holdout. Otherwise revert it; the logged row stays as evidence. The table prints the product's 95% bootstrap interval: about ±2.5 points on dev and ±5 on the holdout, so a smaller difference between two runs is noise, not progress.
 6. **Share.** Paste the table into the chat with one line on the biggest per-field or per-format movement, and commit `eval/runs.csv` (a union merge keeps everyone's rows).
 
 Done when the row is committed and the table with its deltas is shown.

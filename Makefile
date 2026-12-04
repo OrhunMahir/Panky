@@ -44,6 +44,7 @@ ENGINES ?= pdftext
 LIMIT ?= 0
 DEGRADED ?=
 FIELD ?=
+MODEL ?=
 
 install-ocr: # the OCR engines for make ocr-bench (Docling, PaddleOCR); rerun after make install, which removes them
 	uv sync --group ocr
@@ -54,11 +55,11 @@ split-ids: # print the ids of SPLIT, one per line, to run the pipeline on exactl
 holdout: # once: set aside 100 training invoices (eval/holdout_ids.txt, stratified, seed 42); commit it
 	uv run python -m evaluation.splits
 
-eval: # score PREDICTIONS on SPLIT=dev|holdout, log to eval/runs.csv; CHANGE="what changed" RUN_SECONDS=<run on this split>
-	uv run python -m evaluation.run "$(PREDICTIONS)" --split $(SPLIT) --change "$(CHANGE)" $(if $(RUN_SECONDS),--seconds $(RUN_SECONDS))
+eval: # score PREDICTIONS on SPLIT=dev|holdout, log to eval/runs.csv; CHANGE="what changed" RUN_SECONDS=<run on this split> MODEL=<if not .env's>
+	uv run python -m evaluation.run "$(PREDICTIONS)" --split $(SPLIT) --change "$(CHANGE)" $(if $(RUN_SECONDS),--seconds $(RUN_SECONDS)) $(if $(MODEL),--model $(MODEL))
 
 peek: # like eval, but print only, no row: for uncommitted work in progress
-	uv run python -m evaluation.run "$(PREDICTIONS)" --split $(SPLIT) --no-log
+	uv run python -m evaluation.run "$(PREDICTIONS)" --split $(SPLIT) --no-log $(if $(MODEL),--model $(MODEL))
 
 errors: # dev only: each wrong field and decision, truth vs predicted; FIELD=total LIMIT=40
 	uv run python -m evaluation.errors "$(PREDICTIONS)" $(if $(FIELD),--field $(FIELD)) $(if $(filter-out 0,$(LIMIT)),--limit $(LIMIT))
