@@ -97,7 +97,9 @@ def test_a_total_one_digit_short_of_a_printed_amount_is_a_misread():
 
 def test_the_invoice_number_comes_from_its_label_not_from_any_printed_number():
     # a customer code, an amount or a delivery note in the reading never beats the labelled number
-    assert invoice_number("K 66285", "Kundennummer   K 66285\nRechnung Nr. 2024-0007") == "2024-0007"
+    assert (
+        invoice_number("K 66285", "Kundennummer   K 66285\nRechnung Nr. 2024-0007") == "2024-0007"
+    )
     assert invoice_number("12345.00", "Rechnung Nr. 2024-0007\nTotal CHF 12345.00") == "2024-0007"
     assert invoice_number("LS 23753", "Lieferschein LS 23753\nRechnung Nr. 00041") == "00041"
     # a header line, then the value in its column on the next line; a title line counts as column 0
@@ -122,3 +124,21 @@ def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
         "pay",
         [],
     )  # a shaped reading stays
+
+
+def test_one_rate_base_read_as_the_net_of_a_two_rate_invoice_is_paid():
+    page = (
+        PAGE
+        + "Total exkl. MWST 3'673.00\n2.6% 28.00 0.73\n8.1% 3'645.00 295.25\nMWST 295.98\nTotal inkl. MWST 3'968.98"
+    )
+    assert decide(invoice(subtotal=3645.0, total=3968.98), RECORDS, page) == ("pay", [])
+    tampered = page.replace("3'968.98", "4'968.98")
+    assert decide(invoice(subtotal=3645.0, total=4968.98), RECORDS, tampered)[0] == "not_pay"
+
+
+def test_the_net_read_as_a_total_the_page_does_not_print_refuses():
+    page = PAGE + "Number 2024-0002\nNet 100.00\nVAT 8.1% 100.00 8.10\nTotal"
+    assert decide(invoice(subtotal=None, total=100.0), RECORDS, page) == (
+        "not_pay",
+        ["vat_implausible:net_as_total"],
+    )

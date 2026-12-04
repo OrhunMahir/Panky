@@ -206,7 +206,9 @@ class Checked:
     total: float | None  # None when missing, or when the page does not print it
     subtotal: float | None
     number: str | None = None  # checked by invoice_number()
-    net_as_total: bool = False  # the total line is not printed and the model read the net as the total
+    net_as_total: bool = (
+        False  # the total line is not printed and the model read the net as the total
+    )
 
 
 def net_amount(subtotal: float | None, total: float | None) -> float | None:
@@ -260,36 +262,61 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
             # the printed amount whose printed VAT at a Swiss rate printed on the page completes the total
             rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
             nets = {
-                a for a in printed if 0 < a < total
+                a
+                for a in printed
+                if 0 < a < total
                 and any(abs(p - (total - a)) <= 0.011 for p in printed)
                 and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
             }
         subtotal = nets.pop() if len(nets) == 1 else subtotal
+    if total is not None and (mixed := net_over_rates(total, page, printed)) is not None:
+        subtotal = mixed
     # decision only: the scored total stays the model's reading (a total printed equal to the net is valid)
     net_as_total = total is not None and net_read_as_total(total, page, printed)
     return Checked(uid, iban, total, subtotal, number, net_as_total)
 
 
-def net_read_as_total(total: float, page: str, printed: list[float]) -> bool:
-    """The reading is the net, not the total: for each Swiss rate on the page exactly one printed base
-    has its printed VAT, the bases add up to the reading, and the reading plus that VAT is printed
-    nowhere. A good invoice prints its total, which is the bases plus VAT, so this never fires on it."""
-    rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
-    bases, vat = 0.0, 0.0
-    for rate in rates:
+def rate_rows(page: str, printed: list[float]) -> tuple[float, float, int] | None:
+    """(sum of bases, sum of VAT, rates with a row): for each Swiss rate on the page, the one printed
+    base whose printed VAT is that rate of it. None when a rate has more than one such pair."""
+    bases, vat, found = 0.0, 0.0, 0
+    for rate in {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}:
         rows = {
-            (a, v) for a in printed for v in printed
+            (a, v)
+            for a in printed
+            for v in printed
             if 0 < v < a and abs(a * rate / 100 - v) <= 0.011
         }
         if len(rows) > 1:
-            return False  # ambiguous: leave the reading alone
+            return None  # ambiguous: leave the reading alone
         for a, v in rows:
-            bases, vat = bases + a, vat + v
+            bases, vat, found = bases + a, vat + v, found + 1
+    return bases, vat, found
+
+
+def net_read_as_total(total: float, page: str, printed: list[float]) -> bool:
+    """The reading is the net, not the total: the rate rows' bases add up to the reading, and the
+    reading plus their VAT is printed nowhere. A good invoice prints its total, which is the bases
+    plus VAT, so this never fires on it."""
+    if (rows := rate_rows(page, printed)) is None:
+        return False
+    bases, vat, _ = rows
     return (
         vat > 0.02
         and abs(bases - total) <= 0.02
         and not any(abs(a - total - vat) <= 0.05 for a in printed)
     )
+
+
+def net_over_rates(total: float, page: str, printed: list[float]) -> float | None:
+    """The net of an invoice with two or more VAT rates: the rate rows' bases, when bases plus VAT
+    make the total and their sum is printed. The model tends to read one rate's base as the net."""
+    if (rows := rate_rows(page, printed)) is None:
+        return None
+    bases, vat, found = rows
+    if found < 2 or abs(bases + vat - total) > 0.02:
+        return None
+    return next((a for a in printed if abs(a - bases) <= 0.011), None)
 
 
 @dataclass
