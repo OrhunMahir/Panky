@@ -257,3 +257,13 @@ def test_a_footer_alone_on_a_page_is_set_level_by_one_slope():
     lie = ocr.tilt(boxes)
     assert lie is not None and lie[1] == 0.0
     assert ocr.lines_from_boxes(boxes, texts, level=True) == ["heading", *EACH_AMOUNT_AT_ITS_LABEL[:6]]
+
+
+def test_rows_along_the_tilt_have_a_cache_entry_of_their_own(invoice, monkeypatch):
+    monkeypatch.setattr(ocr, "render", lambda path, index, scale: PRINTED)
+    answers(monkeypatch, "Rechnung 2024-0007")
+    ocr.page_text(invoice, 0)
+    monkeypatch.setattr(ocr, "ROWS", "level")
+    calls = answers(monkeypatch, "Rechnung 2024-0007")
+    ocr.page_text(invoice, 0)
+    assert len(calls) == 1 and len(list(ocr.CACHE.glob("*.json"))) == 2

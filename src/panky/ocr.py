@@ -23,7 +23,12 @@ ENGINE_LOCK = threading.Lock()
 _engine = None
 _plain_engine = None
 READER = "2"  # the way a page is read (two readings per line, see read): part of the cache key
-ROWS = "level1"  # the way the lines of a page are put into rows (along its tilt, see lines_from_boxes): also part
+# How the lines of a page are put into rows, part of the cache key as well. "": by their height on the page, as
+# the committed pages were read. "level" (PANKY_ROWS=level): along the tilt of the page (lines_from_boxes with
+# level), for a second run of the same invoices (panky.second_opinion).
+ROWS = os.environ.get("PANKY_ROWS", "")
+if ROWS not in ("", "level"):
+    raise ValueError(f"PANKY_ROWS must be empty or level, not {ROWS!r}")
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
 TILT = 1.0  # degrees: on a page whose text lines lie flatter than this, rows are formed as on a straight page
 STEEP = 0.2  # a slope beyond this is no text line of an upright page (a page lying on its side)
@@ -185,7 +190,7 @@ def read(image: np.ndarray, fresh: bool = False) -> str:
     002025.'. The second reading skips the guess; on a page that really is upside down the first one wins.
     """
     boxes, texts = better_lines(*two_readings(image, engine(fresh), plain_engine(fresh)))
-    return "\n".join(lines_from_boxes(boxes, texts, level=True))
+    return "\n".join(lines_from_boxes(boxes, texts, level=bool(ROWS)))
 
 
 def two_readings(image: np.ndarray, with_cls, without_cls) -> tuple:
@@ -226,7 +231,7 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
     empty it is not relied on and never written to the cache, so a failed run cannot leave blank pages behind
     for the next one.
     """
-    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}:{ROWS}"
+    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}" + (":level1" if ROWS else "")
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / f"{key}.json"
     if cached.exists():
