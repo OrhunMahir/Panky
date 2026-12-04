@@ -43,7 +43,10 @@ def main() -> None:
         except Exception as error:  # noqa: BLE001 - one bad invoice must not stop the run; it is reported below
             return {"id": path.stem, "error": repr(error)}
         disposition, reasons = decide(x, rec)
-        return {"id": path.stem, "extraction": x, "raw": raw, "disposition": disposition, "reasons": reasons}
+        # reasons that are no scored field: VAT arithmetic, text addressed to the reader (extract.signals)
+        reasons = reasons + raw.get("_signals", [])
+        return {"id": path.stem, "extraction": x, "raw": raw,
+                "disposition": "not_pay" if reasons else disposition, "reasons": reasons}
 
     with ThreadPoolExecutor(args.workers) as pool:
         results = list(pool.map(one, files))
