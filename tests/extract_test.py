@@ -1,7 +1,10 @@
 """Normalisers of the Apertus answer: no network, no model."""
 
+from pathlib import Path
+
 import pytest
 
+from panky import extract
 from panky.extract import parse_amount
 
 
@@ -202,3 +205,21 @@ def test_check_labels_reasks_unlabelled_total(monkeypatch):
     x, raw = extract.check_labels(extract.to_extraction(raw), raw, prompt, text,
                                   extract.amounts_on_page(text), text, None)
     assert x.total is None and x.number == "0012/2024" and raw["_label_reasked"] == {"total": "1 935,00"}
+
+
+def test_a_failing_strong_model_falls_back_to_the_base_model(monkeypatch):
+    monkeypatch.setenv("LLM_NAME_STRONG", "strong")
+    monkeypatch.setenv("LLM_ROUTE", "all")
+    asked = []
+
+    def once(pdf_path, model=None, images=False, vat_model=None):
+        asked.append(model)
+        if model == "strong":
+            raise ValueError("no valid JSON")
+        return "reading", {}
+
+    monkeypatch.setattr(extract, "extract_once", once)
+    reading, raw = extract.extract(Path("invoice.pdf"), model="base")
+    assert reading == "reading"
+    assert asked == ["strong", "base"]
+    assert raw["_fallback"] == "ValueError('no valid JSON')"
