@@ -158,3 +158,25 @@ def test_signals_are_empty_for_an_ordinary_invoice(monkeypatch):
     raw = _raw(subtotal="100.00", total="108.10")
     found = extract.signals(extract.to_extraction(raw), raw, "Total CHF 108.10", "Total CHF 108.10", None)
     assert found == [] and "_injection" not in raw
+
+
+def test_route_from_env(monkeypatch):
+    from panky import extract
+    monkeypatch.delenv("LLM_NAME_STRONG", raising=False)
+    monkeypatch.setenv("LLM_ROUTE", "all")
+    assert extract.route() == ("none", None)  # no strong model configured: nothing is routed
+    monkeypatch.setenv("LLM_NAME_STRONG", "apertus-v1-5-70b")
+    monkeypatch.setenv("LLM_ROUTE", "vat")
+    assert extract.route() == ("vat", "apertus-v1-5-70b")
+    monkeypatch.setenv("LLM_ROUTE", "bogus")
+    with pytest.raises(ValueError):
+        extract.route()
+
+
+def test_hard_reasons():
+    from panky import extract
+    x = extract.to_extraction(_raw(issuer_uid="CHE-242.794.632", iban=None))
+    assert extract.hard_reasons(x, {"_qr": False, "_signals": ["vat:total_not_subtotal_plus_vat"]}) == [
+        "no_qr", "empty:iban", "check:uid", "signal"]
+    x = extract.to_extraction(_raw(issuer_uid="CHE-242.794.631"))
+    assert extract.hard_reasons(x, {"_qr": True}) == []

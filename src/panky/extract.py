@@ -4,6 +4,7 @@ import base64
 import datetime
 import io
 import json
+import os
 import re
 from pathlib import Path
 
@@ -278,7 +279,47 @@ OCR_NOTE = (
 )
 
 
+def route() -> tuple[str, str | None]:
+    """Model routing from the environment: LLM_ROUTE (none | vat | hard | all) and LLM_NAME_STRONG."""
+    strong = os.environ.get("LLM_NAME_STRONG") or None
+    mode = os.environ.get("LLM_ROUTE", "none") if strong else "none"
+    if mode not in ("none", "vat", "hard", "all"):
+        raise ValueError(f"LLM_ROUTE must be none, vat, hard or all, not {mode!r}")
+    return mode, strong
+
+
+def hard_reasons(extraction: InvoiceExtraction, raw: dict) -> list[str]:
+    """Why an invoice read by the base model goes to the strong model (LLM_ROUTE=hard)."""
+    reasons = []
+    if not raw.get("_qr"):
+        reasons.append("no_qr")
+    for name, value in (("number", extraction.number), ("total", extraction.total),
+                        ("uid", extraction.issuer.uid), ("iban", extraction.payment.iban)):
+        if value is None:
+            reasons.append(f"empty:{name}")
+    if extraction.issuer.uid and not checks.uid_valid(extraction.issuer.uid):
+        reasons.append("check:uid")
+    if extraction.payment.iban and not checks.iban_valid(extraction.payment.iban):
+        reasons.append("check:iban")
+    if raw.get("_signals"):
+        reasons.append("signal")
+    return reasons
+
+
 def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
+    """Read one invoice; with LLM_NAME_STRONG set, LLM_ROUTE sends some questions to the stronger model."""
+    mode, strong = route()
+    if mode == "all":
+        return extract_once(pdf_path, strong, images)
+    extraction, raw = extract_once(pdf_path, model, images, vat_model=strong if mode == "vat" else None)
+    if mode == "hard" and (why := hard_reasons(extraction, raw)):
+        extraction, raw = extract_once(pdf_path, strong, images)
+        raw["_routed"] = why
+    return extraction, raw
+
+
+def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
+                 vat_model: str | None = None) -> tuple[InvoiceExtraction, dict]:
     bill = qr.find_file(pdf_path)
     # The invoice's own text goes into the prompt only as data that cannot close its block (guard).
     text = guard.neutralise(ocr.document_text(pdf_path))
@@ -339,7 +380,7 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
-    raw["_signals"] = signals(extraction, raw, text, page, model)
+    raw["_signals"] = signals(extraction, raw, text, page, vat_model or model)
     return extraction, raw
 
 
