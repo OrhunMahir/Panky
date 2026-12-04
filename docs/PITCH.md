@@ -2,7 +2,7 @@
 
 Draft by Batu, based on `docs/REPORT.md`, `docs/BUSINESS_VALUE.md` and `docs/B6_unexplained_not_pay.md`.
 Every number comes from `eval/runs.csv` with its commit. [R] = refresh with the final run before Sat 12:00.
-Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 8B fallback, branch `decide-v2`), Kaggle public 0.796 (first version).
+Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 8B fallback, branch `decide-v2`), Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final model (8B vs 70B) still open.
 
 ## Slides
 
@@ -14,10 +14,10 @@ Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 
 | 4 | **How Panky works** | Open-source OCR and the Swiss QR-bill are evidence; Apertus v1.5 fills every field. · Code checks: check digits, sums, the vendor master. · A failed check makes Apertus read again; it never guesses. | Pipeline diagram from REPORT §2 | |
 | 5 | **Demo** | One clean invoice → pay. · One fraud → not_pay, "IBAN differs from the one on file". · One hidden instruction → not_pay, flagged as an injection attempt. | **Live demo or video** (U1 app): fields on the right, reason in one line | |
 | 6 | **The clerk's handbook, rebuilt from 400 decisions** | Unknown supplier · missing field · blacklist · already paid · IBAN ≠ file · bad check digit · amounts don't add up. · Not a reason: a typo in the supplier's name. | On correct fields decide v10 explains **174 of 174** dev refusals with **0** wrong refusals (B6 re-run) | |
-| 7 | **How we know it works** | Tuned on 300 invoices, confirmed on 100 we never tuned on. · Every change logged with commit and model. | Score chart: **0.24** (Apertus alone) → 0.837 (v1) → 0.931 (VAT signal) → **0.976** dev / **0.977** holdout [R]; extraction **0.99**. Also say what didn't help: 70B, duplicate tolerance | |
-| 8 | **Safe by design** | Apertus only reads; code decides, so invoice text can't order a payment. · QR parsed strictly; injection text is a fraud signal; CSV formulas neutralised. · Runs on premise or air-gapped, no closed API. | Red-team set: **[R] decisions changed: 0 of n** | |
+| 7 | **How we know it works** | Tuned on 300 invoices, confirmed on 100 we never tuned on. · Every change logged with commit and model. · Kaggle public: 0.796 → 0.890 → **0.947**. | Score chart: **0.24** (Apertus alone) → 0.837 (v1) → 0.931 (VAT signal) → **0.976** dev / **0.977** holdout [R]; extraction **0.99**. Also say what didn't help: 70B, duplicate tolerance | |
+| 8 | **Safe by design** | Apertus only reads; code decides, so invoice text can't order a payment. · QR parsed strictly; injection text is a fraud signal; CSV formulas neutralised. · Runs on premise or air-gapped, no closed API. | Red-team set of **28** tampered invoices (injections, overprinted IBANs, fake QR codes, controls): **[R] decisions changed: 0 of 28** | |
 | 9 | **What it's worth** | 20,000 invoices a year (assumption on the slide). · A human reads 1 invoice in 11. | **CHF 130,000–148,000** and 2,150–2,450 clerk hours a year; **58 of 58** bad holdout invoices stopped with a reason [R] | |
-| 10 | **Panky** | Apertus reads, the rules decide, and every decision comes with its reason. · Next: HOLD queue for humans, onboarding flow for new suppliers. | Repo link, QR code to the repo | |
+| 10 | **Panky** | Apertus reads, the rules decide, and every decision comes with its reason. · Unsure → HOLD for a human (16.3% of dev, no good invoice among them). · Next: onboarding flow for new suppliers. | Repo link, QR code to the repo | |
 
 ## 7-minute version (all 10 slides)
 
@@ -52,7 +52,7 @@ Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 
 ## Questions the jury will ask (short answers in `pitch/speaker_pack.md`)
 
 - "What do you still get wrong?" [R] On dev 2 false pays and 3 false refusals, all reading errors; on correct fields the
-  rules make no mistake. In production uncertain readings go to a HOLD queue.
+  rules make no mistake. HOLD sends 16.3% of dev invoices to a human, none of them a good invoice, and the rest is decided with balanced accuracy 0.976.
 - "Is that Apertus or regex?" Apertus extracts every field; QR, regex and the database only check.
 - "Why not let Apertus decide?" An auditor needs "IBAN differs from file", not a model's feeling, and code can't
   be talked into paying.

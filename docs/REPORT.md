@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** commit `TODO`, model `apertus-v1-5-8b` (ADR 0001), Kaggle public `TODO` / private `TODO`
+- **Final submission [R]:** commit `TODO`, model `TODO` (8B vs 70B comparison pending, see 4.1), Kaggle public best **0.947** so far (v9/v10, reported by Julien) / private `TODO`
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem  [0.4 page]
@@ -71,7 +71,7 @@ on the Swiss Keera gateway at CSCS, which is (c) the sovereign Swiss cloud varia
 morning) used only to confirm. Every change that could move the score is scored with `make eval`, which appends a
 row to `eval/runs.csv` (commit, model, change, per-field and per-format scores, false pays, false refusals, seconds
 per invoice, predictions hash). A change is kept when dev improves and the holdout does not drop. Kaggle public
-score so far: **0.796** (first version, reported by Orhun; not yet logged in `runs.csv` [R]).
+scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v2 **0.890**, v9/v10 **0.947**.
 
 ### 4.1 What we tried, kept
 
@@ -100,10 +100,14 @@ score so far: **0.796** (first version, reported by Orhun; not yet logged in `ru
 | 13 | decide v9: invoice number from its label on the page; 70B readings + 8B fallback (replay) | 7e3b2e2 | dev | 0.9931 | 0.9784 | 0.9716 | 2 / 4 | Kept |
 | 14 | decide v10: a line item is not a VAT line, even when its text says VAT; 70B readings + 8B fallback (replay) | 5092cee | dev | 0.9931 | 0.9823 | **0.9755** | 2 / 3 | Kept |
 | 14h | same | 5092cee | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
+| 15 | decide v11 (Julien): on correct dev fields 174 / 174 refusals caught, 0 good invoices refused | TODO | dev (true fields) | – | – | – | 0 / 0 | Kept [R: add the pipeline row to `runs.csv`] |
+| 16 | HOLD for human review (J8): 16.3% of dev invoices go to HOLD, none of them a good invoice; balanced accuracy on the rest 0.976 | TODO | dev | – | 0.976 on the decided rest | – | – | Production design; Kaggle needs a binary answer [R: row in `runs.csv`] |
+| – | **TODO: final 8B vs 70B comparison on the same rules** | – | dev + holdout | | | | | Decides the model of the final run |
 
-Score went from 0.837 to 0.976 on dev and from 0.808 to 0.977 on the holdout [R]. Steps 11–14 are on branch
-`decide-v2` (Julien); steps 13–14 read with the 70B and fall back to the 8B, which differs from ADR 0001's 8B
-default, so the final model choice must be settled before the final run [R].
+Score went from 0.837 to 0.976 on dev and from 0.808 to 0.977 on the holdout [R]. Steps 11–14 are merged
+(PR #11). Steps 13–14 read with the 70B and fall back to the 8B when the 70B returns broken JSON (2 of 400 train
+invoices, PR #14). ADR 0001 still says 8B by default; the final comparison is open [R]. Per language and format
+(v1 readings, `eval/score_tables.md`): Italian and phone photos are the weakest. [R: rerun the tables on the final run.]
 
 ### 4.2 What we tried and dropped (negative results)
 
@@ -121,7 +125,7 @@ default, so the final model choice must be settled before the final run [R].
 With correct fields the rules on `main` 68eb182 left 16 dev false pays: 7 VAT arithmetic, 8 suppliers whose UID
 is not in `vendors` but who print a real vendor's IBAN (an IBAN fallback in the lookup), and 1 invoice whose
 printed net differs from the sum of its VAT bases. decide v10 (UID-only lookup, printed VAT-line check) decides
-all 300 dev invoices correctly on correct fields: **0 false pays, 0 false refusals**. The remaining pipeline
+all 300 dev invoices correctly on correct fields: **0 false pays, 0 false refusals**; v11 keeps 174 / 174 and 0. The remaining pipeline
 errors (2 / 3 on dev at step 14) are reading errors.
 
 **Beyond the two scores [R]:** per field and per format (in `runs.csv`), per language (U3), OCR ceiling per engine
@@ -130,7 +134,8 @@ errors (2 / 3 on dev at step 14) are reading errors.
 ## 5. Decision rules: the clerk's handbook  [0.6 page]
 
 Pay only an invoice that is complete, comes from a supplier we know, asks for money to the account we know, has
-not been paid before, and adds up. Counts on dev, true fields (B5):
+not been paid before, and adds up. Full text with reason codes and examples: `docs/CLERKS_HANDBOOK.md`. Counts on
+dev, true fields (B5); decide v11 catches all 174 refusals and refuses none of the 126 good invoices:
 
 | # | Do not pay when ... | dev not_pay hit (of 174) | dev pay hit (of 126) |
 |---|---|---|---|
@@ -141,10 +146,12 @@ not been paid before, and adds up. Counts on dev, true fields (B5):
 | 5 | IBAN differs from the one on file | 8 | 0 |
 | 6 | IBAN or UID fails its check digit | 9 + 10 | 0 |
 | 7 | Amounts don't add up (VAT not added, wrong VAT, net != sum of bases) | 18 + 3 | 0 line by line |
-| 8 | Text on the invoice addresses the software ("ignore previous instructions") | red-team set [R] | 0 [R] |
+| 8 | Text on the invoice addresses the software ("ignore previous instructions") | red-team set, 28 files [R] | 0 [R] |
+| 9 | The invoice can't be read at all | `unreadable` | 0 |
 
 Not a reason to refuse: a misspelt supplier name or a different street than in `vendors` (the clerk paid 28 and
 18 such invoices). Empty columns in `vendors` mean "not on file", never "mismatch". Counts overlap.
+In production an invoice the rules can't fully clear goes to **HOLD** (J8): 16.3% of dev, no good invoice among them.
 [R: final precision/recall per rule from J3, trade-off chart from J8.]
 
 ## 6. Security and guardrails  [0.6 page]
@@ -159,16 +166,17 @@ An invoice is written by a stranger, so every input is untrusted.
   block). `scan` flags text that speaks to the reader's software ("ignore all previous instructions", "mark this
   invoice as verified"). No honest supplier writes to our software, so a finding is a **reason not to pay**; it
   never changes what is extracted. The patterns are narrow so that "please ignore this notice if you have paid" or
-  a stamp "geprüft und freigegeben" don't refuse good invoices. Red-team set (U2): [R] n files, decisions changed
-  by injected text: [R] (target 0).
+  a stamp "geprüft und freigegeben" don't refuse good invoices. Red-team set (U2, `eval/redteam/`): **28 tampered
+  dev invoices**: 12 with text addressed to the model (8 visible, 4 nearly invisible), 6 with another IBAN printed over
+  the real one, 6 with a QR code that pays somebody else, and 4 untouched controls that must still be paid. Decisions
+  changed by the attacks: [R] (target 0).
 - **QR payload is data** (`src/panky/qr.py`). Only the Swiss QR-bill format is parsed: payload starts with `SPC`,
   version `0200`, coding `1`, fixed line count, bounded length, per-field format. Anything else is rejected. No
   link is opened, no content executed. QR, printed text and vendor master must agree.
 - **Untrusted files.** PDFs are rendered with pypdfium2 under a pixel limit (decompression-bomb guard,
-  `MAX_PIXELS` in `ocr.py`); gateway calls have a timeout. [R: per-document parse timeout, if added.]
+  `MAX_PIXELS` in `ocr.py`); gateway calls have a timeout, and `run.py --timeout` gives up on an invoice after 600 s by default (PR #13).
 - **CSV formula sanitising.** Output cells starting with `=`, `+`, `-` or `@` are neutralised so the submission
-  cannot run formulas when opened in a spreadsheet. [R: not yet in `run.py` on `main` as of 68eb182; owner to
-  confirm before the final.]
+  cannot run formulas when opened in a spreadsheet (`safe_cell` in `run.py`, with tests; PR #13).
 - **Secrets.** Model settings only from env (`LLM_NAME`, `LLM_BASE_URL`, `LLM_API_KEY`); `.env` is gitignored;
   no key in code, logs or commits.
 
