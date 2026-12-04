@@ -14,3 +14,10 @@ from panky.extract import parse_amount
 ])
 def test_parse_amount(text, value):
     assert parse_amount(text) == value
+
+
+def test_amounts_on_page():
+    from panky.extract import amounts_on_page
+    text = "ZWISCHENSUMME   12'933.60\nMWST 8.10% VON 12'933.60   1'047.62\nTotal CHF 22'731.-"
+    assert amounts_on_page(text) >= {12933.6, 1047.62, 22731.0}
+    assert 13981.22 not in amounts_on_page(text)

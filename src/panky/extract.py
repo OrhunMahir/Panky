@@ -108,7 +108,9 @@ def normalize_number(text: str | None) -> str | None:
     return NUMBER_PREFIX.sub("", text).strip() or None if text else None
 
 
-AMOUNT_TOKEN = re.compile(r"\d(?:[\d'’ ]|[.,](?=\d))*(?:[.,]\d{1,2}|[.,]–|[.,]-)?")
+AMOUNT_TOKEN = re.compile(
+    r"\d{1,3}(?:(?:['’]|[ .,](?=\d{3}(?!\d)))\d{3})+(?:[.,]\d{1,2}(?!\d)|[.,][-–])?"
+    r"|\d+(?:[.,]\d{1,2}(?!\d)|[.,][-–])?")
 
 
 def parse_amount(text: str | None) -> float | None:
@@ -137,6 +139,11 @@ def parse_amount(text: str | None) -> float | None:
         return round(float(s), 2)
     except ValueError:
         return None
+
+
+def amounts_on_page(text: str) -> set[float]:
+    """Every amount the OCR text prints, parsed like an answer."""
+    return {a for a in map(parse_amount, AMOUNT_TOKEN.findall(text)) if a is not None}
 
 
 MONTHS = {m: i for i, names in enumerate([
@@ -237,14 +244,16 @@ OCR_NOTE = (
 
 
 def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
-    pdf = pdfium.PdfDocument(str(pdf_path))
-    bill = qr.find(pdf)
-    prompt = PROMPT + OCR_NOTE.format(text=ocr.document_text(pdf_path))
+    bill = qr.find_file(pdf_path)
+    text = ocr.document_text(pdf_path)
+    prompt = PROMPT + OCR_NOTE.format(text=text)
     if bill:
         prompt += QR_NOTE.format(evidence=qr.as_evidence(bill))
     content = [{"type": "text", "text": prompt}]
     if images:
-        content += [{"type": "image_url", "image_url": {"url": u}} for u in page_images(pdf)]
+        with qr.PDFIUM_LOCK:
+            pdf = pdfium.PdfDocument(str(pdf_path))
+            content += [{"type": "image_url", "image_url": {"url": u}} for u in page_images(pdf)]
     messages = [{"role": "user", "content": content}]
     try:
         raw = json.loads(chat(messages, model=model, schema=SCHEMA))
@@ -257,14 +266,23 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     # so a field the first pass merely overlooked must not refuse a good invoice.
     second = {"issuer_uid": extraction.issuer.uid, "iban": extraction.payment.iban,
               "number": extraction.number, "total": extraction.total}
+    # A total that is not printed anywhere on the pages was made up (often net + VAT when the total line
+    # is missing): it gets the second question too, and a second answer that is not on the page is dropped.
+    printed = amounts_on_page(text)
+    if extraction.total is not None and extraction.total not in printed:
+        raw["_total_not_on_page"] = raw.get("total")
+        second["total"] = None
     asked = []
     for key, value in second.items():
         if value is None:
             answer = reask(key, prompt, model)
+            if key == "total" and parse_amount(answer) not in printed:
+                answer = None
+                raw["total"] = None
             if answer:
                 raw[key] = answer
                 asked.append(key)
-    if asked:
+    if asked or "_total_not_on_page" in raw:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
     return extraction, raw
