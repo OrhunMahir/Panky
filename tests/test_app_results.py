@@ -1,17 +1,21 @@
 """The demo site: finding a value on the page, and the words for a decision."""
 
+import io
 import re
 import sys
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import drafts
+import payments
 import repaint
 import results
 import translate
 import tricks
 import words
+from openpyxl import load_workbook
 from PIL import Image, ImageDraw
 
 
@@ -172,3 +176,72 @@ def test_lines_of_a_new_invoice_are_translated_when_it_is_opened(monkeypatch, tm
     monkeypatch.setattr(translate, "_pause", {"until": 0.0})
     assert not translate.learn([{"text": "Winterdienst"}], (), "de", "en")
     assert translate.translated("Winterdienst", (), "de", "en") is None
+
+
+def ready(number, iban="CH93 0076 2011 6238 5295 7", reference=None, currency="CHF", **more):
+    address = {
+        "street": "Weg",
+        "house_number": "1",
+        "zip": "4052",
+        "city": "Basel",
+        "country": "CH",
+    }
+    extraction = {
+        "number": number,
+        "issued_on": "2026-11-01",
+        "due_on": "2026-12-13",  # a Sunday
+        "subtotal": None,
+        "total": 100.1,
+        "currency": currency,
+        "issuer": {"name": "=Müller & Söhne", "uid": "CHE-116.281.710", "address": address},
+        "payment": {"iban": iban, "reference": reference},
+    }
+    return {"id": f"doc-{number}", "reasons": [], "extraction": extraction | more}
+
+
+def test_the_bank_file_holds_what_is_ready_and_nothing_twice():
+    qr = ready("1", "CH44 3199 9123 0008 8901 2", "210000000003139471430009017")
+    sepa = ready("2", "DE89 3704 0044 0532 0130 00", "RF18 5390 0754 7034", "EUR")
+    by_hand = [
+        ready("3", "CH44 3199 9123 0008 8901 2"),  # this account needs a QR reference
+        ready("4", "CH93 0076 2011 6238 5295 8"),  # wrong check digits
+        ready("5", total=None),
+        ready("1"),  # the vendor and number of the first
+    ]
+    chosen, left = payments.sort_out([qr, sepa, *by_hand])
+    assert chosen == [qr, sepa]
+    assert [result for result, _ in left] == by_hand
+    account = payments.account_to_pay_from("CH93 0076 2011 6238 5295 7")
+    xml = payments.bank_file(chosen, account, "PANKY-1", datetime(2026, 12, 4, 20)).decode()
+    for part in (
+        "<NbOfTxs>2</NbOfTxs>",
+        "<CtrlSum>200.20</CtrlSum>",
+        "<Dt>2026-12-11</Dt>",  # the Friday before
+        "<Prtry>QRR</Prtry>",
+        "<Cd>SCOR</Cd>",
+        "<Ref>RF18539007547034</Ref>",
+        "Müller &amp; Söhne",
+    ):
+        assert part in xml
+    assert xml.count("<Cd>SEPA</Cd>") == 1
+    assert payments.account_to_pay_from("CH44 3199 9123 0008 8901 2") is None
+
+
+def test_what_is_overdue_is_paid_on_the_next_working_day():
+    late = ready("1", due_on="2026-01-01")
+    assert payments.pay_on(late, date(2026, 12, 4)) == date(2026, 12, 4)
+    assert payments.pay_on(late, date(2026, 12, 5)) == date(2026, 12, 7)
+
+
+def test_the_excel_list_runs_no_formula_and_keeps_long_numbers():
+    reference = "210000000003139471430009017"
+    content = payments.excel_list([ready("007", reference=reference)], date(2026, 12, 4))
+    row = load_workbook(io.BytesIO(content)).active[2]
+    assert (row[0].value, row[0].data_type) == ("=Müller & Söhne", "s")
+    assert (row[2].value, row[10].value) == ("007", reference)
+
+
+def test_a_person_checks_what_was_not_found_but_not_what_is_wrong():
+    assert results.is_unsure(["missing:iban"])
+    assert not results.is_unsure(["missing:iban", "blacklist"])
+    assert not results.is_unsure([])

@@ -12,6 +12,7 @@
 <main class="home">
   <section>
     <a class="door stopped" href="/invoices?show=stopped"><strong>{{ t('{count} invoices not paid', count=stopped) }}</strong><span>{{ stopped_sum }}</span></a>
+    {% if unsure %}<a class="next-door unsure" href="/invoices?show=unsure">{{ t('{count} not sure, please check', count=unsure) }}</a>{% endif %}
     {% if done %}<a class="done" href="/invoices?show=done">{{ t('{count} checked by you', count=done) }}</a>{% endif %}
     <div class="chart">
       <h2>{{ t('Why, and how much money it was') }}</h2>
@@ -29,6 +30,8 @@
   </section>
   <section>
     <a class="door ready" href="/invoices?show=ready"><strong>{{ t('{count} ready to pay', count=ready) }}</strong><span>{{ ready_sum }}</span></a>
+    <a class="next-door pay" href="/payments">{{ t('Pay them with one bank file') if ready else t('Your bank files') }}</a>
+    {% if sent %}<a class="done" href="/invoices?show=sent">{{ t('{count} in a bank file', count=sent) }}</a>{% endif %}
     <div class="largest">
       <h2>{{ t('The largest payments') }}</h2>
       <ol>

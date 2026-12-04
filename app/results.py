@@ -104,6 +104,12 @@ def explanations(reasons: list[str]) -> list[tuple[str, str]]:
     return [(reason, text) for text, reason in found.items()]
 
 
+def is_unsure(reasons: list[str]) -> bool:
+    """Nothing speaks against the invoice, but something needed was not found: it may be covered,
+    missing or misread, which a person sees at once."""
+    return bool(reasons) and all(r.split(":")[0] in ("missing", "unreadable") for r in reasons)
+
+
 def check_rows(reasons: list[str]) -> list[tuple[str, str]]:
     """Each check with `failed`, `not checked` or `passed`."""
     rows = []

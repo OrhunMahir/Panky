@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "icons.html" import back, picker %}
+{% block title %}{{ t("Pay the invoices") }}{% endblock %}
+{% block body %}
+<header class="band stays">
+  {{ back("/", t("Back to the main page")) }}
+  <h1 class="title">{{ t("Pay the invoices") }}</h1>
+  {{ picker(languages, language(), t("Language")) }}
+</header>
+<main class="payments">
+  <section>
+    {% if count %}
+    <p class="sum"><strong>{{ t("{count} ready to pay", count=count) }}</strong>{{ total }}</p>
+    <form id="pay" data-failed="{{ t('That did not work. Please try again.') }}">
+      <label>{{ t("Pay from this account (IBAN)") }}<input name="account" required autocomplete="off" spellcheck="false" value="{{ account | iban }}"></label>
+      <button>{{ t("Create bank file") }}</button>
+      <output aria-live="polite"></output>
+    </form>
+    <p>{{ t("Upload the file in your e-banking. Nothing is paid until you approve it there.") }}</p>
+    <table>
+      <caption>{{ t("When it is paid") }}</caption>
+      {% for day, number, sum in days %}<tr><td>{{ day | day }}</td><td>{{ t("{count} invoices", count=number) }}</td><td>{{ sum }}</td></tr>{% endfor %}
+    </table>
+    {% else %}
+    <p class="sum"><strong>{{ t("No invoice is waiting to be paid.") }}</strong></p>
+    {% endif %}
+    {% if left %}
+    <h2>{{ t("Pay these by hand") }}</h2>
+    <ul class="by-hand">
+      {% for result, why in left %}<li><a href="/invoice/{{ result.id }}">{{ (result.extraction and result.extraction.issuer.name) or t("Unknown vendor") }}</a><span>{{ why }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% if files %}
+  <section>
+    <h2>{{ t("Bank files you made") }}</h2>
+    <ul class="files">
+      {% for file in files %}
+      <li>
+        <strong>{{ file.at[:10] | day }}, {{ file.at[11:16] }}</strong>
+        <span>{{ t("{count} invoices", count=file.invoices | length) }}, {{ file.sum }}</span>
+        <div class="buttons">
+          <a class="main" href="/payments/{{ file.name }}.xml" download>{{ t("Bank file") }}</a>
+          <a href="/payments/{{ file.name }}.xlsx" download>{{ t("Excel list") }}</a>
+          <button type="button" data-back="{{ file.name }}" data-sure="{{ t('Not uploaded to the bank? Then undo') }}">{{ t("Undo") }}</button>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+<script src="/static/payments.js?v={{ started }}"></script>
+{% endblock %}

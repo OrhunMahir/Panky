@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import drafts
+import payments
 import repaint
 import results
 import translate
@@ -56,8 +57,10 @@ ARTISTS = ThreadPoolExecutor(3)  # they draw the translated pages
 WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
 TITLES = {
     "stopped": "Invoices not paid",
+    "unsure": "Not sure, please check",
     "ready": "Invoices ready to pay",
     "done": "Invoices checked by you",
+    "sent": "Invoices in a bank file",
     "all": "All invoices",
 }
 # What the worker decided, by invoice id. It overrules the pipeline; delete the file to start over.
@@ -65,10 +68,22 @@ DECISIONS_FILE = results.ROOT / "logs" / "decisions.json"
 DECISIONS: dict[str, dict] = (
     json.loads(DECISIONS_FILE.read_text(encoding="utf-8")) if DECISIONS_FILE.exists() else {}
 )
+SENT = payments.in_a_file()  # the invoices that are in a bank file
 
 
 def is_paid(result: dict) -> bool:
     return DECISIONS.get(result["id"], result)["disposition"] == "pay"
+
+
+def pile(result: dict) -> str:
+    """Where the invoice waits; a worker does not have to go over those they decided on ("done")."""
+    if result["id"] in SENT:
+        return "sent"
+    if is_paid(result):
+        return "ready"
+    if result["id"] in DECISIONS:
+        return "done"
+    return "unsure" if results.is_unsure(result["reasons"]) else "stopped"
 
 
 def amount(result: dict) -> float:
@@ -78,12 +93,10 @@ def amount(result: dict) -> float:
 def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
     """One pile of invoices, or all of them, largest amount first. Attack tests are left out."""
     chosen = [r for r in RESULTS.values() if not r["id"].startswith("rt-")]
-    if show == "ready":
-        chosen = [r for r in chosen if is_paid(r)]
-    elif show == "stopped":  # the ones a worker still has to go over
-        chosen = [r for r in chosen if not is_paid(r) and r["id"] not in DECISIONS]
-    elif show == "done":
+    if show == "done":
         chosen = [r for r in chosen if r["id"] in DECISIONS]
+    elif show != "all":
+        chosen = [r for r in chosen if pile(r) == show]
     if why:
         chosen = [r for r in chosen if why in results.tags(r["reasons"])]
     if find:
@@ -129,10 +142,12 @@ def stopped_by_reason(stopped: list[dict]) -> list[dict]:
 
 
 def home(request: Request) -> Response:
-    stopped, ready = invoices("stopped"), invoices("ready")
+    stopped, unsure, ready = invoices("stopped"), invoices("unsure"), invoices("ready")
     context = {
         "stopped": len(stopped),
         "stopped_sum": sums(stopped),
+        "unsure": len(unsure),
+        "sent": len(invoices("sent")),
         "reasons": stopped_by_reason(stopped),
         "rate": results.EUR_IN_CHF,
         "done": len(invoices("done")),
@@ -173,7 +188,8 @@ def get_result(request: Request) -> dict:
 def invoice(request: Request) -> Response:
     result = get_result(request)
     decided, pay = DECISIONS.get(result["id"]), is_paid(result)
-    show = "done" if decided else "ready" if pay else "stopped"
+    waits = pile(result)
+    show = "done" if decided and waits != "sent" else waits
     pages = read_pages(results.find_pdf(result["id"]))
     original = translate.invoice_language(pages)
     mine = words.current.get()
@@ -202,7 +218,9 @@ def invoice(request: Request) -> Response:
             "show": show,
             "pay": pay,
             "decided": decided,
-            "can_decide": not result["id"].startswith("rt-"),
+            "title": TITLES[show],
+            "unsure": waits == "unsure",
+            "can_decide": not result["id"].startswith("rt-") and waits != "sent",
             "original": t(words.NAMES.get(original, "")),
             "translated": translated,
             "email": drafts.email(result, original) if result["reasons"] and x else None,
@@ -222,6 +240,8 @@ async def decide(request: Request) -> Response:
     if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
         raise HTTPException(403)  # another website must not decide in the worker's name
     result, asked = get_result(request), await request.json()
+    if result["id"] in SENT:
+        raise HTTPException(409)  # the bank may have the file already
     if asked["disposition"] in ("pay", "not_pay"):
         DECISIONS[result["id"]] = {
             "disposition": asked["disposition"],
@@ -233,6 +253,64 @@ async def decide(request: Request) -> Response:
     DECISIONS_FILE.parent.mkdir(exist_ok=True)
     DECISIONS_FILE.write_text(json.dumps(DECISIONS, ensure_ascii=False, indent=1), encoding="utf-8")
     return JSONResponse({"saved": True})
+
+
+def pay(request: Request) -> Response:
+    """The invoices that are ready, and the bank files that were made before."""
+    chosen, left = payments.sort_out(invoices("ready"))
+    today, days = datetime.now().date(), defaultdict(list)
+    for result in chosen:
+        days[payments.pay_on(result, today).isoformat()].append(result)
+    files = payments.made()
+    for file in files:
+        file["sum"] = sums([RESULTS[i] for i in file["invoices"] if i in RESULTS])
+    context = {
+        "count": len(chosen),
+        "total": sums(chosen),
+        "days": [(day, len(found), sums(found)) for day, found in sorted(days.items())],
+        "left": left,
+        "files": files,
+        "account": files[0]["account"] if files else os.environ.get("PAYER_IBAN", ""),
+    }
+    return templates.TemplateResponse(request, "payments.html", context)
+
+
+async def make_payments(request: Request) -> Response:
+    """Put all invoices that are ready into a new bank file, or take a file back."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(403)
+    asked = await request.json()
+    if "back" in asked:
+        if asked["back"] not in [file["name"] for file in payments.made()]:
+            raise HTTPException(404)
+        payments.take_back(asked["back"])
+        answer = {"back": True}
+    elif account := payments.account_to_pay_from(str(asked["account"])):
+        chosen, _ = payments.sort_out(invoices("ready"))
+        if not chosen:
+            return JSONResponse({"problem": t("No invoice is waiting to be paid.")})
+        answer = {"name": payments.make(chosen, account)}
+    else:
+        return JSONResponse({"problem": t("This is not a valid Swiss IBAN.")})
+    SENT.clear()
+    SENT.update(payments.in_a_file())
+    return JSONResponse(answer)
+
+
+def payment_file(request: Request) -> Response:
+    """Only files that were made here are served, so a name never reaches the disk unchecked."""
+    name, kind = request.path_params["name"], request.path_params["kind"]
+    file = next((file for file in payments.made() if file["name"] == name), None)
+    if file is None or kind not in ("xml", "xlsx"):
+        raise HTTPException(404)
+    if kind == "xml":
+        content, media = (payments.FOLDER / f"{name}.xml").read_bytes(), "application/xml"
+    else:
+        chosen = [RESULTS[i] for i in file["invoices"] if i in RESULTS]
+        content = payments.excel_list(chosen, datetime.fromisoformat(file["at"]).date())
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    headers = {"Content-Disposition": f'attachment; filename="{name}.{kind}"'}
+    return Response(content, media_type=media, headers=headers)
 
 
 def trick_page(request: Request) -> Response:
@@ -381,6 +459,9 @@ app = Starlette(
         Route("/invoice/{id}/page/{page:int}.jpg", page_image),
         Route("/invoice/{id}/marks", invoice_marks),
         Route("/invoice/{id}/decision", decide, methods=["POST"]),
+        Route("/payments", pay),
+        Route("/payments", make_payments, methods=["POST"]),
+        Route("/payments/{name}.{kind}", payment_file),
         Route("/trick", trick_page),
         Route("/trick", send_trick, methods=["POST"]),
         Route("/trick/{id}/check", check_trick, methods=["POST"]),

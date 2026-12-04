@@ -6,14 +6,14 @@
   <dd>{% if value %}<button type="button" data-fields="{{ key }}">{{ value }}</button>{% else %}<span class="missing">{{ t("Not on the invoice") }}</span>{% endif %}</dd>
 </div>
 {% endmacro %}
-{% set verdict = t("Pay") if pay else t("Don’t pay") %}
+{% set verdict = t("In a bank file") if show == "sent" else t("Pay") if pay else t("Not sure") if unsure else t("Don’t pay") %}
 {% block title %}{{ verdict }}: {{ (x and x.issuer.name) or result.id }}{% endblock %}
 {% block body %}
 {% if next and not pane %}<link rel="prefetch" href="/invoice/{{ next }}">{% endif %}
 {% if not pane %}
 <header class="band stays">
   {{ back("/invoices?show=" ~ show, t("Back to the list")) }}
-  <p class="title">{{ t({"ready": "Invoices ready to pay", "stopped": "Invoices not paid", "done": "Invoices checked by you"}[show]) }}</p>
+  <p class="title">{{ t(title) }}</p>
   {% if place %}
   <nav class="steps" aria-label="{{ t('Invoices') }}">
     {% if previous %}<a href="/invoice/{{ previous }}" id="previous">{{ t("Previous") }}</a>{% endif %}
@@ -31,7 +31,7 @@
     {% endfor %}
   </section>
   <aside class="decision">
-    <h1 class="verdict {{ 'ready' if pay else 'stopped' }}">{{ verdict }}</h1>
+    <h1 class="verdict {{ 'ready' if pay else 'unsure' if unsure else 'stopped' }}">{{ verdict }}</h1>
     {% if decided %}
     <p class="decided">{{ t("You decided this.") }}{% if decided.note %} <q>{{ decided.note }}</q>{% endif %}</p>
     {% endif %}

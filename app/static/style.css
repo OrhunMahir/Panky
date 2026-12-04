@@ -16,6 +16,7 @@
   --stop: #c3203a;
   --stop-soft: #fce8ea;
   --pay: #0b7a55;
+  --unsure: #a85b00;
   --pay-soft: #e0f3eb;
   --edge: clamp(1rem, 3.2vw, 3rem);
   font: 400 16px/1.45 "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
@@ -65,6 +66,10 @@ button, input { font: inherit; color: inherit; }
 .door:hover strong { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.12em; }
 .door strong { display: block; font-size: clamp(1.7rem, 3.7vw, 3.3rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
 .door span { display: block; margin-top: 0.7rem; font-size: 1.1rem; }
+.next-door { display: block; margin-top: 0.75rem; padding: 0.95rem clamp(1.25rem, 2.6vw, 2.25rem); border-radius: 10px; font-size: 1.2rem; font-weight: 650; text-decoration: none; }
+.next-door.unsure { background: var(--unsure); color: #fff; }
+.next-door.pay { background: var(--pay-soft); color: #075c3f; }
+.next-door:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
 .done { display: inline-block; padding: 0.9rem 0.25rem 0; }
 .largest, .home .chart { padding: 1.6rem 0.25rem 0; }
 .largest ol { margin: 0; padding: 0; list-style: none; }
@@ -75,6 +80,26 @@ button, input { font: inherit; color: inherit; }
 .dare { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.5rem; padding: 1.25rem clamp(1.25rem, 2.6vw, 2.25rem); border-radius: 10px; background: var(--navy); color: #fff; text-decoration: none; }
 .dare strong { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.015em; }
 .dare:hover strong { text-decoration: underline; text-underline-offset: 0.15em; }
+
+/* Payments: what is paid now, and the files made before */
+.payments { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(1.5rem, 5vw, 5rem); max-width: 78rem; padding: clamp(1.25rem, 3vw, 2.5rem) var(--edge); }
+.payments h2 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 650; }
+.payments ul + h2, .payments table + h2 { margin-top: 2rem; }
+.sum strong { display: block; font-size: clamp(1.7rem, 3.7vw, 3rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: var(--pay); }
+#pay { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.75rem; margin: 1.75rem 0 0.75rem; }
+#pay label { font-size: 0.9rem; }
+#pay input { display: block; width: 100%; height: 3rem; margin-top: 0.25rem; padding: 0 0.9rem; border: 1px solid #cbd3e3; border-radius: 6px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+#pay button { height: 3rem; padding: 0 1.5rem; border: 0; border-radius: 6px; background: var(--pay); color: #fff; font-weight: 650; cursor: pointer; }
+#pay button:disabled { opacity: 0.55; cursor: progress; }
+#pay output { grid-column: 1 / -1; color: var(--stop); font-weight: 600; }
+#pay output:empty { display: none; }
+.payments table { width: 100%; margin: 2rem 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.payments caption { padding-bottom: 0.5rem; text-align: left; font-weight: 650; }
+.payments td { padding: 0.62rem 0; border-top: 1px solid var(--line); }
+.payments td:last-child { text-align: right; }
+.by-hand li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.62rem 0; border-top: 1px solid var(--line); }
+.files li { display: grid; gap: 0.15rem; padding: 0.9rem 0 1.1rem; border-top: 1px solid var(--line); }
+.files .buttons { flex-wrap: wrap; margin-top: 0.6rem; }
 
 /* Review: the list on the left, the selected invoice on the right */
 .split { display: grid; grid-template-columns: 20rem minmax(0, 1fr); height: calc(100vh - 3.7rem); }
@@ -152,6 +177,7 @@ button, input { font: inherit; color: inherit; }
 .verdict { margin: 0 -1.75rem; padding: 0.95rem 1.75rem; color: #fff; font-size: 1.75rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; }
 .verdict.stopped { background: var(--stop); }
 .verdict.waiting { background: var(--faded); }
+.verdict.unsure { background: var(--unsure); }
 .verdict.ready { background: var(--pay); }
 .payee { padding: 1.25rem 0; }
 .payee strong { display: block; font-size: 1.9rem; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -206,7 +232,7 @@ button, input { font: inherit; color: inherit; }
 @media (max-width: 900px) {
   .desk { grid-template-columns: 1fr; }
   .decision, .pane .decision { position: static; max-height: none; order: -1; }
-  .home, .split { grid-template-columns: 1fr; height: auto; }
+  .home, .split, .payments { grid-template-columns: 1fr; height: auto; }
   .preview, .band:has(+ .split) .steps { display: none; }
   .band.stays .title { font-size: 0.95rem; }
   .last-word { bottom: 0; }

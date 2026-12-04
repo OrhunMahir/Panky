@@ -96,6 +96,104 @@ WORDS = {
         "Écrivez un ordre à l’IA sur une facture ou changez le compte bancaire. Va-t-il payer?",
         "Scriva un ordine all’IA su una fattura o cambi il conto bancario. Pagherà?",
     ),
+    "{count} not sure, please check": (
+        "{count} unsicher, bitte prüfen",
+        "{count} à vérifier, dans le doute",
+        "{count} in dubbio, da controllare",
+    ),
+    "Pay them with one bank file": (
+        "Mit einer Bankdatei bezahlen",
+        "Les payer avec un seul fichier bancaire",
+        "Pagarle con un unico file bancario",
+    ),
+    "Your bank files": ("Ihre Bankdateien", "Vos fichiers bancaires", "I suoi file bancari"),
+    "{count} in a bank file": (
+        "{count} in einer Bankdatei",
+        "{count} dans un fichier bancaire",
+        "{count} in un file bancario",
+    ),
+    # Payments
+    "Pay the invoices": ("Rechnungen bezahlen", "Payer les factures", "Pagare le fatture"),
+    "Pay from this account (IBAN)": (
+        "Von diesem Konto zahlen (IBAN)",
+        "Payer depuis ce compte (IBAN)",
+        "Pagare da questo conto (IBAN)",
+    ),
+    "Create bank file": (
+        "Bankdatei erstellen",
+        "Créer le fichier bancaire",
+        "Crea il file bancario",
+    ),
+    "Upload the file in your e-banking. Nothing is paid until you approve it there.": (
+        "Laden Sie die Datei im E-Banking hoch. Bezahlt wird erst, wenn Sie sie dort freigeben.",
+        "Importez le fichier dans votre e-banking. Rien n’est payé avant que vous le validiez là-bas.",
+        "Carichi il file nell’e-banking. Nulla viene pagato finché non lo approva lì.",
+    ),
+    "When it is paid": ("Wann bezahlt wird", "Dates de paiement", "Quando si paga"),
+    "No invoice is waiting to be paid.": (
+        "Keine Rechnung wartet auf Zahlung.",
+        "Aucune facture n’attend d’être payée.",
+        "Nessuna fattura è in attesa di pagamento.",
+    ),
+    "Pay these by hand": ("Von Hand bezahlen", "À payer à la main", "Da pagare a mano"),
+    "Bank files you made": (
+        "Ihre bisherigen Bankdateien",
+        "Vos fichiers bancaires précédents",
+        "I suoi file bancari precedenti",
+    ),
+    "Bank file": ("Bankdatei", "Fichier bancaire", "File bancario"),
+    "Excel list": ("Excel-Liste", "Liste Excel", "Lista Excel"),
+    "Not uploaded to the bank? Then undo": (
+        "Nicht bei der Bank hochgeladen? Dann rückgängig machen",
+        "Pas envoyé à la banque? Alors annuler",
+        "Non caricato in banca? Allora annulla",
+    ),
+    "That did not work. Please try again.": (
+        "Das hat nicht geklappt. Bitte nochmals versuchen.",
+        "Cela n’a pas fonctionné. Veuillez réessayer.",
+        "Non ha funzionato. Riprovi.",
+    ),
+    "This is not a valid Swiss IBAN.": (
+        "Das ist keine gültige Schweizer IBAN.",
+        "Ce n’est pas un IBAN suisse valable.",
+        "Questo non è un IBAN svizzero valido.",
+    ),
+    "The vendor’s name is missing.": (
+        "Der Name des Lieferanten fehlt.",
+        "Le nom du fournisseur manque.",
+        "Manca il nome del fornitore.",
+    ),
+    "The payment reference is missing or not valid.": (
+        "Die Zahlungsreferenz fehlt oder ist ungültig.",
+        "La référence de paiement manque ou n’est pas valable.",
+        "Il riferimento di pagamento manca o non è valido.",
+    ),
+    "Only euros can be sent to this account.": (
+        "Auf dieses Konto können nur Euro überwiesen werden.",
+        "Seuls des euros peuvent être envoyés sur ce compte.",
+        "Su questo conto si possono inviare solo euro.",
+    ),
+    "It looks like a copy of another invoice in this file.": (
+        "Sieht aus wie eine Kopie einer anderen Rechnung in dieser Datei.",
+        "On dirait une copie d’une autre facture de ce fichier.",
+        "Sembra una copia di un’altra fattura di questo file.",
+    ),
+    "Vendor": ("Lieferant", "Fournisseur", "Fornitore"),
+    "Pay on": ("Zahlen am", "Payer le", "Pagare il"),
+    "Currency": ("Währung", "Monnaie", "Valuta"),
+    "Without VAT": ("Ohne MWST", "Hors TVA", "IVA esclusa"),
+    "In a bank file": ("In einer Bankdatei", "Dans un fichier bancaire", "In un file bancario"),
+    "Not sure": ("Unsicher", "Dans le doute", "In dubbio"),
+    "Not sure, please check": (
+        "Unsicher, bitte prüfen",
+        "Dans le doute, à vérifier",
+        "In dubbio, da controllare",
+    ),
+    "Invoices in a bank file": (
+        "Rechnungen in einer Bankdatei",
+        "Factures dans un fichier bancaire",
+        "Fatture in un file bancario",
+    ),
     # List
     "Invoices not paid": ("Nicht bezahlte Rechnungen", "Factures non payées", "Fatture non pagate"),
     "Invoices ready to pay": (
