@@ -124,10 +124,20 @@ WORDS = {
         "Créer le fichier bancaire",
         "Crea il file bancario",
     ),
-    "Upload the file in your e-banking. Nothing is paid until you approve it there.": (
-        "Laden Sie die Datei im E-Banking hoch. Bezahlt wird erst, wenn Sie sie dort freigeben.",
-        "Importez le fichier dans votre e-banking. Rien n’est payé avant que vous le validiez là-bas.",
-        "Carichi il file nell’e-banking. Nulla viene pagato finché non lo approva lì.",
+    "Upload the bank file in your e-banking. Nothing is paid until you approve it there.": (
+        "Laden Sie die Bankdatei im E-Banking hoch. Bezahlt wird erst, wenn Sie sie dort freigeben.",
+        "Importez le fichier bancaire dans votre e-banking. Rien n’est payé avant votre validation.",
+        "Carichi il file bancario nell’e-banking. Nulla viene pagato finché non lo approva lì.",
+    ),
+    "Only the bank can read that file. To see the payments yourself, open the Excel list.": (
+        "Diese Datei ist nur für die Bank. Um die Zahlungen zu sehen, öffnen Sie die Excel-Liste.",
+        "Ce fichier est fait pour la banque. Pour voir les paiements, ouvrez la liste Excel.",
+        "Questo file è solo per la banca. Per vedere i pagamenti, apra la lista Excel.",
+    ),
+    "This account belongs to a vendor. Enter your own.": (
+        "Dieses Konto gehört einem Lieferanten. Geben Sie Ihr eigenes ein.",
+        "Ce compte appartient à un fournisseur. Saisissez le vôtre.",
+        "Questo conto è di un fornitore. Inserisca il suo.",
     ),
     "When it is paid": ("Wann bezahlt wird", "Dates de paiement", "Quando si paga"),
     "No invoice is waiting to be paid.": (

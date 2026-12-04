@@ -255,6 +255,10 @@ async def decide(request: Request) -> Response:
     return JSONResponse({"saved": True})
 
 
+def with_fields() -> list[dict]:
+    return [result for result in RESULTS.values() if result.get("extraction")]
+
+
 def pay(request: Request) -> Response:
     """The invoices that are ready, and the bank files that were made before."""
     chosen, left = payments.sort_out(invoices("ready"))
@@ -270,7 +274,7 @@ def pay(request: Request) -> Response:
         "days": [(day, len(found), sums(found)) for day, found in sorted(days.items())],
         "left": left,
         "files": files,
-        "account": files[0]["account"] if files else os.environ.get("PAYER_IBAN", ""),
+        "account": os.environ.get("PAYER_IBAN") or (files[0]["account"] if files else ""),
     }
     return templates.TemplateResponse(request, "payments.html", context)
 
@@ -289,6 +293,9 @@ async def make_payments(request: Request) -> Response:
         chosen, _ = payments.sort_out(invoices("ready"))
         if not chosen:
             return JSONResponse({"problem": t("No invoice is waiting to be paid.")})
+        theirs = {payments.compact(r["extraction"]["payment"]["iban"] or "") for r in with_fields()}
+        if account in theirs:
+            return JSONResponse({"problem": t("This account belongs to a vendor. Enter your own.")})
         answer = {"name": payments.make(chosen, account)}
     else:
         return JSONResponse({"problem": t("This is not a valid Swiss IBAN.")})

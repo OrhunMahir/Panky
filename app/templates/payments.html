@@ -16,7 +16,6 @@
       <button>{{ t("Create bank file") }}</button>
       <output aria-live="polite"></output>
     </form>
-    <p>{{ t("Upload the file in your e-banking. Nothing is paid until you approve it there.") }}</p>
     <table>
       <caption>{{ t("When it is paid") }}</caption>
       {% for day, number, sum in days %}<tr><td>{{ day | day }}</td><td>{{ t("{count} invoices", count=number) }}</td><td>{{ sum }}</td></tr>{% endfor %}
@@ -34,6 +33,8 @@
   {% if files %}
   <section>
     <h2>{{ t("Bank files you made") }}</h2>
+    <p>{{ t("Upload the bank file in your e-banking. Nothing is paid until you approve it there.") }}</p>
+    <p>{{ t("Only the bank can read that file. To see the payments yourself, open the Excel list.") }}</p>
     <ul class="files">
       {% for file in files %}
       <li>

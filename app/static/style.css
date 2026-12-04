@@ -98,6 +98,7 @@ button, input { font: inherit; color: inherit; }
 .payments td { padding: 0.62rem 0; border-top: 1px solid var(--line); }
 .payments td:last-child { text-align: right; }
 .by-hand li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.62rem 0; border-top: 1px solid var(--line); }
+.payments h2 ~ p { margin-bottom: 0.75rem; }
 .files li { display: grid; gap: 0.15rem; padding: 0.9rem 0 1.1rem; border-top: 1px solid var(--line); }
 .files .buttons { flex-wrap: wrap; margin-top: 0.6rem; }
 
