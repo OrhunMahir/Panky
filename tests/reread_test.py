@@ -42,6 +42,14 @@ def test_an_answer_counts_only_with_its_span_in_the_second_reading():
     assert reread.supported("total", "108.10", "Total CHF 108.10", CLEAN)
 
 
+def test_a_valid_greek_iban_with_a_printed_span_passes_the_second_reading():
+    iban = "GR16 0110 1250 0000 0001 2300 695"
+    evidence = f"IBAN: {iban}"
+    second = CLEAN + evidence + "\n"
+    assert reread.supported("iban", iban, evidence, second)
+    assert not reread.supported("iban", iban[:-1] + "6", evidence, second)
+
+
 def test_a_number_found_in_the_second_reading_pays():
     answer = raw(number=None)
     reading, decision = first(answer, HEAD + "Total CHF 108.10\n")

@@ -10,10 +10,10 @@ reading of the same page, never by a computed value.
 import re
 from dataclasses import dataclass, replace
 
-# ISO 13616 lengths of the countries an address in this competition can have (utils.constants.Country).
+# ISO 13616 lengths supported by the invoice readers.
 IBAN_LENGTHS = {
     "CH": 21, "LI": 21, "DE": 22, "AT": 20, "FR": 27, "MC": 27, "BE": 16, "LU": 20, "NL": 18,
-    "IT": 27, "SM": 27, "IE": 22, "ES": 24, "PT": 25, "FI": 18, "MT": 31, "GR": 27,
+    "IT": 27, "SM": 27, "IE": 22, "ES": 24, "PT": 25, "FI": 18, "MT": 31, "GR": 27, "GB": 22,
 }  # fmt: skip
 UID_WEIGHTS = (5, 4, 3, 2, 7, 6, 5, 4)
 QR_REFERENCE_TABLE = (0, 9, 4, 6, 8, 2, 7, 1, 3, 5)
