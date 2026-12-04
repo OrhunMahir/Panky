@@ -2,7 +2,7 @@
 
 Draft by Batu, based on `docs/REPORT.md`, `docs/BUSINESS_VALUE.md` and `docs/B6_unexplained_not_pay.md`.
 Every number comes from `eval/runs.csv` with its commit. [R] = refresh with the final run before Sat 12:00.
-Current numbers: final candidate 9a877a0 (PR #21): dev 0.975 / holdout 0.977, 70B + 8B fallback, Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final A/B: 70B + 8B fallback beats 8B (dev 0.971 vs 0.960, holdout 0.977 vs 0.971; 95c21b8). Do not quote `check_labels` (Kaggle 0.918 on vs 0.936 off).
+Current numbers: final candidate 9a877a0 (PR #21, merged): dev 0.975 / holdout 0.977, 70B + 8B fallback, Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final A/B: 70B + 8B fallback beats 8B (dev 0.971 vs 0.960, holdout 0.977 vs 0.971; 95c21b8). Do not quote `check_labels` (Kaggle 0.918 on vs 0.936 off).
 
 ## Slides
 
