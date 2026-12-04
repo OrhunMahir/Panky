@@ -84,20 +84,25 @@ def apart(page: np.ndarray, boxes: list[dict]) -> list[dict]:
     return boxes
 
 
-def cut(ink: np.ndarray, characters: list[float], first: int, last: int) -> tuple[int, int]:
-    """The columns from one character to another, cut where there is the least ink between two."""
+def cut(
+    ink: np.ndarray, text: str, characters: list[float], first: int, last: int
+) -> tuple[int, int]:
+    """The columns from one character to another, cut where there is the least ink between two.
+    The text has no spaces."""
     width = len(ink)
-    middles = [0.0, *(min(max(c, 0), 1) * width for c in characters), float(width)]
+    middles = [min(max(c, 0), 1) * width for c in characters]
 
-    def gap(before: float, after: float) -> int:
-        # Not too close to the middle of either: a 0 is hollow, and would be cut in two.
-        margin = 0.25 * (after - before)
-        before, after = before + margin, after - margin
-        columns = np.pad(ink[int(before) : int(after) + 1], 1, mode="edge")
-        return int(before) + int(np.argmin(np.convolve(columns, np.ones(3), "valid")))
+    def gap(n: int) -> int:
+        """Between a character and the next, where their widths say: a 0 or d is hollow inside."""
+        before, after = font(100).getlength(text[n]), font(100).getlength(text[n + 1])
+        distance = middles[n + 1] - middles[n]
+        border = middles[n] + distance * before / (before + after)
+        start, end = int(border - 0.2 * distance), int(border + 0.2 * distance)
+        columns = np.pad(ink[start : end + 1], 1, mode="edge")
+        return start + int(np.argmin(np.convolve(columns, np.ones(3), "valid")))
 
-    start = 0 if first == 0 else gap(middles[first], middles[first + 1])
-    end = width if last == len(characters) - 1 else gap(middles[last + 1], middles[last + 2])
+    start = 0 if first == 0 else gap(first - 1)
+    end = width if last == len(characters) - 1 else gap(last)
     blank = np.percentile(ink, 5)
     inked = np.flatnonzero(ink[start:end] - blank > 0.06 * (ink.max() - blank))
     if not len(inked):
@@ -150,6 +155,7 @@ def paint(
         colour = tuple(int(v) for v in pixels[strongest].mean(axis=0))
 
         pieces: list[str | Image.Image] = []
+        letters = "".join(box["text"].split())
         middle = height / 2
         for piece in re.split(r"(\{\d+\})", line):
             if not re.fullmatch(r"\{\d+\}", piece):
@@ -158,7 +164,7 @@ def paint(
             start, end = values[int(piece[1:-1]) - 1]
             first = len("".join(box["text"][:start].split()))
             last = len("".join(box["text"][:end].split())) - 1
-            left, right = cut(contrast.sum(axis=0), box["characters"], first, last)
+            left, right = cut(contrast.sum(axis=0), letters, box["characters"], first, last)
             pieces.append(strip.crop((left, 0, right, height)))
             rows = contrast[:, left:right].sum(axis=1)
             rows = np.flatnonzero(rows > 0.3 * rows.max())
