@@ -218,7 +218,7 @@ An invoice is written by a stranger, so every input is untrusted.
 
 See `docs/BUSINESS_VALUE.md`. Headline for a mid-size Swiss company (20,000 invoices a year, assumption): about
 **2,150–2,450 clerk hours, or CHF 130,000–148,000 a year**, freed. Every invoice is checked against the vendor master, blacklist, paid history, check digits and VAT
-arithmetic before payment; on the holdout all 58 refused invoices are stopped, each with a reason (decide v10, 5092cee) [R].
+arithmetic before payment; on the holdout all 58 refused invoices are stopped, each with a reason (final candidate 9a877a0).
 
 ## 8. Models, dependencies and licences  [0.4 page]
 

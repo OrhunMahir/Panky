@@ -1,7 +1,7 @@
 # Business value: what Panky is worth to a mid-size Swiss company
 
 Owner: Batu (Stream D, B3). Sources checked Fri 4 Dec 2026. Panky's own rates come from `eval/runs.csv`,
-commit 5092cee, decide v10 on branch `decide-v2` (holdout, 100 invoices never tuned on). [R] = refresh with the final run.
+final candidate 9a877a0 (holdout, 100 invoices; same holdout decisions as decide v10, 5092cee). [R] = refresh with the final run.
 
 ## Bottom line
 
@@ -18,8 +18,8 @@ stopped **all 58 invoices the clerk refused**, each with a reason, and wrongly h
 | A1 | Supplier invoices per year | 20,000 (about 80 per working day) | Typical for a firm with a few hundred employees. No public Swiss B2B volume exists; change it and the result scales linearly. |
 | A2 | Manual handling time and cost per invoice | 9 minutes, CHF 9 (CHF 60/h full cost) | PostFinance Swiss full-cost example (2025). It lines up with Ardent's USD 9.84 per invoice. |
 | A3 | Share of invoices that should not be paid | 5% | Conservative. In our data it is 58%, because the dataset is built for the challenge. Real AP exception rates are 18.4% on average (Ardent 2025), but most exceptions get paid after clarification. |
-| A4 | Panky catch rate on bad invoices | 100% (58 / 58); we plan with it but expect less on real data | Holdout, 5092cee [R] |
-| A5 | Panky false-refusal rate on good invoices | 2.4% (1 / 42) | Holdout, 5092cee [R] |
+| A4 | Panky catch rate on bad invoices | 100% (58 / 58); we plan with it but expect less on real data | Holdout, 9a877a0 |
+| A5 | Panky false-refusal rate on good invoices | 2.4% (1 / 42) | Holdout, 9a877a0 |
 | A6 | Every invoice Panky refuses goes to a clerk | 9 minutes each | A refusal needs follow-up with the supplier anyway |
 | A7 | Every invoice Panky pays still gets a quick human look | 1–2 minutes each | Approval click and spot check. Panky itself takes about 1 s per invoice on the gateway with the 70B (1.12 s in ADR 0001; 0.68 s with the 8B). |
 
