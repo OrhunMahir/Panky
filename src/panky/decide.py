@@ -13,6 +13,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
 
@@ -97,10 +98,18 @@ def amounts(text: str, before_percent: bool = False) -> list[float]:
     return [float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "00")) for m in pattern.finditer(text)]
 
 
+@lru_cache(maxsize=512)
+def unaccented_page(text: str) -> str:
+    """Fold accents once for the checks that share an invoice's OCR text."""
+    if text.isascii():
+        return text.lower()
+    plain = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).lower()
+
+
 def page_view(text: str) -> str:
     """The OCR text lowercased, without accents and runs of spaces: what the page checks read."""
-    plain = unicodedata.normalize("NFKD", text)
-    return re.sub(r"[ \t]+", " ", "".join(c for c in plain if not unicodedata.combining(c)).lower())
+    return re.sub(r"[ \t]+", " ", unaccented_page(text))
 
 
 def line_item(found: list[float]) -> bool:
@@ -202,8 +211,7 @@ def shape_of(number: str) -> str:
 
 def plain_lines(text: str) -> list[str]:
     """The OCR lines lowercased and without accents, the runs of spaces between cells kept."""
-    plain = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in plain if not unicodedata.combining(c)).lower().split("\n")
+    return unaccented_page(text).split("\n")
 
 
 def last_label(cell: str) -> str | None:
