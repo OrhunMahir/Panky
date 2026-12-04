@@ -12,11 +12,11 @@ RECORDS = Records(
         {"vendor_key": 2, "uid": "CHE-444.555.666", "name": "Beta GmbH", "iban": None},
     ],
     blacklist=[{"name": "Shady SA", "uid": "CHE-999.888.777", "iban": IBAN_B, "reason": "fraud"}],
-    paid={(1, "2024-001")},
+    paid={(1, "2024-0001")},
 )
 
 
-def invoice(uid="CHE-111.222.333", iban=IBAN_A, number="2024-002", subtotal=100.0, total=108.1):
+def invoice(uid="CHE-111.222.333", iban=IBAN_A, number="2024-0002", subtotal=100.0, total=108.1):
     return InvoiceExtraction.model_validate(
         {
             "number": number,
@@ -40,7 +40,7 @@ def test_each_defect_gives_its_reason():
         "missing:total": invoice(total=None),
         "iban_checksum": invoice(iban="CH9300762011623852958"),
         "iban_differs_from_records": invoice(iban=IBAN_B),
-        "already_paid": invoice(number=" 2024-001"),
+        "already_paid": invoice(number=" 2024-0001"),
         "vat_implausible": invoice(total=120.0),
         "blacklist": invoice(uid="CHE-999.888.777"),
     }
@@ -62,8 +62,8 @@ def test_an_rf_reference_is_not_taken_for_a_missing_iban():
 
 
 def test_the_batch_refuses_an_iban_that_differs_from_the_vendors_usual_one():
-    beta = [invoice(uid="CHE-444.555.666", iban=IBAN_A, number=str(n)) for n in range(3)]
-    odd = invoice(uid="CHE-444.555.666", iban=IBAN_C, number="9")
+    beta = [invoice(uid="CHE-444.555.666", iban=IBAN_A, number=f"2024-000{n}") for n in range(3)]
+    odd = invoice(uid="CHE-444.555.666", iban=IBAN_C, number="2024-0009")
     results = decide_all([(x, "") for x in [*beta, odd]] + [(None, "")], RECORDS)
     assert [d for d, _ in results] == ["pay", "pay", "pay", "not_pay", "not_pay"]
     assert results[3][1] == ["iban_differs_from_records:usual"] and results[4][1] == ["unreadable"]
@@ -94,3 +94,14 @@ def test_printed_vat_lines_that_do_not_add_up_refuse():
 def test_a_total_one_digit_short_of_a_printed_amount_is_a_misread():
     page = PAGE + "Net 12'140.00\nMWST 8.1% 12'140.00 983.34\nTotal CHF 13'123.34"
     assert decide(invoice(subtotal=12140.0, total=13123.3), RECORDS, page) == ("pay", [])
+
+
+def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
+    page = PAGE + "Total CHF 108.10\n"
+    delivery_note = invoice(number="BL237537")
+    assert decide(delivery_note, RECORDS, page + "Rechnung Nr. 2024-0007") == ("pay", [])
+    assert decide(delivery_note, RECORDS, page)[1] == ["missing:number"]
+    assert decide(invoice(number="2024-0007"), RECORDS, page) == (
+        "pay",
+        [],
+    )  # a shaped reading stays

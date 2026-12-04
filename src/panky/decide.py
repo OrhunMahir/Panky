@@ -27,6 +27,12 @@ VAT_RATES = (0.081, 0.026, 0.038)
 # Every true invoice number on dev has one of these shapes (296/296). A reading without one is another
 # number (customer, delivery note, amount): it is not written, but never refuses an invoice on its own.
 INVOICE_NUMBER = re.compile(r"\d{4}/\d{4}|\d{4}-\d{4}|\d{5}")
+NUMBER_ON_PAGE = re.compile(r"(?<![\d/-])(\d{4}/\d{4}|\d{4}-\d{4}|\d{5})(?![\d/-])")
+INVOICE_LABEL = re.compile(
+    r"rechnung(?:snummer|s-nr\.?|\s*nr\.?|\s*n[or°]\.?)?|facture(?:\s*n[o°]\.?)?|n[o°]\.?\s*(?:de\s*)?facture"
+    r"|fattura(?:\s*n[or°]?\.?)?|numero\s*(?:di\s*)?fattura|invoice(?:\s*(?:no\.?|number|nr\.?|#))?|tax invoice",
+    re.IGNORECASE,
+)
 # An amount as invoices print it: 5'549.74, 5 549.74, 5.549,74, Fr.14'906.99, 1'875.- (not dates, not rates)
 PRINTED_AMOUNT = re.compile(
     r"(?:(?<=[a-z]\.)|(?<![\w.,'’′*]))(\d{1,3}(?:(?:['’′]|\s(?=\d{3}(?!\d))|,(?=\d{3}(?!\d))|\.(?=\d{3}(?!\d)))\d{3})*|\d+)"
@@ -126,6 +132,34 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     return not any(abs(sum(c) - vat) <= 0.011 for k in (2, 3) for c in combinations(candidates, k))
 
 
+def printed_invoice_numbers(text: str) -> set[str]:
+    """Numbers with an invoice number's shape printed right after an invoice-number label."""
+    found = set()
+    for line in text.splitlines():
+        for label in INVOICE_LABEL.finditer(line):
+            if number := NUMBER_ON_PAGE.search(line[label.end() : label.end() + 40]):
+                found.add(number.group(1))
+    return found
+
+
+def invoice_number(number: str | None, text: str = "") -> str | None:
+    """The invoice number, checked. A reading with an invoice number's shape is kept. Otherwise the
+    model took another number (customer, delivery note, an amount, 4 of 5 dev false pays): take the
+    one number printed after an invoice-number label, a 4/4 or 4-4 shape inside the reading, or none
+    when the page labels no invoice number."""
+    number = (number or "").strip()
+    if INVOICE_NUMBER.fullmatch(number):
+        return number
+    labelled = printed_invoice_numbers(text) if text else set()
+    if len(labelled) == 1:
+        return labelled.pop()
+    if inside := re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number):
+        return inside.group()
+    if text and not labelled:
+        return None
+    return number or None
+
+
 def printed_uids(text: str) -> set[str]:
     """The 9 digits of each UID the page prints, the customer's own left out (panky.checks)."""
     return {uid_key(f.value) for f in find_uids(text, exclude=frozenset({CUSTOMER_UID}))}
@@ -144,6 +178,7 @@ class Checked:
     iban: str  # compact, or '' when none is given
     total: float | None  # None when missing, or when the page does not print it
     subtotal: float | None
+    number: str | None = None  # checked by invoice_number()
 
 
 def net_amount(subtotal: float | None, total: float | None) -> float | None:
@@ -159,8 +194,9 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
     """The model's reading, checked against the OCR text when there is one."""
     uid, iban = uid_key(x.issuer.uid), compact(x.payment.iban)
     subtotal = net_amount(x.subtotal, x.total)
+    number = invoice_number(x.number, text)
     if not text:
-        return Checked(uid, iban, x.total, subtotal)
+        return Checked(uid, iban, x.total, subtotal, number)
     uids = printed_uids(text)
     if len(uids) == 1:
         uid = next(iter(uids))
@@ -192,7 +228,7 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
         vats = [small[-1] for small in vat_lines(page)[2]]
         nets = {a for a in printed if a < total and any(abs(total - a - v) <= 0.011 for v in vats)}
         subtotal = nets.pop() if len(nets) == 1 else subtotal
-    return Checked(uid, iban, total, subtotal)
+    return Checked(uid, iban, total, subtotal, number)
 
 
 @dataclass
@@ -255,7 +291,7 @@ def _reasons(
         reasons.append("missing:uid")
     elif vendor is None:
         reasons.append("unknown_vendor")
-    for name, value in (("iban", ident.iban), ("number", x.number), ("total", ident.total)):
+    for name, value in (("iban", ident.iban), ("number", ident.number), ("total", ident.total)):
         if not value and value != 0:
             reasons.append(f"missing:{name}")
     if ident.iban and not iban_valid(ident.iban):
@@ -265,7 +301,7 @@ def _reasons(
             reasons.append("iban_differs_from_records")
         elif not vendor["iban"] and ident.iban and usual.get(ident.uid, ident.iban) != ident.iban:
             reasons.append("iban_differs_from_records:usual")
-        if x.number and (vendor["vendor_key"], number_key(x.number)) in rec.paid:
+        if ident.number and (vendor["vendor_key"], number_key(ident.number)) in rec.paid:
             reasons.append("already_paid")
     net, total = ident.subtotal, ident.total
     in_band = net is None or total is None or net - 0.005 <= total <= net * VAT_BAND + 0.01
@@ -296,15 +332,6 @@ def decide_all(
     ]
 
 
-def invoice_number(number: str | None) -> str | None:
-    """The number when it has an invoice number's shape; a 4/4 or 4-4 shape inside it; else None."""
-    number = (number or "").strip()
-    if INVOICE_NUMBER.fullmatch(number):
-        return number
-    inside = re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number)
-    return inside.group() if inside else None
-
-
 def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields)."""
     c = checked(x, text)
@@ -315,7 +342,7 @@ def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
             "payment": x.payment.model_copy(
                 update={"iban": c.iban or (None if text else x.payment.iban)}
             ),
-            "number": invoice_number(x.number),
+            "number": c.number,
             "subtotal": c.subtotal,
             "total": c.total if text else x.total,
         }
