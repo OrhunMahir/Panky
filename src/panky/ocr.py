@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pypdfium2 as pdfium
 
+from .qr import PDFIUM_LOCK
+
 CACHE = Path("cache/ocr")
 MAX_PIXELS = 40_000_000  # refuse absurd page sizes (decompression-bomb guard)
 
@@ -47,11 +49,12 @@ def page_text(pdf_path: Path, page_index: int, scale: float = 3.0) -> str:
     cached = CACHE / f"{key}.json"
     if cached.exists():
         return json.loads(cached.read_text())["text"]
-    page = pdfium.PdfDocument(str(pdf_path))[page_index]
-    width, height = page.get_size()
-    if width * height * scale * scale > MAX_PIXELS:
-        scale = (MAX_PIXELS / (width * height)) ** 0.5
-    image = np.array(page.render(scale=scale).to_pil().convert("RGB"))
+    with PDFIUM_LOCK:
+        page = pdfium.PdfDocument(str(pdf_path))[page_index]
+        width, height = page.get_size()
+        if width * height * scale * scale > MAX_PIXELS:
+            scale = (MAX_PIXELS / (width * height)) ** 0.5
+        image = np.array(page.render(scale=scale).to_pil().convert("RGB"))
     result = engine()(image)
     text = "\n".join(lines_from_boxes(result.boxes, result.txts)) if result.boxes is not None else ""
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -60,7 +63,8 @@ def page_text(pdf_path: Path, page_index: int, scale: float = 3.0) -> str:
 
 
 def document_text(pdf_path: Path) -> str:
-    n = len(pdfium.PdfDocument(str(pdf_path)))
+    with PDFIUM_LOCK:
+        n = len(pdfium.PdfDocument(str(pdf_path)))
     return "\n\n".join(f"[page {i + 1}]\n{page_text(pdf_path, i)}" for i in range(n))
 
 
