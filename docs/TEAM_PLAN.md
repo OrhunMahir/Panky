@@ -54,7 +54,7 @@ One owner per file. `src/panky/extract.py`, `ocr.py`, `qr.py`, `llm.py`: Orhun. 
 | O6 | Reproducibility: temperature 0, pinned model id, LLM cache, one command from PDFs to CSV | a fresh clone reproduces the CSV | 10 |
 | O7 | Test-set runs and Kaggle uploads: the all-`pay` trick to split the two scores, choose the 2 finals | uploads only at milestones; choices noted | 10 |
 | O8 | Prompt-injection guard: invoice text as a delimited data block, injection text counts as a fraud signal; measure on Ulaş's red-team set (U2) | 0 decisions changed by injected text | 15 |
-| O9 | Final submission: sprintd form, repo made public, report PDF and links checked | submitted by 14:10 Saturday | 5 |
+| O9 | Final submission: sprintd form, repo made public, report PDF and links checked. Commit `cache/llm/` (model name and answer text only, no key) from the clone that produced the submitted CSV, in the same commit as the final code: the gateway is not bit-deterministic at temperature 0 (7/300 dev invoices differ in one field), so a sponsor rerun (rule 7d) reproduces the CSV only from the cache | submitted by 14:10 Saturday; rerun from a fresh clone gives the same CSV hash | 5 |
 
 ### Julien: measuring and deciding (100)
 
