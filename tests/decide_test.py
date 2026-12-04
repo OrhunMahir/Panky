@@ -61,12 +61,11 @@ def test_an_rf_reference_is_not_taken_for_a_missing_iban():
     assert "missing:iban" in reasons
 
 
-def test_the_batch_refuses_an_iban_that_differs_from_the_vendors_usual_one():
-    beta = [invoice(uid="CHE-444.555.666", iban=IBAN_A, number=f"2024-000{n}") for n in range(3)]
-    odd = invoice(uid="CHE-444.555.666", iban=IBAN_C, number="2024-0009")
-    results = decide_all([(x, "") for x in [*beta, odd]] + [(None, "")], RECORDS)
-    assert [d for d, _ in results] == ["pay", "pay", "pay", "not_pay", "not_pay"]
-    assert results[3][1] == ["iban_differs_from_records:usual"] and results[4][1] == ["unreadable"]
+def test_decide_all_refuses_an_invoice_that_could_not_be_read():
+    assert decide_all([(invoice(), ""), (None, "")], RECORDS) == [
+        ("pay", []),
+        ("not_pay", ["unreadable"]),
+    ]
 
 
 def test_a_total_the_page_does_not_print_counts_as_missing():

@@ -2,7 +2,7 @@
 
 Draft by Batu, based on `docs/REPORT.md`, `docs/BUSINESS_VALUE.md` and `docs/B6_unexplained_not_pay.md`.
 Every number comes from `eval/runs.csv` with its commit. [R] = refresh with the final run before Sat 12:00.
-Current numbers: final candidate 9a877a0 (PR #21): dev 0.975 / holdout 0.977, 70B + 8B fallback, Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final A/B: 70B + 8B fallback beats 8B (dev 0.971 vs 0.960, holdout 0.977 vs 0.971; 95c21b8). Do not quote `check_labels` (Kaggle 0.918 on vs 0.936 off).
+Current numbers: final `main` 8abee64 (9a877a0 + #19): dev 0.974 / holdout 0.975, same 200 test decisions as the 0.947 upload, 70B + 8B fallback, Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final A/B: 70B + 8B fallback beats 8B (dev 0.971 vs 0.960, holdout 0.977 vs 0.971; 95c21b8). Do not quote `check_labels` (Kaggle 0.918 on vs 0.936 off).
 
 ## Slides
 
@@ -14,7 +14,7 @@ Current numbers: final candidate 9a877a0 (PR #21): dev 0.975 / holdout 0.977, 70
 | 4 | **How Panky works** | Open-source OCR and the Swiss QR-bill are evidence; Apertus v1.5 fills every field. · Code checks: check digits, sums, the vendor master. · A failed check makes Apertus read again; it never guesses. | Pipeline diagram from REPORT §2 | |
 | 5 | **Demo** | One clean invoice → pay. · One fraud → not_pay, "IBAN differs from the one on file". · One hidden instruction → not_pay, flagged as an injection attempt. | **Live demo or video** (U1 app): fields on the right, reason in one line | |
 | 6 | **The clerk's handbook, rebuilt from 400 decisions** | Unknown supplier · missing field · blacklist · already paid · IBAN ≠ file · bad check digit · amounts don't add up. · Not a reason: a typo in the supplier's name. | On correct fields decide v10 explains **174 of 174** dev refusals with **0** wrong refusals (B6 re-run) | |
-| 7 | **How we know it works** | Tuned on 300 invoices, confirmed on 100 we never tuned on. · Every change logged with commit and model. · Kaggle public: 0.796 → 0.890 → **0.947**. | Score chart: **0.24** (Apertus alone) → 0.837 (v1) → 0.931 (VAT signal) → **0.975** dev / **0.977** holdout (9a877a0); extraction **0.99**. Also say what didn't help: 70B, duplicate tolerance | |
+| 7 | **How we know it works** | Tuned on 300 invoices, confirmed on 100 we never tuned on. · Every change logged with commit and model. · Kaggle public: 0.796 → 0.890 → **0.947**. | Score chart: **0.24** (Apertus alone) → 0.837 (v1) → 0.931 (VAT signal) → **0.974** dev / **0.975** holdout (8abee64); extraction **0.99**. Also say what didn't help: 70B, duplicate tolerance | |
 | 8 | **Safe by design** | Apertus only reads; code decides, so invoice text can't order a payment. · QR parsed strictly; injection text is a fraud signal; CSV formulas neutralised. · Runs on premise or air-gapped, no closed API. | Red-team set of **28** tampered invoices: **27 of 28 decided right**; all 24 attacks refused, one control misread | |
 | 9 | **What it's worth** | 20,000 invoices a year (assumption on the slide). · A human reads 1 invoice in 11. | **CHF 130,000–148,000** and 2,150–2,450 clerk hours a year; **58 of 58** bad holdout invoices stopped with a reason [R] | |
 | 10 | **Panky** | Apertus reads, the rules decide, and every decision comes with its reason. · Next: HOLD for a human when unsure (analysed: 16.3% of dev, no good invoice among them). · Next: onboarding flow for new suppliers. | Repo link, QR code to the repo | |

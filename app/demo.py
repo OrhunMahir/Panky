@@ -47,7 +47,6 @@ EXPLANATIONS = {
     "unknown_vendor": "The vendor is not in our records.",
     "blacklist": "The vendor is blacklisted.",
     "iban_differs_from_records": "The IBAN is not the one we have on file for this vendor.",
-    "iban_differs_from_records:usual": "The IBAN is not the one this vendor's other invoices use.",
     "already_paid": "This invoice was already paid.",
     "vat_implausible": "The VAT does not fit any valid rate.",
     "vat_implausible:printed_vat": "The VAT printed on the invoice does not fit its amounts.",
