@@ -427,6 +427,53 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
     raw["_signals"] = signals(raw, text, page, bill)
     extraction, raw = confirm_with_page(extraction, raw, prompt, text, model)
     extraction, raw = confirm_gross_total(extraction, raw, text, model)
+    extraction, raw = correct_by_qr(extraction, raw, bill)
+    return extraction, raw
+
+
+QR_TEXT = {  # raw key: field of the QR bill that holds the same value, character for character
+    "issuer_name": "creditor_name", "issuer_street": "street", "issuer_house_number": "house_number",
+    "issuer_zip": "zip", "issuer_city": "city", "issuer_country": "country", "currency": "currency",
+}
+QR_CODES = {"iban": "iban", "reference": "reference"}  # compared without spaces and case
+
+
+def correct_by_qr(extraction: InvoiceExtraction, raw: dict, bill: qr.QrBill | None) -> tuple[InvoiceExtraction, dict]:
+    """A reading that differs from the invoice's own QR bill is corrected to the QR bill's value.
+
+    The QR bill is digital, so it has no reading errors: on all 235 training invoices with one, the creditor's
+    name and address, the currency, IBAN, amount and reference, and the invoice number in its message are
+    exactly the true values (typos in the name included), and the message is empty when the number is hidden.
+    Apertus has the QR data in its prompt already; this only holds it to them. Rule 6a(i): a value Apertus
+    read is corrected, an empty reading is never filled in. raw["_qr_corrected"] records each change."""
+    if bill is None:
+        return extraction, raw
+    from .decide import NUMBER_ON_PAGE
+
+    changed = {}
+
+    def put(key: str, value: str) -> None:
+        changed[key] = [raw.get(key), value]
+        raw[key] = value
+
+    for key, field in QR_TEXT.items():
+        have, want = (raw.get(key) or "").strip(), (getattr(bill, field) or "").strip()
+        if have and want and have != want:
+            put(key, want)
+    for key, field in QR_CODES.items():
+        have, want = raw.get(key) or "", getattr(bill, field) or ""
+        if have.strip() and want.strip() and re.sub(r"\s", "", have).upper() != re.sub(r"\s", "", want).upper():
+            put(key, want.strip())
+    have, want = parse_amount(raw.get("total")), parse_amount(bill.amount)
+    if have is not None and want is not None and abs(have - want) > 0.005:
+        put("total", bill.amount.strip())
+    numbers = set(NUMBER_ON_PAGE.findall(bill.message or ""))
+    have = (raw.get("number") or "").strip()
+    if have and len(numbers) == 1 and have not in numbers:
+        put("number", numbers.pop())
+    if changed:
+        raw["_qr_corrected"] = changed
+        extraction = to_extraction(raw)
     return extraction, raw
 
 
