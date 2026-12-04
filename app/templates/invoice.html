@@ -26,7 +26,7 @@
 <main class="desk">
   <section class="pages" aria-label="{{ t('The invoice') }}" data-marks="/invoice/{{ result.id }}/marks">
     {% for page in pages %}
-    <div class="page"><img src="/invoice/{{ result.id }}/page/{{ page }}.jpg{% if translated %}?lang={{ translated }}{% endif %}" alt="{{ t('Page {page} of the invoice', page=page + 1) }}"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+    <div class="page"><img src="/invoice/{{ result.id }}/page/{{ page }}.jpg{% if translated %}?to={{ translated }}{% endif %}" alt="{{ t('Page {page} of the invoice', page=page + 1) }}"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg></div>
     {% endfor %}
   </section>
   <aside class="decision">
@@ -50,8 +50,9 @@
     </ul>
     {% endif %}
     {% if can_decide and email and not pay %}
+    <details class="fold">
+    <summary>{{ t("Email to your supervisor") if email.fraud else t("Email to the vendor") }}</summary>
     <form class="email" data-id="{{ result.id }}">
-      <h2>{{ t("Email to your supervisor") if email.fraud else t("Email to the vendor") }}</h2>
       {% if email.fraud %}<p>{{ t("This may be fraud, so the sender of the invoice should not be warned.") }}</p>{% endif %}
       {% if email.texts | length > 1 %}
       <div class="tabs">
@@ -69,7 +70,10 @@
         <button type="button" id="copy" data-done="{{ t('Copied') }}">{{ t("Copy") }}</button>
       </div>
     </form>
+    </details>
     {% endif %}
+    <details class="fold" {{ "open" if not reasons }}>
+    <summary>{{ t("All details") }}</summary>
     {% if x %}
     <dl class="details">
       {{ field("number", "Invoice number", x.number) }}
@@ -83,6 +87,7 @@
     <ul class="checks">
       {% for check, outcome in checks %}<li class="{{ outcome | replace(' ', '-') }}">{{ mark(outcome, t(outcome)) }}{{ t(check) }}</li>{% endfor %}
     </ul>
+    </details>
     {% if can_decide %}
     <form class="last-word" data-action="/invoice/{{ result.id }}/decision" data-next="{{ '/invoice/' ~ (next or previous) if next or previous else '/' }}" data-failed="{{ t('That was not saved. Please try again.') }}">
       <label class="why" hidden>{{ t("Why?") }}<input name="note" maxlength="500" autocomplete="off"></label>

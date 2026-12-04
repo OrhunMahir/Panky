@@ -31,7 +31,7 @@
         {% if show in ("all", "done") %}{{ mark("passed" if r is paid else "failed", t("Pay") if r is paid else t("Don’t pay")) }}{% endif %}
         <strong>{{ (x and x.issuer.name) or t("Unknown vendor") }}</strong>
         <span class="amount">{% if x and x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}{{ t('No total') }}{% endif %}</span>
-        {% if r.reasons %}<span class="tags">{% for tag in r.reasons | tags %}<span class="tag">{{ t(tag) }}</span> {% endfor %}</span>{% endif %}
+        {% if r.reasons %}<span class="tags"><span class="tag">{{ t(why or (r.reasons | tags)[0]) }}</span></span>{% endif %}
       </a></li>
     {% endfor %}
     </ol>

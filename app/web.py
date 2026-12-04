@@ -301,7 +301,7 @@ def page_image(request: Request) -> Response:
     result, page = get_result(request), request.path_params["page"]
     if page >= ocr.page_count(results.find_pdf(result["id"])):
         raise HTTPException(404)
-    language = request.query_params.get("lang", "")
+    language = request.query_params.get("to", "")
     image = page_jpeg(result["id"], page, language if language in words.LANGUAGES else "")
     headers = {"Cache-Control": "max-age=3600"}
     return Response(image, media_type="image/jpeg", headers=headers)

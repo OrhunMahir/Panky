@@ -86,11 +86,13 @@ def test_the_email_is_in_the_language_of_the_vendor_but_a_possible_fraudster_get
     assert fraud["fraud"] and [text["language"] for text in fraud["texts"]] == ["en"]
 
 
-def test_a_translation_never_changes_a_number():
+def test_a_translation_never_changes_a_number(monkeypatch):
     line = "Zahlbar innert 30 Tagen: CHF 1'200.50"
     key, numbers = translate.template(line)
     assert numbers == ["30", "1'200.50"]
     assert translate.same_numbers(key, "CHF {2} due in {1} days")
     assert not translate.same_numbers(key, "CHF {2} due in 60 days")
-    known = {key: "CHF {2} due in {1} days"}
-    assert translate.translated(line, known) == "CHF 1'200.50 due in 30 days"
+    known = {"de-en": {key: "CHF {2} due in {1} days"}}
+    monkeypatch.setattr(translate, "translations", lambda: known)
+    assert translate.translated(line, "de", "en") == "CHF 1'200.50 due in 30 days"
+    assert translate.translated("SUBTOTAL", "en", "de") == "ZWISCHENSUMME"

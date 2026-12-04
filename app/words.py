@@ -145,6 +145,7 @@ WORDS = {
     ),
     "Show original": ("Original zeigen", "Voir l’original", "Mostra l’originale"),
     "Show translation": ("Übersetzung zeigen", "Voir la traduction", "Mostra la traduzione"),
+    "All details": ("Alle Angaben", "Tous les détails", "Tutti i dettagli"),
     "Not on the invoice": ("Nicht auf der Rechnung", "Pas sur la facture", "Non è sulla fattura"),
     "Invoice number": ("Rechnungsnummer", "Numéro de facture", "Numero di fattura"),
     "Company number": ("UID", "IDE", "IDI"),

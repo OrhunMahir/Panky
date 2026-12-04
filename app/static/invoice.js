@@ -82,7 +82,7 @@ original?.addEventListener("click", () => {
   const images = pages.map((page) => page.querySelector("img"));
   const translated = images[0].src.includes("?");
   for (const image of images)
-    image.src = image.src.split("?")[0] + (translated ? "" : `?lang=${original.dataset.lang}`);
+    image.src = image.src.split("?")[0] + (translated ? "" : `?to=${original.dataset.lang}`);
   [original.textContent, original.dataset.other] = [original.dataset.other, original.textContent];
 });
 

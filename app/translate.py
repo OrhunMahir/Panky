@@ -34,8 +34,23 @@ NAMES = {
     "it": "Italian",
 }
 NUMBER = re.compile(r"\d(?:[\d'’.,:/\-]*\d)?")
-KEEP = re.compile(r"@|www\.|https?:|elsinore|austrasse|\b[A-Z]{2}\d{2}\b", re.IGNORECASE)
+KEEP = re.compile(r"@|www\.|https?:|elsinore|austrasse|basel|\b[A-Z]{2}\d{2}\b", re.IGNORECASE)
+CODE = re.compile(r"[A-Z]{2,4}[- ]?\d[\w-]*")  # of a product, such as WEB-417
 BATCH = 25
+# Words with one right translation: the labels of the Swiss QR-bill, and what the amounts are called.
+FIXED = [
+    ("Receipt", "Empfangsschein", "Récépissé", "Ricevuta"),
+    ("Payment part", "Zahlteil", "Section paiement", "Sezione pagamento"),
+    ("Account / Payable to", "Konto / Zahlbar an", "Compte / Payable à", "Conto / Pagabile a"),
+    ("Payable by", "Zahlbar durch", "Payable par", "Pagabile da"),
+    ("Currency", "Währung", "Monnaie", "Valuta"),
+    ("Currency Amount", "Währung Betrag", "Monnaie Montant", "Valuta Importo"),
+    ("Acceptance point", "Annahmestelle", "Point de dépôt", "Punto di accettazione"),
+    ("Subtotal", "Zwischensumme", "Sous-total", "Subtotale"),
+    ("Taxable amount", "Steuerbarer Betrag", "Base imposable", "Imponibile"),
+    ("Amount due", "Zu zahlender Betrag", "Montant à payer", "Importo da pagare"),
+    ("VAT", "MWST", "TVA", "IVA"),
+]
 PROMPT = """You translate lines of invoices from {source} into {language} for an accounts-payable clerk.
 The message lists printed lines and table cells. Answer with JSON: each line exactly as it is listed, \
 with its translation. Translate every line, single words too, briefly and as it would be printed on an \
@@ -58,7 +73,7 @@ def template(line: str) -> tuple[str, list[str]]:
 
 def wanted(line: str, names: list[str]) -> bool:
     """Whether there is something to translate: words, and not the vendor's own name or address."""
-    if not re.search(r"[^\W\d_]{3}", line) or KEEP.search(line):
+    if not re.search(r"[^\W\d_]{3}", line) or KEEP.search(line) or CODE.fullmatch(line):
         return False
     return not any(name and fold(name) in fold(line) for name in names)
 
@@ -74,12 +89,18 @@ def invoice_language(pages: list[list[dict]]) -> str:
     return language("\n".join(box["text"] for box in pages[0])).lower()
 
 
-def translated(line: str, known: dict[str, str]) -> str | None:
+def translated(line: str, source: str, target: str) -> str | None:
     """The line in the other language, or None if it stays as it is."""
     key, numbers = template(line)
-    text = known.get(key)
+    text = translations().get(f"{source}-{target}", {}).get(key)
+    for row in FIXED:
+        words = dict(zip(NAMES, row, strict=True))
+        if line.lower() == words[source].lower():
+            text = words[target].upper() if line.isupper() else words[target]
     if not text or text == key:
         return None
+    if target == "de":
+        text = re.sub(r"\b(?:MwSt|USt)\b\.?", "MWST", text)
     return re.sub(r"\{(\d+)\}", lambda match: numbers[int(match[1]) - 1], text)
 
 
@@ -111,9 +132,9 @@ def room_right(box: dict, boxes: list[dict]) -> float:
 
 def paint(page: Image.Image, result: dict, boxes: list[dict], source: str, target: str) -> None:
     """Write the translated lines over the printed ones, in their colours, size and angle."""
-    known, names = translations().get(f"{source}-{target}", {}), own_names(result)
+    names = own_names(result)
     for box in boxes:
-        text = translated(box["text"], known) if wanted(box["text"], names) else None
+        text = translated(box["text"], source, target) if wanted(box["text"], names) else None
         if not text:
             continue
         corners = np.array(box["corners"]) * page.size
@@ -128,7 +149,9 @@ def paint(page: Image.Image, result: dict, boxes: list[dict], source: str, targe
         room = width
         if abs(along[0]) > abs(along[1]):  # not a line that runs up the page
             room = max(width, room_right(box, boxes) * page.width - corners[0][0])
-        size = max(6, round(height * 0.7))
+        # The size at which the printed text fills its box, as boxes are not all equally tight.
+        size = 100 * width / max(1, font(100).getlength(box["text"]))
+        size = max(6, round(min(max(size, height * 0.55), height * 0.85)))
         while size > 6 and font(size).getlength(text) > room:
             size -= 1
         wide = int(max(width, font(size).getlength(text))) + 2
