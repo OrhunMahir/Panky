@@ -210,6 +210,17 @@ An invoice is written by a stranger, so every input is untrusted.
   with the invoice number "3" (`missing:number`). The QR and injection signals fire on 0 real invoices.
 - **QR payload is data** (`src/panky/qr.py`): only `SPC / 0200 / 1` with fixed line count and per-field formats
   is parsed; no link is opened. A QR bill that pays an account or amount the page does not print is refused.
+- **Second look before a refusal** (`src/panky/reread.py`) can only turn a refusal into a payment, so code checks
+  every answer. It runs only when all reasons are reading problems: a missing number, UID, IBAN or total, or VAT
+  that does not add up. Each value needs the field's form, its span on one line of the second reading, an
+  invoice number at an invoice-number label, and an amount printed on that page. Every first reason must be
+  answered, and the invoice is paid only if no reason is left. A net at or above the total keeps the refusal,
+  and so does text addressed to the reader in the second view. Residual risk: the 4.5× contrast-stretched view
+  can make faint text under a light patch readable, on a field the invoice hides on purpose. The dev controls
+  stay refused: tampered net amounts and truly blank numbers. Measured: dev 300 and holdout 100 change nothing,
+  so "0 new wrong decisions" there only means nothing changed. The only measured gain is on damaged dev copies:
+  15 → 13 false refusals, 0 false pays. The holdout is spent for this change, since one guard came after a
+  holdout run.
 - **Untrusted files:** pypdfium2 under a pixel limit (`MAX_PIXELS`), timeouts per call and per invoice.
 - **CSV formula sanitising:** cells starting with `= + - @` are neutralised (`safe_cell`).
 - **Secrets:** model settings only from env (`LLM_NAME`, `LLM_BASE_URL`, `LLM_API_KEY`); `.env` is gitignored.
