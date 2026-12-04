@@ -260,7 +260,10 @@ def date_forms(day: str) -> list[str]:
 def printed_values(result: dict) -> dict[str, list[str]]:
     """For each field, the ways its value may be printed on the invoice."""
     x, raw = result["extraction"], result.get("raw", {})
+    address = x["issuer"].get("address") or {}
     values = {
+        "street": [address.get("street")],
+        "place": [address.get("city")],
         "name": [x["issuer"]["name"], raw.get("issuer_name")],
         "uid": [x["issuer"]["uid"], raw.get("issuer_uid")],
         "number": [x["number"], raw.get("number")],

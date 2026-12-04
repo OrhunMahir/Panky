@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "icons.html" import back, picker %}
+{% block title %}{{ t("Our mistakes") }}{% endblock %}
+{% block body %}
+<header class="band stays">
+  {{ back("/", t("Back to the main page")) }}
+  <h1 class="title">{{ t("Our mistakes") }}</h1>
+  <nav class="steps" aria-label="{{ t('Invoices') }}">
+    <button type="button" id="previous">{{ t("Previous") }}</button>
+    <span id="place">{{ wrong | length }}</span>
+    <button type="button" id="next">{{ t("Next") }}</button>
+  </nav>
+  {{ picker(languages, language(), t("Language")) }}
+</header>
+<main class="split wide">
+  <div class="list">
+    <section class="score">
+      {% if scores %}
+      <h2>{{ t("Kaggle score: {score}", score="%.3f" | format(scores[-1])) }}</h2>
+      {% if scores | length > 1 %}<p>{{ t("Before:") }} {% for score in scores[:-1] %}{{ "%.3f" | format(score) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+      {% endif %}
+      <p>{{ t("Kaggle doesn’t say which invoices were wrong. These mistakes are from the {count} invoices we built this with.", count=count) }}</p>
+      <p><strong>{{ t("{right} of {count} decisions right, {misread} values misread", right=right, count=count, misread=misread) }}</strong></p>
+    </section>
+    <ol class="rows">
+    {% for r, fields in wrong %}
+      <li><a href="/mistakes/{{ r.id }}" id="{{ r.id }}">
+        <strong>{{ (r.extraction and r.extraction.issuer.name) or t("Unknown vendor") }}</strong>
+        <span class="tags">{% for field in fields %}<span class="tag">{{ t(field) }}</span>{% endfor %}</span>
+      </a></li>
+    {% endfor %}
+    </ol>
+  </div>
+  <iframe class="preview" title="{{ t('The selected invoice') }}"></iframe>
+</main>
+<script src="/static/review.js?v={{ started }}"></script>
+{% endblock %}
