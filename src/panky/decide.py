@@ -254,6 +254,15 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
         # amount printed at the end of a VAT line completes to the total
         vats = [small[-1] for small in vat_lines(page)[2]]
         nets = {a for a in printed if a < total and any(abs(total - a - v) <= 0.011 for v in vats)}
+        if not nets:
+            # no VAT line the checks recognise (a "Tax" label, a summary row merged with the total):
+            # the printed amount whose printed VAT at a Swiss rate printed on the page completes the total
+            rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
+            nets = {
+                a for a in printed if 0 < a < total
+                and any(abs(p - (total - a)) <= 0.011 for p in printed)
+                and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
+            }
         subtotal = nets.pop() if len(nets) == 1 else subtotal
     return Checked(uid, iban, total, subtotal, number)
 
