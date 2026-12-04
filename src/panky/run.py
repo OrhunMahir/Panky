@@ -106,7 +106,7 @@ def main() -> None:
              "extraction": safe_cell(r["extraction"].model_dump_json() if "extraction" in r else "{}"),
              "disposition": safe_cell(r.get("disposition", "not_pay"))} for r in results]
     out = Path(args.out or f"{args.split}_submission.csv")
-    pd.DataFrame(rows).to_csv(out, index=False)
+    pd.DataFrame(rows).to_csv(out, index=False, lineterminator="\n")  # same bytes on every system
     detail = Path("logs") / f"{out.stem}_detail.jsonl"
     detail.parent.mkdir(exist_ok=True)
     with detail.open("w", encoding="utf-8") as f:
