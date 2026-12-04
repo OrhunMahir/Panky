@@ -310,11 +310,19 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     """Read one invoice; with LLM_NAME_STRONG set, LLM_ROUTE sends some questions to the stronger model."""
     mode, strong = route()
     if mode == "all":
-        return extract_once(pdf_path, strong, images)
+        try:
+            return extract_once(pdf_path, strong, images)
+        except json.JSONDecodeError:  # the 70B can ramble into broken JSON (2 of 400 train), retries repeat it
+            extraction, raw = extract_once(pdf_path, model, images)
+            raw["_fallback"] = "base model: the strong model's answer was not valid JSON"
+            return extraction, raw
     extraction, raw = extract_once(pdf_path, model, images, vat_model=strong if mode == "vat" else None)
     if mode == "hard" and (why := hard_reasons(extraction, raw)):
-        extraction, raw = extract_once(pdf_path, strong, images)
-        raw["_routed"] = why
+        try:
+            extraction, raw = extract_once(pdf_path, strong, images)
+            raw["_routed"] = why
+        except json.JSONDecodeError:
+            raw["_fallback"] = "base model kept: the strong model's answer was not valid JSON"
     return extraction, raw
 
 

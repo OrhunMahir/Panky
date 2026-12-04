@@ -145,12 +145,25 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
 
 
 def printed_invoice_numbers(text: str) -> set[str]:
-    """Numbers with an invoice number's shape printed right after an invoice-number label."""
+    """Numbers with an invoice number's shape printed right after an invoice-number label, or, when
+    the label's line has none, in the label's column of the next line (a header row, then values)."""
     found = set()
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for at, line in enumerate(lines):
         for label in INVOICE_LABEL.finditer(line):
             if number := NUMBER_ON_PAGE.search(line[label.end() : label.end() + 40]):
                 found.add(number.group(1))
+            elif at + 1 < len(lines):
+                column = (
+                    len(re.split(r"\s{2,}", line[: label.start()].strip()))
+                    if line[: label.start()].strip()
+                    else 0
+                )
+                cells = re.split(r"\s{2,}", lines[at + 1].strip())
+                if column < len(cells) and (
+                    number := NUMBER_ON_PAGE.fullmatch(cells[column].strip())
+                ):
+                    found.add(number.group(1))
     return found
 
 
@@ -165,6 +178,9 @@ def invoice_number(number: str | None, text: str = "") -> str | None:
     labelled = printed_invoice_numbers(text) if text else set()
     if len(labelled) == 1:
         return labelled.pop()
+    standalone = set(NUMBER_ON_PAGE.findall(text)) if text else set()
+    if len(also_printed := set(INVOICE_NUMBER.findall(number)) & standalone) == 1:
+        return also_printed.pop()  # e.g. a garbled reading that ends in the printed number 00097
     if inside := re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number):
         return inside.group()
     if text and not labelled:
