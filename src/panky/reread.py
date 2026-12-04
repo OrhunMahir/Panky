@@ -21,7 +21,7 @@ from pathlib import Path
 from utils.models import InvoiceExtraction
 
 from . import guard, ocr
-from .checks import iban_valid, uid_valid
+from .checks import IBAN_LENGTHS, iban_valid, uid_valid
 from .decide import (
     INVOICE_NUMBER,
     Records,
@@ -33,7 +33,6 @@ from .decide import (
 )
 from .extract import (
     FIELDS,
-    IBAN_LENGTHS,
     NET_LABEL,
     amounts_on_page,
     flat,

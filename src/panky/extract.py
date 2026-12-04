@@ -115,10 +115,6 @@ def normalize_number(text: str | None) -> str | None:
     return text or None
 
 
-IBAN_LENGTHS = {"CH": 21, "LI": 21, "DE": 22, "AT": 20, "IT": 27, "FR": 27, "LU": 20, "IE": 22, "NL": 18,
-                "BE": 16, "GB": 22, "ES": 24, "PT": 25, "MC": 27, "SM": 27}
-
-
 def normalize_iban(text: str | None) -> str | None:
     """An IBAN: two letters, two digits, the account. A UID or a reference in its place becomes null;
     letters stuck to the end of a known country's IBAN are cut to that country's length."""
@@ -128,7 +124,7 @@ def normalize_iban(text: str | None) -> str | None:
     s = re.sub(r"^IBAN:?", "", s.upper())
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", s):
         return None
-    n = IBAN_LENGTHS.get(s[:2])
+    n = checks.IBAN_LENGTHS.get(s[:2])
     return s[:n] if n and len(s) > n else s
 
 
