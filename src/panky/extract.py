@@ -354,6 +354,12 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     if asked or not_on_page:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
+    # Signals for the decision, outside the scored fields: the VAT lines, read by a separate question.
+    from . import vat  # vat uses this module's parsers
+
+    raw["vat_lines"] = vat.read(text, model)
+    raw["_signals"] = vat.check(raw["vat_lines"]["vat_lines"], raw["vat_lines"]["vat_total"],
+                                extraction.subtotal, extraction.total)
     return extraction, raw
 
 
