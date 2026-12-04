@@ -10,7 +10,7 @@ Numbers refreshed Fri 4 Dec, 13:35 CET: final `main` 9b22ad8 = decide v11, 70B +
 
 | What | Value | Where it comes from |
 |---|---|---|
-| Kaggle public (about 100 unseen test invoices): **the honest number** | **0.947** (one decision ≈ 0.01) | Kaggle: v9, v10 and v11 (= final `main`) all 0.94656 |
+| Kaggle public (about 100 unseen test invoices): **the honest number** | **0.947** (one decision ≈ 0.01) | Kaggle: v9, v10 and v11 uploads |
 | Expected Kaggle private | 0.93–0.96 | `docs/reality_check.md` |
 | Holdout (100 invoices; used while tuning, so optimistic) | 0.977 | final `main` 9b22ad8 |
 | Dev (300 invoices, tuned on) | 0.975 | final `main` 9b22ad8 |
