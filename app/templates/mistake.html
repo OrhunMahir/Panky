@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "icons.html" import back, picker %}
+{% set verdict = t("Wrong decision") if decided_wrong else t("Right decision, but misread") %}
+{% block title %}{{ verdict }}{% endblock %}
+{% block body %}
+{% if not pane %}
+<header class="band stays">
+  {{ back("/mistakes", t("Back to the list")) }}
+  <p class="title">{{ t("Our mistakes") }}</p>
+  {{ picker(languages, language(), t("Language")) }}
+</header>
+{% endif %}
+<main class="desk">
+  <section class="pages" aria-label="{{ t('The invoice') }}" data-marks="/mistakes/{{ result.id }}/marks">
+    {% for page in pages %}
+    <div class="page"><img src="/invoice/{{ result.id }}/page/{{ page }}.jpg?v={{ started }}" alt="{{ t('Page {page} of the invoice', page=page + 1) }}"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+    {% endfor %}
+  </section>
+  <aside class="decision">
+    <h1 class="verdict {{ 'stopped' if decided_wrong else 'unsure' }}">{{ verdict }}</h1>
+    <p class="payee">{{ (result.extraction and result.extraction.issuer.name) or t("Unknown vendor") }}</p>
+    <ul class="reasons">
+      {% for note in notes %}
+      <li><button type="button" data-fields="{{ note.fields }}" data-reason>{{ note.text }}<small>{{ note.ours }}</small></button></li>
+      {% endfor %}
+    </ul>
+  </aside>
+</main>
+<script src="/static/invoice.js?v={{ started }}"></script>
+{% endblock %}

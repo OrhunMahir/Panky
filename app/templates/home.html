@@ -4,6 +4,7 @@
 {% block body %}
 <header class="band">
   <h1 class="title">{{ t("Invoices to Elsinore Research AG") }}</h1>
+  <a class="to-history" href="/mistakes" target="mistakes">{{ t("Our mistakes") }}</a>
   <a class="to-history" href="/history">{{ t("History") }}</a>
   <form action="/invoices" role="search">
     <input type="search" name="find" required placeholder="{{ t('Find a vendor or invoice number') }}" aria-label="{{ t('Find a vendor or invoice number') }}" autocomplete="off">

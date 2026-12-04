@@ -21,6 +21,7 @@ from threading import Lock
 import arrivals
 import ask
 import drafts
+import mistakes
 import payments
 import people
 import repaint
@@ -502,6 +503,47 @@ def new_invoices(request: Request) -> Response:
     return JSONResponse({"rows": rows, "read": read, "count": count, "text": text})
 
 
+def our_mistakes(request: Request) -> Response:
+    """Our Kaggle score, and what we got wrong where the right answers are known."""
+    known = [r for r in invoices("all") if r["id"] in mistakes.answers()]
+    wrong, right, misread = [], 0, 0
+    for result in known:
+        fields = [mistakes.FIELDS[field][0] for field, *_ in mistakes.wrong_values(result)]
+        misread += len(fields)
+        if mistakes.decided_wrong(result):
+            fields.insert(0, "Wrong decision")
+        else:
+            right += 1
+        if fields:
+            wrong.append((result, fields))
+    wrong.sort(key=lambda found: "Wrong decision" not in found[1])
+    context = {"scores": mistakes.kaggle_scores(), "wrong": wrong, "count": len(known)}
+    context |= {"right": right, "misread": misread}
+    return templates.TemplateResponse(request, "mistakes.html", context)
+
+
+def one_mistake(request: Request) -> Response:
+    result = get_result(request)
+    if result["id"] not in mistakes.answers():
+        raise HTTPException(404)
+    context = {
+        "result": result,
+        "pane": "pane" in request.query_params,
+        "decided_wrong": mistakes.decided_wrong(result),
+        "notes": mistakes.explained(result),
+        "pages": range(ocr.page_count(results.find_pdf(result["id"]))),
+    }
+    return templates.TemplateResponse(request, "mistake.html", context)
+
+
+def mistake_marks(request: Request) -> Response:
+    result = get_result(request)
+    if result["id"] not in mistakes.answers():
+        raise HTTPException(404)
+    pages = read_pages(results.find_pdf(result["id"]))
+    return JSONResponse(mistakes.right_places(result, pages))
+
+
 async def question(request: Request) -> Response:
     asked = (await request.body())[:2000].decode(errors="replace").strip()
     return JSONResponse(await run_in_threadpool(answer, asked) if asked else {})
@@ -714,6 +756,9 @@ app = Starlette(
         Route("/payments", pay),
         Route("/payments", make_payments, methods=["POST"]),
         Route("/payments/{name}.{kind}", payment_file),
+        Route("/mistakes", our_mistakes),
+        Route("/mistakes/{id}", one_mistake),
+        Route("/mistakes/{id}/marks", mistake_marks),
         Route("/ask", question, methods=["POST"]),
         Route("/new", new_invoices),
         Route("/new", add_invoice, methods=["POST"]),
