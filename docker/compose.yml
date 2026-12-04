@@ -1,0 +1,68 @@
+# On-premise and air-gapped: Apertus and the pipeline share a network without internet access.
+#
+# 1. Once, with internet (accept the model's terms on Hugging Face first):
+#      uvx hf download swiss-ai/Apertus-v1.5-8B --local-dir docker/model
+#      docker compose -f docker/compose.yml build
+#      docker compose -f docker/compose.yml pull apertus
+# 2. The invoices of data/test, as out/submission.csv (needs an NVIDIA GPU):
+#      docker compose -f docker/compose.yml run --rm invoices
+# 3. The demo on http://localhost:8501 (needs no GPU and no model):
+#      docker compose -f docker/compose.yml up demo
+
+services:
+  apertus:
+    image: ghcr.io/swiss-ai/vllm_apertus_1.5_release:latest
+    entrypoint: ["vllm", "serve", "/model"]
+    command:
+      - --served-model-name=apertus-v1-5-8b
+      - --chat-template-content-format=string
+      - --max-model-len=32768
+      - --gpu-memory-utilization=0.8
+    environment:
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ./model:/model:ro
+    networks: [offline]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 90
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  invoices:
+    image: panky
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: python -m panky.run --split test --out out/submission.csv
+    environment:
+      LLM_NAME: apertus-v1-5-8b
+      LLM_BASE_URL: http://apertus:8000/v1
+      LLM_API_KEY: local
+    volumes:
+      - ../data:/app/data:ro
+      - ../out:/app/out
+      - ../logs:/app/logs
+    networks: [offline]
+    depends_on:
+      apertus:
+        condition: service_healthy
+
+  demo:
+    image: panky
+    command: streamlit run app/demo.py --server.headless true --server.address 0.0.0.0 --browser.gatherUsageStats false
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - ../data:/app/data:ro
+      - ../logs:/app/logs:ro
+
+networks:
+  offline:
+    internal: true

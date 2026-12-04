@@ -109,7 +109,7 @@ def main() -> None:
     pd.DataFrame(rows).to_csv(out, index=False)
     detail = Path("logs") / f"{out.stem}_detail.jsonl"
     detail.parent.mkdir(exist_ok=True)
-    with detail.open("w") as f:
+    with detail.open("w", encoding="utf-8") as f:
         for r in results:
             f.write(json.dumps({k: (v.model_dump(mode="json") if k == "extraction" else v)
                                 for k, v in r.items()}, ensure_ascii=False) + "\n")
