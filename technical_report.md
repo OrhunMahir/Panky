@@ -112,6 +112,7 @@ and the holdout does not drop. Kaggle public scores of the uploads: v1 0.796, v2
 | 25h | same, holdout read once | 92ed81b | holdout | 0.990 | 1.0 | 0.990 | 0 / 0 | confirmation |
 | 26 | **Final**: OCR reads every line twice and keeps the more confident reading (the line-orientation guess turned long upright lines into noise); focused question for an empty due date, kept only when printed (PR #42) | 8a03719 | dev | 0.9982 | 1.0 | **0.9982** | 0 / 0 | Final; Kaggle public 0.95990 |
 | 26h | same, holdout read once | 8a03719 | holdout | 0.995 | 1.0 | **0.995** | 0 / 0 | confirmation |
+| 27 | decide: a number Apertus kept is written only with an invoice-number shape (PR #44; a customer code was exported instead of the invoice number) | 3e6d21f | dev | 0.9986 | 1.0 | 0.9986 | 0 / 0 | Kept; holdout 0.995; test file byte-identical to the 0.95990 upload |
 
 Dev went from 0.837 to 0.998, the holdout from 0.808 to 0.995. 95% bootstrap intervals of the final run: dev
 0.997–0.999, holdout 0.991–0.999. Per language and format (v1 readings, `eval/score_tables.md`): Italian and

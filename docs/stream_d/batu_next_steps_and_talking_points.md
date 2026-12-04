@@ -2,7 +2,7 @@
 
 > **Status (Fri 4 Dec, 13:30):** round-1 rule fixes are in decide v10/v11; B5, report skeleton and report PDF are done
 > (`Panky_Report.pdf`, 5 pages). Updates now go in `docs/stream_d/README.md`, not WhatsApp. Numbers below refreshed
-> to final `main` 9b22ad8 (decide v11); the full Q&A is in `speaker_pack.md`.
+> to final `main` (PR #42, Kaggle public 0.960); the full Q&A is in `speaker_pack.md`.
 
 ## Next steps (in order, with the team plan's deadlines)
 
@@ -34,9 +34,9 @@ pays for the system. Panky: Apertus reads, the rules decide, and every decision 
 
 | Likely question | Your answer (short) |
 |---|---|
-| How do you know the rules are right if the rulebook is gone? | We rebuilt them from 400 past decisions and the database. On correct fields they explain all 174 dev refusals with no wrong refusal. The clean check is Kaggle public, 0.947 on unseen invoices. |
+| How do you know the rules are right if the rulebook is gone? | We rebuilt them from 400 past decisions and the database. On correct fields they explain all 174 dev refusals with no wrong refusal. The clean check is Kaggle public, 0.960 on unseen invoices. |
 | Does the LLM decide whether to pay? | No. Apertus reads every field; deterministic code makes the decision, so it is repeatable, auditable and can't be talked into paying by text on the invoice. |
-| What about the false pays? | 2 on dev, 0 on the holdout, all reading errors (a subtotal taken from the wrong line). In production an uncertain invoice goes to a human. |
+| What about the false pays? | 0 on dev and holdout with the final code, but we tuned on them. On damaged copies it fails safe: 16 wrong refusals to 1 wrong payment. In production an uncertain invoice goes to a human. |
 | Is it really on premise? | Yes. The only model call is Apertus behind one URL setting; OCR runs locally with bundled open models (tested with the network off); the database is a local file. No closed API in the code: we grepped for it. |
 | Which models did you use? | Runtime: Apertus v1.5 and open OCR models only. Development: Claude models as coding assistants, never at runtime and never to label data. |
 | What's the business value? | Manual AP is about USD 9.84 per invoice (Ardent 2025), the best automated teams are 79% cheaper, and billing fraud has a median loss of USD 90,000 (ACFE 2026). Say clearly that Ardent and AFP are US data and the 79% is a benchmark, not our measurement. |

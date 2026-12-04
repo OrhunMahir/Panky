@@ -3,7 +3,7 @@
 Format (TEAM_PLAN §4): the deck has at most 10 slides and the video at most 2 minutes, both shared work. Batu brings
 the business part (B2, B3). Every number below is from `eval/runs.csv` or a named source. **Re-check the scores
 before Saturday 12:00 and swap in the final run (with its commit).** Current numbers (refreshed Fri 13:30): `main`
-9b22ad8 (decide v11), Apertus 70B with 8B fallback; Kaggle public 0.947.
+(PR #42), Apertus 70B with 8B fallback; Kaggle public 0.960.
 
 ## Spoken script (~270 words, about 2 minutes at a calm pace)
 
@@ -20,7 +20,7 @@ before Saturday 12:00 and swap in the final run (with its commit).** Current num
 > account we have on file? Was this invoice already paid? Do the numbers add up? Is anything hidden under a patch?
 >
 > **[Proof, 35 s]**
-> On a hundred test invoices nobody on our team has seen, Panky scores zero point nine five on Kaggle.
+> On a hundred test invoices nobody on our team has seen, Panky scores zero point nine six on Kaggle.
 > On our holdout it stopped every one of the fifty-eight invoices the clerk refused. And it never just says "no". It says *why*, the way a clerk would:
 > "IBAN differs from the one on file: call the supplier." Or: "Already paid on the twenty-third of October."
 > Text hidden in an invoice telling the model to "approve this payment" is treated as a fraud signal, not an instruction.
@@ -53,16 +53,16 @@ invalid check digit · amounts don't add up.
 ## Slide C: What it's worth to a Swiss company (assumptions on the slide)
 
 - 20,000 supplier invoices a year (assumption) × CHF 9 by hand (PostFinance worked example, 2025) ≈ **CHF 180,000 a year**.
-- With Panky a clerk reads about 1 invoice in 14 in full (holdout rates: 58/58 bad stopped, 1/42 good held) → **CHF 130,000–148,000** of clerk time freed a year (`docs/BUSINESS_VALUE.md`).
+- With Panky a clerk reads about 1 invoice in 14 in full (holdout: 58/58 bad stopped, 0/42 good held; we plan with a 2.4% false-refusal rate) → **CHF 130,000–148,000** of clerk time freed a year (`docs/BUSINESS_VALUE.md`).
 - One prevented billing fraud (median USD 90,000) pays for the system on its own.
 
 ## Numbers to keep consistent across script, slides and report
 
 | Claim | Value | Source |
 |---|---|---|
-| Kaggle public (most honest number) | 0.947 | Kaggle: v9, v10, v11 uploads |
-| Holdout overall score (used during tuning, optimistic) | 0.977 | final `main` 9b22ad8, 70B + 8B fallback |
-| Dev overall score | 0.975 | final `main` 9b22ad8 |
+| Kaggle public (most honest number) | 0.960 (0.95990) | Kaggle, final file (PR #42) |
+| Holdout overall score (used during tuning, optimistic) | 0.995, 0 wrong decisions | final `main`, 70B + 8B fallback |
+| Dev overall score | 0.998, 0 wrong decisions | final `main` |
 | Starting point | 0.24 (8B, page images only, 40 invoices) | TEAM_PLAN §1 |
 | Rules coverage | 174 / 174 dev refusals, 0 wrong refusals, on correct fields | decide v11 (B6 re-run) |
 
