@@ -76,6 +76,18 @@ def page_view(text: str) -> str:
     return re.sub(r"[ \t]+", " ", "".join(c for c in plain if not unicodedata.combining(c)).lower())
 
 
+def line_item(found: list[float]) -> bool:
+    """A row where quantity x unit price = line total is a line item, even when its text says VAT
+    (a tax advisor's 'quarterly VAT return 1.00 flat 290.00 8.1 % 290.-')."""
+    return any(
+        abs(found[i] * found[j] - found[k]) <= 0.011
+        for i in range(len(found))
+        for j in range(len(found))
+        for k in range(len(found))
+        if len({i, j, k}) == 3
+    )
+
+
 def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[list[float]]]:
     """The VAT lines, the (base, rate) pairs printed on them, and per line its small amounts (VAT
     candidates: the OCR may merge a rounding or shipping cell onto the row), the VAT amount last."""
@@ -83,7 +95,7 @@ def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[lis
     pairs, printed_vats = [], []
     for line in lines:
         rates, found = [float(r.replace(",", ".")) for r in RATE.findall(line)], amounts(line)
-        if len(rates) != 1 or rates[0] == 0 or not found:
+        if len(rates) != 1 or rates[0] == 0 or not found or line_item(found):
             continue
         pairs += [(base, rates[0]) for base in found]
         small = [a for a in found if 0 < a <= 0.1 * max(found)]
