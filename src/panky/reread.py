@@ -16,6 +16,7 @@ raw["_reread"] records the answers, so evaluation.replay decides the same way wi
 """
 
 import json
+import re
 from pathlib import Path
 
 from utils.models import InvoiceExtraction
@@ -37,7 +38,9 @@ from .extract import (
     NET_LABEL,
     amounts_on_page,
     flat,
+    gross_total_line,
     kept,
+    labelled_net,
     normalize_iban,
     normalize_number,
     normalize_uid,
@@ -181,6 +184,35 @@ def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: li
     return {"reasons": reasons, "text": second, "answers": answers, "fields": fields}
 
 
+ZERO_RATE = re.compile(r"(?<![\d.,'’])0(?:[.,]0{1,2})?\s?%")  # a VAT rate of 0%: '0%', '0 %', '0.00%'
+
+
+def zero_rated(record: dict, second: InvoiceExtraction) -> bool:
+    """The second reading shows a 0%-VAT invoice: one amount, printed as the net total and as the total to pay.
+
+    Three things must be printed, as on the 0%-VAT invoices of dev: a VAT rate of 0%; the amount after the label
+    of the net total (extract.labelled_net); and the amount on a line of its own right after the label of the
+    total to pay (extract.gross_total_line), which is the line Apertus read the total from. With the total line
+    hidden there is no such line: the net total, a row of the VAT summary, a payment sentence or a label whose
+    amount is covered is no total. A record without Apertus' answers (an older run) does not pass either.
+
+    Dev, second reading: the three are printed on the 7 invoices with 0% VAT that print their total (4 to pay, 3
+    refused for another reason) and on no other page: none of the 14 that print no total, none of the 48 with VAT
+    added that were read again, none of the 3 whose VAT was printed but not added (they print a Swiss rate).
+    """
+    if second.subtotal is None or second.total is None or abs(second.subtotal - second.total) > 0.005:
+        return False
+    answer = (record.get("answers") or {}).get("total") or {}
+    net = labelled_net(record["text"])
+    if not answer.get("supported") or net is None or abs(net[0] - second.total) > 0.005:
+        return False
+    if not ZERO_RATE.search(record["text"]):
+        return False
+    spans = lines_of(answer.get("evidence") or "")
+    return any(gross_total_line(line, second.total) for line in record["text"].splitlines()
+               if flat(line) and any(span in flat(line) for span in spans))
+
+
 def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[str, list[str]],
               records: Records) -> tuple[InvoiceExtraction, str, tuple[str, list[str]], frozenset[str]]:
     """(reading, text, decision, kept fields) after the second reading recorded in raw["_reread"], if any.
@@ -201,9 +233,11 @@ def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[
     if guard.scan(record["text"]):
         return first  # the sharper view reads faint text addressed to the reader (eval/red_team.py)
     second = to_extraction({**raw, **fields})
-    if {"subtotal", "total"} & fields.keys() and (second.subtotal or 0) >= (second.total or 0) - 0.005:
+    net_as_total = (second.subtotal or 0) >= (second.total or 0) - 0.005
+    if {"subtotal", "total"} & fields.keys() and net_as_total and not zero_rated(record, second):
         # a net as large as the total: the total line read as the net, or the net read as the total (0% VAT
-        # with the total line hidden); not values that make the VAT add up
+        # with the total line hidden); not values that make the VAT add up. One case goes on to the rules: a
+        # 0%-VAT invoice, whose second reading prints the amount as the net total and again as the total to pay
         return first
     disposition, reasons = decide_all([(second, record["text"])], records)[0]
     if disposition != "pay" or reasons:

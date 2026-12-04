@@ -286,6 +286,30 @@ def test_the_net_total_is_the_amount_right_after_its_label(text, found):
     assert (extract.labelled_net(text) or (None,))[:2] == (found or (None,))
 
 
+@pytest.mark.parametrize(("line", "amount", "found"), [
+    ("Total incl. VAT   78.75 EUR", 78.75, True),
+    ("Rechnungsbetrag   CHF 13'400.00", 13400.0, True),
+    ("Totale da pagare   €136.190,10", 136190.1, True),
+    ("Montant total   EUR 3'516.40", 3516.4, True),
+    ("Total inkl. MWST   CHF 12'500.-", 12500.0, True),
+    ("Totai due   CHF 5'350.00", 5350.0, True),  # the OCR printed the l as an i
+    ("Total due   CHF 5'350.00", 5350.5, False),  # the line prints another amount
+    ("Total   973.62", 973.62, False),  # a bare 'Total': the OCR put the VAT amount next to it (dev)
+    ("TOTALE   CHF 100.00", 100.0, False),
+    ("8,1%   2.389,50   193,55   amount due", 2389.5, False),  # the label with its amount covered
+    ("Total exkl. MWST   CHF 100.00", 100.0, False),  # the net total
+    ("Subtotal   100.00   Total due   100.00", 100.0, False),  # merged with the net total's line
+    ("Total MWST   81.00", 81.0, False),  # the total of the VAT
+    ("Total due   100.00   8.10", 100.0, False),  # more than the amount after the label: a row of a summary
+    ("QTA   16   PREZZO UNITARIO 57.00 / ore   TOTALE FATTURA   912.-", 912.0, False),  # a number before the label
+    ("LINE TOTAL DUE FR.   6480.00", 6480.0, False),  # the label does not start its cell
+    ("Pos   Bezeichnung   Menge   Preis   Totalbetrag", 100.0, False),  # a table heading
+    ("Bitte überweisen Sie den Rechnungsbetrag von CHF 100.00 innert 30 Tagen", 100.0, False),  # a payment sentence
+])
+def test_the_total_to_pay_is_the_amount_alone_right_after_its_label(line, amount, found):
+    assert extract.gross_total_line(line, amount) is found
+
+
 def test_apertus_reads_the_net_total_line_again_when_it_keeps_one_rate_against_the_sum(monkeypatch):
     asked = []
 

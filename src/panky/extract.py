@@ -530,6 +530,42 @@ def labelled_net(text: str) -> tuple[float, str, str] | None:
     return value, label, line
 
 
+GROSS_LABEL = re.compile((  # a label that names the total to pay, in the OCR text lowercased and without accents
+    r"(?<![a-z])(?:invoice\s+total|totalbetrag|gesamtbetrag|rechnungsbetrag|amount\s*due|balance\s+due"
+    r"|importo\s+totale|montant\s+(?:total|du)|zu\s+bezahlen"
+    r"|total[e]?\s+(?:due|ttc|tvac|a\s+payer|da\s+pagare|fattura|documento|in[ck]l\.?\s*" + _VAT_WORD
+    + "|" + _VAT_WORD + r"\s+in[ck]l\.?)"
+    r")(?![a-z])"
+).replace("l", "[li1|]"))  # as for NET_LABEL: the OCR prints an l as I, 1 or |
+_LINE_END = re.compile(r"\s*(?:chf|eur|sfr\.?|fr\.?)?[\s.:;,*]*$")
+
+
+def gross_total_line(line: str, amount: float) -> bool:
+    """Whether a line of the OCR text prints the amount alone right after a label that names the total to pay ('Total
+    incl. VAT 78.75 EUR', 'Rechnungsbetrag CHF 13'400.00', 'Totale da pagare €136.190,10'), and no label of the net.
+
+    The labels are the ones the dev invoices print before their total, without the bare word: on 4 of the 286 dev
+    invoices with a total the OCR put the VAT amount next to a bare 'Total' ('Total   973.62'), and a row of a VAT
+    summary starts with it; with a qualified label no dev line passes for another amount than the total. Not such a
+    line either: a label with nothing after it (the amount is covered: '8,1%   2.389,50   193,55   amount due'), a
+    label with more than the amount and its currency after it ('Total due   100.00   8.10'), the total of the VAT, a
+    payment sentence, and a line the OCR merged with the net total's line. As for labelled_net, a label with a
+    number before it on its line is an item row; so is a label that does not start its cell.
+    """
+    plain = unicodedata.normalize("NFKD", line).encode("ascii", "ignore").decode().lower()
+    if NET_LABEL.search(plain):
+        return False
+    for label in GROSS_LABEL.finditer(plain):
+        before = plain[: label.start()]
+        if re.search(r"\d", before) or (before.strip() and not before.endswith("  ")):
+            continue
+        found = _AFTER_LABEL.match(plain, label.end())
+        value = parse_amount(found.group(1)) if found else None
+        if value is not None and abs(value - amount) < 0.005 and _LINE_END.match(plain, found.end()):
+            return True
+    return False
+
+
 _RATE_LINE = re.compile(r"^\s*(\d{1,2}(?:[.,]\d{1,2})?)\s?%\s+(.+)$")
 
 
