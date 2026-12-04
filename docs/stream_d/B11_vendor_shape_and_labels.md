@@ -70,6 +70,34 @@ on main and on this branch, each text taken from the damaged PDF's OCR, not from
 
 One false refusal repaired, no new false refusal, no new false pay; the extraction changes on 3 invoices.
 
+## After the merge: what `main` keeps (re-measured Fri 23:10, `main` e0e3809 vs a92a2ac)
+
+Two team PRs narrowed task 1 after PR #53 was merged:
+- **PR #56:** a number in the vendor's shape counts only right at an invoice-number label, never one printed
+  elsewhere on the page (no page-wide search).
+- **PR #61, rule 6a(i):** a field Apertus left empty is never filled in by code. A number found for an empty reading
+  only adds `already_paid`; it no longer saves the invoice from `missing:number`. The second look of PR #54 asks
+  Apertus again before such a refusal.
+
+Same offline harness as above, gold readings, `main` e0e3809 against a92a2ac (before #53):
+
+| Set | Readings | Decisions right | Numbers right |
+|---|---|---|---|
+| dev 300 | correct fields | 300 -> 300 | 300 -> 300 |
+| dev 300 | confused number (393 cases) | 362 -> **393** | 0 -> **165** |
+| dev 300 | missed number, no second look | 293 -> 174 | 285 -> 4 |
+| holdout 100 | correct fields | 100 -> 100 | 100 -> 100 |
+| holdout 100 | confused number (115 cases) | 115 -> 115 | 0 -> 52 |
+| holdout 100 | missed number, no second look | 100 -> 58 | 98 -> 4 |
+| dev 300 | 70B readings of 9a877a0 | 295 -> 295 | 300 -> 299 |
+
+- The confused-number repairs (hidden duplicates, customer numbers) and the date rule (300/300, 100/100 correct
+  dates kept) are all still in `main`.
+- "Missed number" now refuses by design (6a(i)); the row is a worst case without PR #54's second look, not a
+  measurement of the pipeline. The one number lost on the 9a877a0 readings is the same rule (`doc-26a020f115d1`,
+  Apertus read none; the decision is not_pay either way).
+- The damaged-copy row above (85 -> 86) was measured by Orhun on PR #53 itself, before #56 and #61.
+
 ## Not measured here (needs the real dev logs or the gateway)
 
 - The final pipeline's own dev readings (8a03719 / 3e6d21f) are not in the repo (`logs/` is gitignored). Whoever
