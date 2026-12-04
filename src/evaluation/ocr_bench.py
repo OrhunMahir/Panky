@@ -172,6 +172,45 @@ def engine_docling() -> Callable:
     return lambda path: converter.convert(path).document.export_to_markdown()
 
 
+def _lines(boxes, texts) -> str:
+    """OCR boxes as lines: a box within half a box height of a line's first box joins it."""
+    rows: list[list[tuple[float, str]]] = []
+    anchor_y = anchor_h = 0.0
+    for box, text in sorted(zip(boxes, texts), key=lambda item: item[0][:, 1].mean()):
+        y, h = box[:, 1].mean(), box[:, 1].max() - box[:, 1].min()
+        if not rows or abs(y - anchor_y) > 0.5 * max(h, anchor_h):
+            rows.append([])
+            anchor_y, anchor_h = y, h
+        rows[-1].append((box[:, 0].min(), text))
+    return "\n".join("  ".join(text for _, text in sorted(row)) for row in rows)
+
+
+def engine_rapidocr() -> Callable:
+    """RapidOCR (PP-OCR models, Apache) without Docling's layout step: ~1.3 s a page on a Mac CPU."""
+    import numpy as np
+    from rapidocr import RapidOCR
+
+    ocr = RapidOCR()
+
+    def weight(result) -> float:
+        return sum(len(t) * s for t, s in zip(result.txts or (), result.scores or ()))
+
+    def page_text(image) -> str:
+        result = ocr(np.array(image))
+        boxes = result.boxes
+        if boxes is not None and len(boxes):
+            widths = np.linalg.norm(boxes[:, 1] - boxes[:, 0], axis=1)
+            heights = np.linalg.norm(boxes[:, 3] - boxes[:, 0], axis=1)
+            # shortcut: mostly upright boxes means a page turned by 90 degrees; upside-down pages
+            # keep their line order reversed (the recogniser flips each line), fix if error analysis shows it
+            if (heights > widths).mean() > 0.5:
+                turned = (ocr(np.array(image.rotate(a, expand=True))) for a in (90, 270))
+                result = max([result, *turned], key=weight)
+        return _lines(result.boxes, result.txts) if result.txts else ""
+
+    return lambda path: "\n\n".join(page_text(image) for image in _pages_as_images(path))
+
+
 def engine_paddle() -> Callable:
     import numpy as np
     from paddleocr import PaddleOCR
@@ -227,12 +266,14 @@ def engine_apertus() -> Callable:
 ENGINES = {
     "pdftext": engine_pdftext,
     "docling": engine_docling,
+    "rapidocr": engine_rapidocr,
     "paddle": engine_paddle,
     "apertus": engine_apertus,
 }
 INSTALL = {
     "pdftext": "uv add pdfplumber",
     "docling": "make install-ocr",
+    "rapidocr": "make install-ocr",
     "paddle": "make install-ocr",
     "apertus": "set LLM_* in .env (copy .env.example)",
 }

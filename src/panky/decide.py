@@ -1,11 +1,30 @@
-"""Pay or not: deterministic checks on what Apertus read, against the company records."""
+"""Pay or not: deterministic checks on what Apertus read, against the company records.
+
+Each rule adds a reason; any reason means not_pay. On the 300 dev invoices with the correct fields
+(Fri 4 Dec, FINDINGS.md) every rule has precision 1.0, and together they catch 166 of 174 refusals
+while refusing no invoice to pay. At runtime the fields come from a model's reading, so they are
+first checked against the OCR text: the printed UID and IBAN win over the model's copy, a total the
+page does not print counts as missing, and a VAT amount taken for the net amount is corrected.
+"""
 
 import re
 import sqlite3
+import unicodedata
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from evaluation.ocr_bench import passes  # whether the OCR text prints a value, in Swiss formats
 from utils.models import InvoiceExtraction
+
+CUSTOMER_UID = "030006295"  # Elsinore Research AG prints its own UID; it is never the vendor's
+VAT_BAND = 1.0811  # a total above net x 1.0811 exceeds the highest Swiss VAT rate (8.1%)
+VAT_RATES = (0.081, 0.026, 0.038)
+IBAN_LENGTHS = {"CH": 21, "LI": 21, "DE": 22, "AT": 20, "FR": 27, "MC": 27, "BE": 16, "LU": 20,
+                "NL": 18, "IT": 27, "SM": 27, "IE": 22, "ES": 24, "PT": 25, "FI": 18, "MT": 31, "GR": 27}
+PRINTED_UID = re.compile(r"CHE[-\s.:]*(\d{3})[.\s]*(\d{3})[.\s]*(\d{3})")
+PRINTED_IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?)")
 
 
 def compact(s: str | None) -> str:
@@ -13,7 +32,19 @@ def compact(s: str | None) -> str:
 
 
 def uid_key(s: str | None) -> str:
-    return re.sub(r"\D", "", s or "")
+    """The 9 digits of a Swiss UID in any format ('CHE-123.456.789 MWST'); '' without them."""
+    digits = re.sub(r"\D", "", s or "")
+    return digits[-9:] if len(digits) >= 9 else ""
+
+
+def number_key(s: str | None) -> str:
+    return re.sub(r"\s+", "", s or "").casefold()
+
+
+def fold(name: str | None) -> str:
+    """A name without accents, case or punctuation, to compare names."""
+    plain = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode()
+    return re.sub(r"[^0-9a-z]+", " ", plain.casefold()).strip()
 
 
 def iban_valid(iban: str) -> bool:
@@ -21,6 +52,59 @@ def iban_valid(iban: str) -> bool:
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", s):
         return False
     return int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
+
+
+def printed_uids(text: str) -> set[str]:
+    return {"".join(groups) for groups in PRINTED_UID.findall(text)} - {CUSTOMER_UID}
+
+
+def printed_ibans(text: str) -> set[str]:
+    found = set()
+    for match in PRINTED_IBAN.findall(text):
+        s = compact(match)
+        if s[:2] in IBAN_LENGTHS:  # not an RF creditor reference, which looks alike
+            found.add(s[: IBAN_LENGTHS[s[:2]]])
+    return found
+
+
+@dataclass(frozen=True)
+class Checked:
+    """The fields the rules use, after checking the model's reading against the printed page."""
+
+    uid: str  # 9 digits, or '' when none is given
+    iban: str  # compact, or '' when none is given
+    total: float | None  # None when missing, or when the page does not print it
+    subtotal: float | None
+
+
+def net_amount(subtotal: float | None, total: float | None) -> float | None:
+    """The net amount, corrected when the model took the VAT amount for it (3/126 dev invoices to pay)."""
+    if subtotal is not None and total and subtotal < total:
+        for rate in VAT_RATES:
+            if abs(subtotal - total * rate / (1 + rate)) <= 0.02:
+                return round(total - subtotal, 2)
+    return subtotal
+
+
+def checked(x: InvoiceExtraction, text: str = "") -> Checked:
+    """The model's reading, checked against the OCR text when there is one."""
+    uid, iban = uid_key(x.issuer.uid), compact(x.payment.iban)
+    subtotal = net_amount(x.subtotal, x.total)
+    if not text:
+        return Checked(uid, iban, x.total, subtotal)
+    uids = printed_uids(text)
+    if len(uids) == 1:  # no UID found keeps the model's: the OCR can miss a part of a page
+        uid = next(iter(uids))
+    ibans = printed_ibans(text)
+    if iban not in ibans:
+        valid = {i for i in ibans if iban_valid(i)}
+        if not iban_valid(iban) and len(valid) == 1:  # the model misread it; the page has it right
+            iban = next(iter(valid))
+        elif not iban and len(ibans) == 1:  # the model missed it; keep the printed one, valid or not
+            iban = next(iter(ibans))
+    # an invented total: 12/14 dev invoices that print none got one, while 126/126 to pay print theirs
+    total = x.total if x.total is not None and passes("total", x.total, text) else None
+    return Checked(uid, iban, total, subtotal)
 
 
 @dataclass
@@ -31,43 +115,97 @@ class Records:
     by_uid: dict = field(default_factory=dict)
     by_iban: dict = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        self.by_uid = {uid_key(v["uid"]): v for v in self.vendors}
+        self.by_iban = {compact(v["iban"]): v for v in self.vendors if v["iban"]}
+        self.black_uids = {uid_key(b["uid"]) for b in self.blacklist} - {""}
+        self.black_ibans = {compact(b["iban"]) for b in self.blacklist} - {""}
+        self.black_names = {fold(b["name"]) for b in self.blacklist} - {""}
+
     @classmethod
     def load(cls, path: Path) -> "Records":
         con = sqlite3.connect(path)
         con.row_factory = sqlite3.Row
         vendors = [dict(r) for r in con.execute("select * from vendors")]
         blacklist = [dict(r) for r in con.execute("select * from blacklist")]
-        paid = {(r["vendor_key"], r["invoice_number"]) for r in con.execute("select * from paid_invoices")}
-        rec = cls(vendors, blacklist, paid)
-        rec.by_uid = {uid_key(v["uid"]): v for v in vendors}
-        rec.by_iban = {compact(v["iban"]): v for v in vendors if v["iban"]}
-        return rec
+        paid = {
+            (r["vendor_key"], number_key(r["invoice_number"]))
+            for r in con.execute("select * from paid_invoices")
+        }
+        return cls(vendors, blacklist, paid)
 
 
-def decide(x: InvoiceExtraction, rec: Records) -> tuple[str, list[str]]:
-    """Return ('pay' | 'not_pay', reasons). Any reason means not_pay."""
+def usual_ibans(identities: Sequence[Checked | None], rec: Records) -> dict[str, str]:
+    """Per vendor UID, the IBAN most of its invoices in the batch use; the record counts twice."""
+    votes: dict[str, Counter] = {}
+    for ident in identities:
+        if ident and ident.uid and ident.iban:
+            votes.setdefault(ident.uid, Counter())[ident.iban] += 1
+    usual = {}
+    for uid, counter in votes.items():
+        vendor = rec.by_uid.get(uid)
+        if vendor and vendor["iban"]:
+            counter[compact(vendor["iban"])] += 2
+        iban, n = counter.most_common(1)[0]
+        if n > sum(counter.values()) / 2:
+            usual[uid] = iban
+    return usual
+
+
+def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict) -> list[str]:
     reasons = []
-    uid, iban = uid_key(x.issuer.uid), compact(x.payment.iban)
-    for b in rec.blacklist:
-        if (uid and uid == uid_key(b["uid"])) or (iban and iban == compact(b["iban"])):
-            reasons.append(f"blacklist:{b['reason']}")
-    for name in ("number", "total"):
-        if getattr(x, name) is None:
-            reasons.append(f"missing:{name}")
-    if not uid:
+    if ident.uid in rec.black_uids or ident.iban in rec.black_ibans or fold(x.issuer.name) in rec.black_names:
+        reasons.append("blacklist")
+    vendor = rec.by_uid.get(ident.uid)
+    if not ident.uid:
         reasons.append("missing:uid")
-    if not iban:
-        reasons.append("missing:iban")
-    elif not iban_valid(iban):
-        reasons.append("iban_checksum")
-    vendor = rec.by_uid.get(uid) or rec.by_iban.get(iban)
-    if vendor is None:
+    elif vendor is None:
         reasons.append("unknown_vendor")
-    else:
-        if vendor["iban"] and iban and compact(vendor["iban"]) != iban:
+    for name, value in (("iban", ident.iban), ("number", x.number), ("total", ident.total)):
+        if not value and value != 0:
+            reasons.append(f"missing:{name}")
+    if ident.iban and not iban_valid(ident.iban):
+        reasons.append("iban_checksum")
+    if vendor:
+        if vendor["iban"] and ident.iban and compact(vendor["iban"]) != ident.iban:
             reasons.append("iban_differs_from_records")
-        if x.number and (vendor["vendor_key"], x.number) in rec.paid:
+        elif ident.iban and usual.get(ident.uid, ident.iban) != ident.iban:
+            reasons.append("iban_differs_from_usual")
+        if x.number and (vendor["vendor_key"], number_key(x.number)) in rec.paid:
             reasons.append("already_paid")
-    if x.subtotal and x.total and x.total / x.subtotal - 1 > 0.2:
+    net, total = ident.subtotal, ident.total
+    in_band = net is None or total is None or net - 0.005 <= total <= net * VAT_BAND + 0.01
+    if not in_band:
         reasons.append("vat_implausible")
+    return reasons
+
+
+def decide(x: InvoiceExtraction, rec: Records, text: str = "") -> tuple[str, list[str]]:
+    """Return ('pay' | 'not_pay', reasons) for one invoice. Any reason means not_pay."""
+    reasons = _reasons(x, checked(x, text), rec, {})
     return ("not_pay" if reasons else "pay"), reasons
+
+
+def decide_all(
+    items: Sequence[tuple[InvoiceExtraction | None, str]], rec: Records
+) -> list[tuple[str, list[str]]]:
+    """Decide a batch of (extraction or None, OCR text); adds the batch rule on usual IBANs."""
+    identities = [checked(x, text) if x else None for x, text in items]
+    usual = usual_ibans(identities, rec)
+    return [
+        ("not_pay", ["unreadable"]) if x is None or ident is None
+        else (("not_pay" if (r := _reasons(x, ident, rec, usual)) else "pay"), r)
+        for (x, _), ident in zip(items, identities, strict=True)
+    ]
+
+
+def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
+    """The extraction with the checked UID, IBAN, net amount and total written in (scored fields)."""
+    c = checked(x, text)
+    uid = f"CHE-{c.uid[:3]}.{c.uid[3:6]}.{c.uid[6:]}" if c.uid else x.issuer.uid
+    return x.model_copy(update={
+        "issuer": x.issuer.model_copy(update={"uid": uid}),
+        "payment": x.payment.model_copy(update={"iban": c.iban or x.payment.iban}),
+        "subtotal": c.subtotal,
+        "total": c.total if text else x.total,
+    })
