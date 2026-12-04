@@ -2,6 +2,22 @@
 
 Owner: Batu (Stream D). For: Julien (`decide.py`) and Orhun (extraction). Date: Fri 4 Dec 2026.
 
+## Status update (Fri 4 Dec, 13:45): covered by decide v10
+
+Julien's `decide.py` v10 (branch `decide-v2`, commit 1cf7d03) already contains both fixes:
+vendor lookup by UID only, and a printed-VAT-lines check. Re-run of the same analysis with v10 on the true dev
+fields and the OCR text: **0 false pays, 0 false refusals** on the 300 dev invoices.
+
+| Invoices | v10 decision | v10 reason |
+|---|---|---|
+| The 8 unknown-UID invoices below | not_pay | `unknown_vendor` |
+| doc-15407651d6ed (net ≠ sum of VAT bases) | not_pay | `vat_implausible:printed_vat` |
+| doc-2dd0c8d16ed9, doc-dbf11c9a2639 (the other R2 hits) | not_pay | `vat_implausible` |
+
+Nothing is left for `decide.py` from this review. What follows is the analysis as written against
+`main` 68eb182 / d2c6519. It explains *why* these invoices are refused, which is what the report and the
+pitch need.
+
 ## Method
 
 - Dev split only: 300 train ids minus `eval/holdout_ids.txt`. The holdout was not opened.

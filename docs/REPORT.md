@@ -92,10 +92,18 @@ score so far: **0.796** (first version, reported by Orhun; not yet logged in `ru
 | 9b | O4: an empty answer may also pick a printed invalid candidate | d0a5db1 | dev | 0.9793 | 0.9224 | 0.9033 | 27 / 0 | Kept (UID 1.00) |
 | 9h | O4 | f71394c | holdout | 0.9756 | 0.8933 | 0.8715 | 11 / 1 | confirmation |
 | 10 | VAT-lines question + signal "total != subtotal + VAT", injection guard | d2c6519 | dev | 0.9793 | 0.9511 | **0.9314** | 17 / 0 | Kept (`orhun/decision-signals`) |
-| 10h | same | d2c6519 | holdout | 0.9756 | 0.9072 | **0.8851** | 8 / 2 | confirmation |
+| 10h | same | d2c6519 | holdout | 0.9756 | 0.9072 | 0.8851 | 8 / 2 | confirmation |
+| 11 | decide v5: checked fields (printed UID/IBAN win over the model's copy), batch rule on usual IBANs, printed VAT lines, UID-only vendor lookup | c40afc0 | dev | 0.9796 | 0.9658 | 0.9461 | 5 / 5 | Kept (`decide-v2`) |
+| 11h | same | c40afc0 | holdout | 0.9775 | 0.9536 | 0.9322 | 4 / 1 | confirmation |
+| 12 | decide v7: invoice number written only with an invoice-number shape | bb0c8a0 | dev | 0.9815 | 0.9658 | 0.9479 | 5 / 5 | Kept |
+| 12h | same | bb0c8a0 | holdout | 0.9833 | 0.9536 | 0.9377 | 4 / 1 | confirmation |
+| 13 | decide v9: invoice number from its label on the page; 70B readings + 8B fallback (replay) | 7e3b2e2 | dev | 0.9931 | 0.9784 | 0.9716 | 2 / 4 | Kept |
+| 14 | decide v10: a line item is not a VAT line, even when its text says VAT; 70B readings + 8B fallback (replay) | 5092cee | dev | 0.9931 | 0.9823 | **0.9755** | 2 / 3 | Kept |
+| 14h | same | 5092cee | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 
-Score went from 0.837 to 0.931 on dev and from 0.808 to 0.885 on the holdout. Extraction is close to its ceiling
-(0.98); the decision is where the remaining points are.
+Score went from 0.837 to 0.976 on dev and from 0.808 to 0.977 on the holdout [R]. Steps 11–14 are on branch
+`decide-v2` (Julien); steps 13–14 read with the 70B and fall back to the 8B, which differs from ADR 0001's 8B
+default, so the final model choice must be settled before the final run [R].
 
 ### 4.2 What we tried and dropped (negative results)
 
@@ -108,12 +116,13 @@ Score went from 0.837 to 0.931 on dev and from 0.808 to 0.885 on the holdout. Ex
 | Stricter VAT rules: amount != rate × base, bases != subtotal, rate not Swiss | Each refused good invoices through misread VAT lines (`vat.py` docstring) | Only "total != subtotal + VAT" kept. |
 | Delivery dates outside the billing period | On true dev fields: 28 not_pay and **33 pay** invoices show it (B6) | Normal for this generator (previous month billed, deliveries just after). |
 
-### 4.3 Open, measured on true fields (B6, `docs/B6_unexplained_not_pay.md`)
+### 4.3 Rules on correct fields (B6, `docs/B6_unexplained_not_pay.md`)
 
-With correct fields the current rules leave 16 dev false pays: 7 VAT arithmetic (caught by step 10 when the VAT
-lines are read right), 8 suppliers with a UID that is not in `vendors` but the IBAN of a real vendor (the IBAN
-fallback in `decide.py`), 1 invoice whose printed net differs from the sum of its VAT bases. Looking up vendors by
-UID only refuses 0 of 126 dev pay invoices. [R: measure with `make eval`, then confirm on the holdout.]
+With correct fields the rules on `main` 68eb182 left 16 dev false pays: 7 VAT arithmetic, 8 suppliers whose UID
+is not in `vendors` but who print a real vendor's IBAN (an IBAN fallback in the lookup), and 1 invoice whose
+printed net differs from the sum of its VAT bases. decide v10 (UID-only lookup, printed VAT-line check) decides
+all 300 dev invoices correctly on correct fields: **0 false pays, 0 false refusals**. The remaining pipeline
+errors (2 / 3 on dev at step 14) are reading errors.
 
 **Beyond the two scores [R]:** per field and per format (in `runs.csv`), per language (U3), OCR ceiling per engine
 (J5), false pays vs false refusals and a HOLD option (J8).
@@ -126,7 +135,7 @@ not been paid before, and adds up. Counts on dev, true fields (B5):
 | # | Do not pay when ... | dev not_pay hit (of 174) | dev pay hit (of 126) |
 |---|---|---|---|
 | 1 | A field needed for payment is not visible (number, total, UID, IBAN) | 50 | 0 |
-| 2 | The supplier's UID is not in `vendors` | 65 → 87 with UID-only lookup (B6) | 0 |
+| 2 | The supplier's UID is not in `vendors` (lookup by UID only, decide v5+) | 87 | 0 |
 | 3 | The supplier is on the blacklist (UID, IBAN or name) | 29 | 0 |
 | 4 | Same supplier + same invoice number already in `paid_invoices` | 27 | 0 |
 | 5 | IBAN differs from the one on file | 8 | 0 |
@@ -166,8 +175,8 @@ An invoice is written by a stranger, so every input is untrusted.
 ## 7. Business value  [0.3 page]
 
 See `docs/BUSINESS_VALUE.md`. Headline for a mid-size Swiss company (20,000 invoices a year, assumption): about
-**2,100–2,400 clerk hours, or CHF 125,000–145,000 a year**, freed. Every invoice is checked against the vendor master, blacklist, paid history, check digits and VAT
-arithmetic before payment; on the holdout 86% of the refused invoices are stopped, each with a reason (d2c6519).
+**2,150–2,450 clerk hours, or CHF 130,000–148,000 a year**, freed. Every invoice is checked against the vendor master, blacklist, paid history, check digits and VAT
+arithmetic before payment; on the holdout all 58 refused invoices are stopped, each with a reason (decide v10, 5092cee) [R].
 
 ## 8. Models, dependencies and licences  [0.4 page]
 
