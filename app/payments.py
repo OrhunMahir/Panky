@@ -10,9 +10,10 @@ import json
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from difflib import SequenceMatcher
 
 import results
 from openpyxl import Workbook
@@ -21,7 +22,7 @@ from openpyxl.utils import get_column_letter
 from words import t
 
 from panky.checks import compact, iban_valid, qr_reference_valid, rf_reference_valid
-from panky.decide import uid_key
+from panky.decide import Records, uid_key
 
 PAYER = "Elsinore Research AG"
 FOLDER = results.ROOT / "logs" / "payments"  # each file as it was made, and what is in it
@@ -123,7 +124,32 @@ def amount(result: dict) -> Decimal:
     return Decimal(str(result["extraction"]["total"])).quantize(Decimal("0.01"))
 
 
-def add_payment(group: ET.Element, result: dict) -> None:
+def payees(chosen: list[dict]) -> dict[str, dict]:
+    """Each invoice's vendor, without the typos that are printed on it.
+
+    The right spelling is the one in our records, or the usual one on the invoices with this account.
+    A name that is really another one stays as printed: the bank must see who is being paid.
+    """
+    known = Records.load(results.RECORDS).by_uid if results.RECORDS.exists() else {}
+    usual = defaultdict(Counter)
+    vendors = {}
+    for result in chosen:
+        x = result["extraction"]
+        vendors[result["id"]] = {"name": x["issuer"]["name"], **x["issuer"]["address"]}
+        for part, text in vendors[result["id"]].items():
+            usual[compact(x["payment"]["iban"]), part][text] += 1
+    for result in chosen:
+        x, vendor = result["extraction"], vendors[result["id"]]
+        record = known.get(uid_key(x["issuer"]["uid"]), {}) if x["issuer"]["uid"] else {}
+        for part in ("name", "street", "city"):
+            common = usual[compact(x["payment"]["iban"]), part].most_common(1)[0][0]
+            right, printed = record.get(part) or common, vendor[part]
+            if right and printed and SequenceMatcher(None, right, printed).ratio() >= 0.8:
+                vendor[part] = right
+    return vendors
+
+
+def add_payment(group: ET.Element, result: dict, payee: dict) -> None:
     x = result["extraction"]
     iban, reference = compact(x["payment"]["iban"]), compact(x["payment"]["reference"] or "")
     payment = add(group, "CdtTrfTxInf")
@@ -131,9 +157,9 @@ def add_payment(group: ET.Element, result: dict) -> None:
     add(ids, "InstrId", plain_id(result["id"]))
     add(ids, "EndToEndId", plain_id(x["number"] or ""))
     add(payment, "Amt/InstdAmt", amount(result), Ccy=x["currency"])
-    vendor, address = add(payment, "Cdtr"), x["issuer"]["address"]
-    add(vendor, "Nm", latin(x["issuer"]["name"], 70))
-    if address["city"] and address["country"]:
+    vendor = add(payment, "Cdtr")
+    add(vendor, "Nm", latin(payee["name"], 70))
+    if payee["city"] and payee["country"]:
         place = add(vendor, "PstlAdr")
         for tag, part, length in (
             ("StrtNm", "street", 70),
@@ -142,8 +168,8 @@ def add_payment(group: ET.Element, result: dict) -> None:
             ("TwnNm", "city", 35),
             ("Ctry", "country", 2),
         ):
-            if address[part]:
-                add(place, tag, latin(address[part], length))
+            if payee[part]:
+                add(place, tag, latin(payee[part], length))
     add(payment, "CdtrAcct/Id/IBAN", iban)
     about = add(payment, "RmtInf")
     if is_qr_iban(iban) or rf_reference_valid(reference):
@@ -162,7 +188,7 @@ def add_payment(group: ET.Element, result: dict) -> None:
 
 def bank_file(chosen: list[dict], account: str, name: str, now: datetime) -> bytes:
     """One group of payments for each day, currency and kind (within Switzerland, or SEPA)."""
-    groups = defaultdict(list)
+    groups, vendors = defaultdict(list), payees(chosen)
     for result in chosen:
         x = result["extraction"]
         sepa = not is_swiss(compact(x["payment"]["iban"]))
@@ -195,7 +221,7 @@ def bank_file(chosen: list[dict], account: str, name: str, now: datetime) -> byt
         add(bank, "ClrSysId/Cd", "CHBCC")
         add(bank, "MmbId", int(account[4:9]))
         for result in payments:
-            add_payment(group, result)
+            add_payment(group, result, vendors[result["id"]])
     ET.indent(document)
     return ET.tostring(document, encoding="UTF-8", xml_declaration=True)
 

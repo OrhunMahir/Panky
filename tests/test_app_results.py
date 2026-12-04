@@ -227,6 +227,15 @@ def test_the_bank_file_holds_what_is_ready_and_nothing_twice():
     assert payments.account_to_pay_from("CH44 3199 9123 0008 8901 2") is None
 
 
+def test_the_bank_gets_the_vendor_without_typos_but_never_another_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(results, "RECORDS", tmp_path / "none.sqlite")
+    chosen = [ready(number) for number in "1234"]
+    for result, name in zip(chosen, ("ofer AG", "Hofer AG", "Hofer AG", "Evil Ltd"), strict=True):
+        result["extraction"]["issuer"]["name"] = name
+    names = [payee["name"] for payee in payments.payees(chosen).values()]
+    assert names == ["Hofer AG", "Hofer AG", "Hofer AG", "Evil Ltd"]
+
+
 def test_what_is_overdue_is_paid_on_the_next_working_day():
     late = ready("1", due_on="2026-01-01")
     assert payments.pay_on(late, date(2026, 12, 4)) == date(2026, 12, 4)
