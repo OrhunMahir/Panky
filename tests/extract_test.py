@@ -308,6 +308,21 @@ def test_apertus_reads_the_net_total_line_again_when_it_keeps_one_rate_against_t
     assert extract.kept(raw) == frozenset()
 
 
+def test_the_base_model_reads_the_line_when_the_strong_model_does_not_answer_in_json(monkeypatch):
+    readers = []
+
+    def chat(messages, model=None, schema=None, max_tokens=0):
+        readers.append(model)
+        return "{\n   \n   " if model == "strong" else json.dumps({"value": "3'673.-"})
+
+    monkeypatch.setattr(extract, "chat", chat)
+    assert extract.read_net_line("Total exkl. MWST", "Total exkl. MWST   3'673.-", "strong") == "3'673.-"
+    assert readers == ["strong", None]
+    readers.clear()
+    assert extract.read_net_line("Total exkl. MWST", "Total exkl. MWST   3'673.-", None) == "3'673.-"
+    assert readers == [None]  # the base model is not asked twice
+
+
 def test_the_reading_stays_when_the_line_is_read_as_another_amount_or_the_sum_does_not_hold(monkeypatch):
     def chat(messages, model=None, schema=None, max_tokens=0):
         return json.dumps({"value": "3'645.00" if "enum" in schema["properties"]["value"] else "295.98"})
