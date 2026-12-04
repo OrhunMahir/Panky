@@ -30,3 +30,10 @@ def test_due_from_terms():
     assert due_from_terms(None, "30") is None
     assert due_from_terms("2024-04-29", None) is None
     assert due_from_terms("2024-04-29", "0") is None
+
+
+def test_currency_on_page():
+    from panky.extract import currency_on_page
+    assert currency_on_page("Total EUR 7'303.78\nIBAN: CH28 1859") == "EUR"
+    assert currency_on_page("Kindly remit Fr. 20,366.04 to IE86 VOBD") == "CHF"
+    assert currency_on_page("no amounts") is None
