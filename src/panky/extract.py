@@ -307,14 +307,26 @@ def hard_reasons(extraction: InvoiceExtraction, raw: dict) -> list[str]:
 
 
 def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
-    """Read one invoice; with LLM_NAME_STRONG set, LLM_ROUTE sends some questions to the stronger model."""
+    """Read one invoice; with LLM_NAME_STRONG set, LLM_ROUTE sends some questions to the stronger model.
+
+    When the stronger model fails on an invoice (an answer that is no valid JSON twice, a timeout), the base
+    model's reading is used and raw["_fallback"] names the failure.
+    """
     mode, strong = route()
     if mode == "all":
-        return extract_once(pdf_path, strong, images)
+        try:
+            return extract_once(pdf_path, strong, images)
+        except Exception as error:  # noqa: BLE001 - the strong model's failure is recorded; the base model reads
+            extraction, raw = extract_once(pdf_path, model, images)
+            raw["_fallback"] = repr(error)
+            return extraction, raw
     extraction, raw = extract_once(pdf_path, model, images, vat_model=strong if mode == "vat" else None)
     if mode == "hard" and (why := hard_reasons(extraction, raw)):
-        extraction, raw = extract_once(pdf_path, strong, images)
-        raw["_routed"] = why
+        try:
+            extraction, raw = extract_once(pdf_path, strong, images)
+            raw["_routed"] = why
+        except Exception as error:  # noqa: BLE001 - keep the base model's reading and record the failure
+            raw["_fallback"] = repr(error)
     return extraction, raw
 
 
