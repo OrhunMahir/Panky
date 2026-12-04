@@ -223,7 +223,7 @@ def test_a_value_from_the_page_is_written_when_apertus_chooses_it(monkeypatch):
     assert "you read" not in question  # the two candidates are shown alike
     assert x.number == "2024-0007"
     assert raw["_page_choice"] == {"number": {"read": "20417-3", "page": "2024-0007", "chosen": "page"}}
-    assert extract.kept(raw) == frozenset()
+    assert extract.kept(raw) == frozenset({"number"})  # a chosen page value is kept as chosen
     assert extract.page_proposals(x, raw, CONFIRM_PAGE) == {}  # the check has nothing left to write
 
 
@@ -303,7 +303,7 @@ def test_apertus_reads_the_net_total_line_again_when_it_keeps_one_rate_against_t
     assert x.subtotal == 3673.0 and raw["subtotal"] == "3'673.-"
     assert raw["_page_choice"]["subtotal"] == {"read": "3'645.00", "page": "3673.00", "chosen": "page",
                                                "reread": "3'673.-"}
-    assert extract.kept(raw) == frozenset()
+    assert extract.kept(raw) == frozenset({"subtotal"})  # a chosen page value is kept as chosen
 
 
 def test_the_base_model_reads_the_line_when_the_strong_model_does_not_answer_in_json(monkeypatch):
@@ -370,6 +370,16 @@ def test_apertus_keeps_its_reading_against_the_page_value(monkeypatch):
     assert extract.kept(raw) == frozenset({"number"})
     assert decide.corrected(x, CONFIRM_PAGE).number == "2024-0007"  # code alone would write the page value
     assert decide.corrected(x, CONFIRM_PAGE, keep=extract.kept(raw)).number == "20417-3"
+
+
+def test_a_printed_value_apertus_chose_is_not_corrected_again():
+    from panky import decide
+    page = "Total netto CHF 8.10\nTotal CHF 108.10\n"  # inconsistent on purpose: the printed net is still the answer
+    raw = _raw(subtotal="8.10", total="108.10")
+    raw["_page_choice"] = {"subtotal": {"read": "50.00", "page": "8.10", "chosen": "page"}}
+    x = extract.to_extraction(raw)
+    assert decide.corrected(x, page).subtotal == 100.0  # code alone would take 8.10 for the VAT amount
+    assert decide.corrected(x, page, keep=extract.kept(raw)).subtotal == 8.1
 
 
 def test_no_question_when_the_page_check_agrees_with_the_reading(monkeypatch):
