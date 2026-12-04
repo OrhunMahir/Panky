@@ -1,5 +1,9 @@
 .PHONY: help uv install download-data lint format test score
 export PATH := $(HOME)/.local/bin:$(PATH)
+# uv run loads LLM_NAME, LLM_BASE_URL, LLM_API_KEY from .env (gitignored; copy .env.example)
+ifneq ($(wildcard .env),)
+export UV_ENV_FILE := .env
+endif
 COMPETITION ?= hackapertus-artificialy
 GROUND_TRUTHS ?= data/train.csv
 PREDICTIONS ?= train_submission.csv
@@ -32,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: split-ids holdout eval peek errors history degrade ocr-bench test-eval
+.PHONY: install-ocr split-ids holdout eval peek errors history degrade ocr-bench test-eval
 SPLIT ?= dev
 CHANGE ?=
 RUN_SECONDS ?=
@@ -40,6 +44,9 @@ ENGINES ?= pdftext
 LIMIT ?= 0
 DEGRADED ?=
 FIELD ?=
+
+install-ocr: # the OCR engines for make ocr-bench (Docling, PaddleOCR); rerun after make install, which removes them
+	uv sync --group ocr
 
 split-ids: # print the ids of SPLIT, one per line, to run the pipeline on exactly that split
 	@uv run python -m evaluation.splits --list $(SPLIT)

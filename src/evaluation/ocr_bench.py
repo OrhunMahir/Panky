@@ -232,9 +232,9 @@ ENGINES = {
 }
 INSTALL = {
     "pdftext": "uv add pdfplumber",
-    "docling": "uv add docling rapidocr onnxruntime",
-    "paddle": "uv add paddleocr paddlepaddle",
-    "apertus": "uv add openai, and set LLM_*",
+    "docling": "make install-ocr",
+    "paddle": "make install-ocr",
+    "apertus": "set LLM_* in .env (copy .env.example)",
 }
 
 
