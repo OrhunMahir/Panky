@@ -21,6 +21,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+demo = [
+    "streamlit>=1.68.0",
+]
 dev = [
     "kaggle>=2.2.5",
     "pytest>=9.2.0",
