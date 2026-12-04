@@ -1,6 +1,6 @@
 """The decision rules of panky.decide, on made-up records: no data files, no network."""
 
-from panky.decide import Records, decide, decide_all, iban_valid
+from panky.decide import Records, decide, decide_all, iban_valid, invoice_number
 from utils.models import InvoiceExtraction
 
 IBAN_A = "CH9300762011623852957"  # valid check digits
@@ -93,6 +93,24 @@ def test_printed_vat_lines_that_do_not_add_up_refuse():
 def test_a_total_one_digit_short_of_a_printed_amount_is_a_misread():
     page = PAGE + "Net 12'140.00\nMWST 8.1% 12'140.00 983.34\nTotal CHF 13'123.34"
     assert decide(invoice(subtotal=12140.0, total=13123.3), RECORDS, page) == ("pay", [])
+
+
+def test_the_invoice_number_comes_from_its_label_not_from_any_printed_number():
+    # a customer code, an amount or a delivery note in the reading never beats the labelled number
+    assert invoice_number("K 66285", "Kundennummer   K 66285\nRechnung Nr. 2024-0007") == "2024-0007"
+    assert invoice_number("12345.00", "Rechnung Nr. 2024-0007\nTotal CHF 12345.00") == "2024-0007"
+    assert invoice_number("LS 23753", "Lieferschein LS 23753\nRechnung Nr. 00041") == "00041"
+    # a header line, then the value in its column on the next line; a title line counts as column 0
+    header = "Rechnungsdatum   Rechnung Nr.   Kunde\n04.12.2024   2024-0007   66285"
+    assert invoice_number("C74556", header) == "2024-0007"
+    assert invoice_number("C74556", "Rechnung\n0014/2026   Faktura-Nr.   C74556") == "0014/2026"
+    # a number glued to a letter is a customer code; words that only start like a label are not one
+    assert invoice_number("C74556", "Faktura-Nr.   C74556   Ihre Kundennummer") is None
+    assert invoice_number("C74556", "Fakturadatum: 04.12.2024   Kundennummer: 66285") is None
+    assert invoice_number("C74556", "Ware-Nr. 66285") is None
+    # the whole part of an amount is not an invoice number
+    assert invoice_number("C74556", "Rechnung Nr.   CHF 15314.53") is None
+    assert invoice_number(None, "Faktura 00028") == "00028"
 
 
 def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
