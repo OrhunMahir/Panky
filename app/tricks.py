@@ -81,7 +81,9 @@ def check(invoice_id: str) -> dict:
     reasons = reasons + raw.get("_signals", [])
     return {
         "id": invoice_id,
-        "extraction": corrected(fields, text, keep=keep, rec=records).model_dump(mode="json"),
+        "extraction": corrected(
+            fields, text, keep=keep, rec=records, terms=raw.get("payment_terms_days")
+        ).model_dump(mode="json"),
         "raw": raw,
         "disposition": "not_pay" if reasons else disposition,
         "reasons": reasons,

@@ -174,7 +174,9 @@ def main() -> None:
         r["disposition"], r["reasons"] = ("not_pay" if reasons else disposition), reasons
         if "extraction" in r:
             # a printed value is written over the reading only where Apertus chose it (extract.confirm_with_page)
-            r["extraction"] = corrected(r["extraction"], t, keep=keep, rec=rec)
+            r["extraction"] = corrected(
+                r["extraction"], t, keep=keep, rec=rec, terms=r["raw"].get("payment_terms_days")
+            )
 
     errors = [r for r in results if "error" in r]
     for r in errors:
