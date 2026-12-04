@@ -30,6 +30,17 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 ## Updates for the team (newest first)
 
+### Fri 4 Dec, 23:35 — the 10 clean-dev field errors fixed (for Julien, Orhun)
+- Orhun's task 2. Three checks on the written answer only (`decide.corrected`), so no decision can move:
+  dates must fit Apertus' payment terms (taken from the printed pair that does: delivery date read as invoice
+  date, invented due date, tilted row), the net is the sum of the bases the "VAT x% on ..." lines name when that
+  sum is printed and gives the total, and the city is written as printed after its postcode (canton, planted typo).
+- Offline replay of `main` f3c6ffc's cached readings: **dev 0.9986 -> 1.0000** (10/10 fields), holdout 0.9950 ->
+  0.9953, **0 decision changes on dev, holdout and test** (test: 6 fields change, aggregate only). Correct fields
+  never changed (dev 300/300, holdout 100/100). Logged in `eval/runs.csv` (294961c).
+- Honest note: the first holdout run broke one net (a tampered net printed at its label); the label guard follows
+  the existing rule that a printed net is the answer even when it does not fit. Holdout seen twice.
+
 ### Fri 4 Dec, 23:10 — B11 after the merge (for Julien, Orhun; no action needed)
 - PR #53 is in `main`, narrowed by #56 (vendor shape only at an invoice-number label) and #61 (rule 6a(i): an empty
   reading is never filled in). Re-measured on `main` e0e3809: the confused-number repairs (dev 362 -> 393 decisions)
