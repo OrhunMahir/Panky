@@ -1,15 +1,17 @@
 # Business value: what Panky is worth to a mid-size Swiss company
 
 Owner: Batu (Stream D, B3). Sources checked Fri 4 Dec 2026. Panky's own rates come from `eval/runs.csv`,
-final candidate 9a877a0 (holdout, 100 invoices; same holdout decisions as decide v10, 5092cee). [R] = refresh with the final run.
+final `main` (PR #42, 8a03719; holdout, 100 invoices), Kaggle public 0.95990.
 
 ## Bottom line
 
 For a Swiss company that receives **20,000 supplier invoices a year**, Panky frees about **2,150–2,450 clerk
 hours, or CHF 130,000–148,000 a year**. It also checks every invoice against the vendor master, the blacklist,
 the payment history, the IBAN and UID check digits and the VAT arithmetic before it is paid. On our holdout it
-stopped **all 58 invoices the clerk refused**, each with a reason, and wrongly held back **1 of 42 good invoices
-(2.4%)**. A human sees about 1 invoice in 14 instead of all of them.
+stopped **all 58 invoices the clerk refused**, each with a reason, and held back **none of the 42 good invoices**
+(final `main`, PR #42). We still plan with a 2.4% false-refusal rate (an earlier candidate's), because 42 good
+invoices are a small sample and damaged copies raise false refusals (16 of 100, report §4.4). A human sees about
+1 invoice in 14 instead of all of them.
 
 ## Assumptions (state them on the slide)
 
@@ -18,8 +20,8 @@ stopped **all 58 invoices the clerk refused**, each with a reason, and wrongly h
 | A1 | Supplier invoices per year | 20,000 (about 80 per working day) | Typical for a firm with a few hundred employees. No public Swiss B2B volume exists; change it and the result scales linearly. |
 | A2 | Manual handling time and cost per invoice | 9 minutes, CHF 9 (CHF 60/h full cost) | PostFinance Swiss full-cost example (2025). It lines up with Ardent's USD 9.84 per invoice. |
 | A3 | Share of invoices that should not be paid | 5% | Conservative. In our data it is 58%, because the dataset is built for the challenge. Real AP exception rates are 18.4% on average (Ardent 2025), but most exceptions get paid after clarification. |
-| A4 | Panky catch rate on bad invoices | 100% (58 / 58); we plan with it but expect less on real data | Holdout, 9a877a0 |
-| A5 | Panky false-refusal rate on good invoices | 2.4% (1 / 42) | Holdout, 9a877a0 |
+| A4 | Panky catch rate on bad invoices | 100% (58 / 58); we plan with it but expect less on real data | Holdout, final `main` (8a03719) |
+| A5 | Panky false-refusal rate on good invoices | 2.4% planned; measured 0 / 42 on the final holdout | Conservative: 1 / 42 at candidate 9a877a0; 42 invoices are a small sample |
 | A6 | Every invoice Panky refuses goes to a clerk | 9 minutes each | A refusal needs follow-up with the supplier anyway |
 | A7 | Every invoice Panky pays still gets a quick human look | 1–2 minutes each | Approval click and spot check. Panky itself takes about 1 s per invoice on the gateway with the 70B (1.12 s in ADR 0001; 0.68 s with the 8B). |
 
@@ -39,7 +41,7 @@ Formula: hours = (refused × 9 min + paid × 1–2 min) / 60, with refused = 20,
 
 Kaggle needs a binary answer; production does not. With a HOLD state, which we have analysed but not built yet, Panky would send the invoices it can't fully
 clear to a clerk: on dev, **16.3%** would go to HOLD, **none of them a good invoice**, and the invoices it decides on its
-own would reach a balanced accuracy of **0.976** (Julien, J8; [R] row in `runs.csv`). The HOLD share on dev is high
+own would reach a balanced accuracy of **0.976** (Julien, J8). The HOLD share on dev is high
 because 58% of the dev invoices are refusals; on a real invoice mix with few bad invoices it would be much lower.
 HOLD costs clerk minutes, not wrong payments, so it does not change the savings range above by much.
 

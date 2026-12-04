@@ -7,12 +7,12 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 | File | What it answers | Status |
 |---|---|---|
-| [`../REPORT.md`](../REPORT.md) | Technical report (source of `Panky_Report.pdf`, 5 pages, repo root) | live, final `main` 9b22ad8 |
+| [`../../technical_report.md`](../../technical_report.md) | Technical report (source of `Panky_Report.pdf`, repo root); `docs/REPORT.md` points there | live, final `main` (PR #42) |
 | [`../BUSINESS_VALUE.md`](../BUSINESS_VALUE.md) | What Panky is worth to a Swiss company (B3) | live |
-| [`../CLERKS_HANDBOOK.md`](../CLERKS_HANDBOOK.md) | The rules a clerk uses, with reason codes and examples (B2) | live, decide v11 |
+| [`../CLERKS_HANDBOOK.md`](../CLERKS_HANDBOOK.md) | The rules a clerk uses, with reason codes and examples (B2) | live, decide v11 + #31 / #40 / #44 |
 | [`../PITCH.md`](../PITCH.md) | 10-slide skeleton, 7- and 5-minute timing | live |
-| [`speaker_pack.md`](speaker_pack.md) | Batu's speaking part, ten jury questions with answers, what not to say | refreshed to `9b22ad8` |
-| [`pitch_script_and_business_slides.md`](pitch_script_and_business_slides.md) | 2-minute spoken script and business slides A–C | refreshed to `9b22ad8` |
+| [`speaker_pack.md`](speaker_pack.md) | Batu's speaking part, ten jury questions with answers, what not to say | refreshed to PR #42 |
+| [`pitch_script_and_business_slides.md`](pitch_script_and_business_slides.md) | 2-minute spoken script and business slides A–C | refreshed to PR #42 |
 | [`batu_next_steps_and_talking_points.md`](batu_next_steps_and_talking_points.md) | Batu's to-do list to Saturday and short Q&A | refreshed |
 | [`../reality_check.md`](../reality_check.md) | Are we overfitting? Rule specificity, vendor novelty on test, expected private range | new, Fri 13:17 |
 | [`../B7_reading_errors.md`](../B7_reading_errors.md) | Root causes of the 40 remaining dev field errors and the 5 wrong decisions | Fix 1 measured by Julien: lost |
@@ -23,6 +23,16 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 18:10 — docs synced to the final (PR #42) and PR #44
+- Final file (PR #42): **Kaggle public 0.95990**; dev 0.998, holdout 0.995, 0 wrong decisions on both. PR #44
+  (kept number needs an invoice-number shape): dev 0.9986, holdout 0.995, test file byte-identical. Row 27 added
+  to `technical_report.md`; `Panky_Report.pdf` rebuilt.
+- PITCH, BUSINESS_VALUE, speaker pack, pitch script, next steps and the reality-check note now quote these numbers.
+  Kaggle public 0.960 is the number to lead with; dev and holdout were used while tuning.
+- Business value keeps the conservative 2.4% false-refusal planning rate (measured 0 of 42 on the final holdout,
+  a small sample; damaged copies give 16 false refusals per 100). The savings range is unchanged.
+- In the pitch, never say which test invoices count for the public or the private score (rule 6c(iii)).
 
 ### Fri 4 Dec, 15:15 — final report (from Julien, for Batu and everyone)
 - The report now lives in `technical_report.md` (the template's file); `docs/REPORT.md` points there.
@@ -108,11 +118,9 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 | For | Ask | Since |
 |---|---|---|
-| Orhun | Rule 7d: commit Julien's LLM cache (a) or rerun and commit yours (b) | Fri 13:35 |
-| Orhun | Check `QR_NOTE` / `on_page` against Artificialy's Q2 answer (printed fields win) on the 3 QR-amount mismatches | Fri 14:51 |
-| Team | Select both final picks explicitly on Kaggle (#1 v11, #2 v10 proposed) | Fri 13:35 |
-| Ulaş | Remove `iban_differs_from_records:usual` from the demo | Fri 13:35 |
-| Julien | Final-run rows (9b22ad8) in `eval/runs.csv`, if not pushed yet | Fri 13:35 |
-| Orhun / Julien | Try the total-label check (B7 cause G) on real readings; keep only if the holdout doesn't drop | Fri 13:10 |
+| Orhun | Check `QR_NOTE` / `on_page` against Artificialy's Q2 answer (printed fields win) on the 3 QR-amount mismatches; `QR_NOTE` is unchanged on main | Fri 14:51 |
 | Ulaş / all | Demo video link for the report header | open |
-| Batu | Kaggle private score into REPORT after the deadline; rebuild `Panky_Report.pdf` | after Sat 14:30 |
+| Batu | Kaggle private score into `technical_report.md` after the deadline; rebuild `Panky_Report.pdf` | after Sat 14:30 |
+
+Closed since 13:35: rule 7d cache (committed, PR #34), final-run rows in `eval/runs.csv`, the total check (gross-total
+question, PR #40), the demo reason code (56569aa). Final picks: see `submissions/MANIFEST.md`.
