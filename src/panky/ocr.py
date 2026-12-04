@@ -25,8 +25,10 @@ _plain_engine = None
 # RapidOCR downloads on first use (sha256 det 92078b73..., rec eef44482...; about 2.5 times slower). On damaged
 # copies of dev the medium models read 0.933 of the fields against 0.919 and refuse 11 good invoices against 15.
 READER = os.environ.get("PANKY_READER", "2")
-if READER not in ("2", "m2"):
-    raise ValueError(f"PANKY_READER must be 2 or m2, not {READER!r}")
+if READER not in ("2", "m2", "v"):
+    raise ValueError(f"PANKY_READER must be 2, m2 or v, not {READER!r}")
+# "v": the first reading is the second look's view of each page (view_text: 4.5x, grey, contrast stretched,
+# straightened, small models), so a third run reads the invoices from a different image of them.
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
 
 
@@ -183,6 +185,8 @@ def page_text(pdf_path: Path, page_index: int, scale: float = 3.0) -> str:
 
 
 def document_text(pdf_path: Path) -> str:
+    if READER == "v":
+        return view_text(pdf_path)
     pages = [read_page(pdf_path, i) for i in range(page_count(pdf_path))]
     if pages and not any(text.strip() for text, _ in pages) and not all(reliable for _, reliable in pages):
         raise OcrError(f"{pdf_path.name}: the OCR read no text from {len(pages)} page(s) that are not blank")

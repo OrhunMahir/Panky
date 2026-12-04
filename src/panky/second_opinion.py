@@ -25,8 +25,10 @@ import json
 from pathlib import Path
 
 from .checks import reference_valid
+from .reread import READING as REREAD
 
-READING = ("missing:", "vat_implausible", "iban_checksum")  # reasons that come from reading, not from the records
+READING = tuple(REREAD)  # exactly the reasons the second look treats as reading problems (not iban_checksum,
+# not vat_implausible:net_as_total: a fraud may print a wrong check digit or hide its total line)
 
 
 def detail_of(run: Path) -> Path:
@@ -40,24 +42,44 @@ def reasons_by_id(detail: Path) -> dict[str, list[str]]:
 
 
 def reading_only(reasons: list[str]) -> bool:
-    return bool(reasons) and all(reason.startswith(READING) for reason in reasons)
+    return bool(reasons) and all(reason in READING for reason in reasons)
+
+
+def checked_vat(reasons: list[str], row: dict) -> bool:
+    """A VAT reason can only be overruled by a reading that has both amounts: without a net amount the VAT check
+    never runs, so 'no reason' would mean 'not checked' (15 of 24 VAT-only frauds of train would be paid)."""
+    if not any(reason.startswith("vat_implausible") for reason in reasons):
+        return True
+    x = json.loads(row["extraction"] or "{}")
+    return x.get("subtotal") is not None and x.get("total") is not None
 
 
 def combine(first: list[dict], first_reasons: dict[str, list[str]], second: list[dict],
-            second_reasons: dict[str, list[str]]) -> tuple[list[dict], list[str]]:
-    """(the combined rows in the first run's order, the ids answered by the second run)."""
-    other = {row["id"]: row for row in second}
-    if set(other) != {row["id"] for row in first} or len(other) != len(first):
-        raise ValueError("the two runs do not answer the same invoices")
+            second_reasons: dict[str, list[str]], *more: tuple[list[dict], dict[str, list[str]]]
+            ) -> tuple[list[dict], list[str]]:
+    """(the combined rows in the first run's order, the ids answered by another run).
+
+    Other runs are asked in the order given: the first one that pays a reading-only refusal with no reason at
+    all answers it; fields are filled from them in the same order."""
+    others = [({row["id"]: row for row in rows}, reasons) for rows, reasons in ((second, second_reasons), *more)]
+    ids = {row["id"] for row in first}
+    if any(set(other) != ids or len(other) != len(first) for other, _ in others):
+        raise ValueError("the runs do not answer the same invoices")
     rows, taken = [], []
     for row in first:
         invoice = row["id"]
-        if (row["disposition"] == "not_pay" and reading_only(first_reasons.get(invoice, []))
-                and other[invoice]["disposition"] == "pay" and not second_reasons.get(invoice)):
-            rows.append(other[invoice])
+        payer = None
+        if row["disposition"] == "not_pay" and reading_only(first_reasons.get(invoice, [])):
+            reasons = first_reasons.get(invoice, [])
+            payer = next((o[invoice] for o, r in others if o[invoice]["disposition"] == "pay" and not r.get(invoice)
+                          and checked_vat(reasons, o[invoice])), None)
+        if payer is not None:
+            rows.append(payer)
             taken.append(invoice)
-        else:
-            rows.append(with_other_fields(with_valid_reference(row, other[invoice]), other[invoice]))
+            continue
+        for other, _ in others:
+            row = with_other_fields(with_valid_reference(row, other[invoice]), other[invoice])
+        rows.append(row)
     return rows, taken
 
 
@@ -113,21 +135,20 @@ def with_valid_reference(row: dict, other: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("first", type=Path, help="the CSV of the first run (its answers stand)")
-    parser.add_argument("second", type=Path, help="the CSV of the run with the other OCR reader")
+    parser.add_argument("others", type=Path, nargs="+", help="the CSVs of the runs with other OCR readers, in order")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--first-detail", type=Path, help="default: logs/<first>_detail.jsonl")
-    parser.add_argument("--second-detail", type=Path, help="default: logs/<second>_detail.jsonl")
     args = parser.parse_args()
     first = list(csv.DictReader(args.first.open(newline="", encoding="utf-8")))
-    second = list(csv.DictReader(args.second.open(newline="", encoding="utf-8")))
-    rows, taken = combine(first, reasons_by_id(args.first_detail or detail_of(args.first)), second,
-                          reasons_by_id(args.second_detail or detail_of(args.second)))
+    runs = [(list(csv.DictReader(path.open(newline="", encoding="utf-8"))), reasons_by_id(detail_of(path)))
+            for path in args.others]
+    rows, taken = combine(first, reasons_by_id(args.first_detail or detail_of(args.first)), *runs[0], *runs[1:])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=["id", "extraction", "disposition"], lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    print(f"{len(rows)} invoices -> {args.out}; {len(taken)} answered by the second reading")
+    print(f"{len(rows)} invoices -> {args.out}; {len(taken)} answered by another reading")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,8 @@ def row(invoice, disposition, number="2024-0001"):
 
 
 def test_only_reading_reasons_can_be_overruled():
-    assert reading_only(["missing:number", "vat_implausible:printed_vat", "iban_checksum"])
+    assert reading_only(["missing:number", "vat_implausible:printed_vat"])
+    assert not reading_only(["iban_checksum"]) and not reading_only(["vat_implausible:net_as_total"])
     assert not reading_only(["missing:number", "already_paid"])
     assert not reading_only([])  # nothing to overrule
 
