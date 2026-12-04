@@ -149,6 +149,22 @@ a reading error. Beyond the two scores we track per-field and per-format accurac
 bootstrap intervals, an OCR benchmark per engine, and a HOLD analysis (J8: 16.3% of dev invoices would go to a
 human, none of them a good invoice).
 
+### 4.4 Robustness on damaged copies
+
+`make degrade` makes damaged copies of dev invoices: rotated by a quarter or half turn, stained, struck through,
+blurred and JPEG-compressed. We ran the final pipeline on copies of 100 dev invoices
+(`eval/robustness_degraded_dev100.md`):
+
+| 100 dev invoices | Reading | Decision | False refusals | False pays |
+|---|---|---|---|---|
+| originals | 0.993 | 1.000 | 0 | 0 |
+| damaged copies | 0.913 | 0.809 | 16 | 1 |
+
+Digits break first: net (23 wrong), total (13), dates. Misread amounts trip the VAT checks (11 of the 16 false
+refusals); the rest are a UID, IBAN or number that can no longer be read. **The pipeline fails safe:** a page it
+cannot read is held, not paid (16 to 1). The copies are much harsher than the test set (test reading 0.989 on Kaggle
+public), so we changed no rule for them: loosening the checks on bad pages would mostly let fraud through.
+
 ## 5. Decision rules: the clerk's handbook
 
 Pay only an invoice that is complete, comes from a supplier we know, asks for money to the account we know, has
