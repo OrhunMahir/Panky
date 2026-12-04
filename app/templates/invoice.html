@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "icons.html" import mark %}
+{% macro field(key, name, value) %}
+<div{% if key in ("iban", "reference") %} class="wide"{% endif %}>
+  <dt>{{ name }}</dt>
+  <dd>{% if value %}<button type="button" data-fields="{{ key }}">{{ value }}</button>{% else %}<span class="missing">Not on the invoice</span>{% endif %}</dd>
+</div>
+{% endmacro %}
+{% set pay = show == "ready" %}
+{% block title %}{{ "Pay" if pay else "Don’t pay" }}: {{ (x and x.issuer.name) or result.id }}{% endblock %}
+{% block body %}
+<header class="band">
+  <nav class="bar" aria-label="Invoices">
+    <a href="/?show={{ show }}">All {{ "invoices ready to pay" if pay else "stopped invoices" }}</a>
+    {% if place %}
+    <span class="steps">
+      {% if previous %}<a href="/invoice/{{ previous }}" id="previous">Previous</a>{% endif %}
+      <span>{{ place }} of {{ count }}</span>
+      {% if next %}<a href="/invoice/{{ next }}" id="next">Next</a>{% endif %}
+    </span>
+    {% endif %}
+  </nav>
+</header>
+<main class="desk">
+  <section class="pages" aria-label="The invoice" data-marks="/invoice/{{ result.id }}/marks">
+    {% for page in pages %}
+    <div class="page"><img src="/invoice/{{ result.id }}/page/{{ page }}.jpg" alt="Page {{ page + 1 }} of the invoice"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+    {% endfor %}
+  </section>
+  <aside class="decision">
+    <h1 class="verdict {{ show }}">{{ "Pay" if pay else "Don’t pay" }}</h1>
+    {% if x %}
+    <p class="payee">{{ x.issuer.name or "Unknown vendor" }}<strong>{% if x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}No total{% endif %}</strong></p>
+    {% endif %}
+    {% if reasons %}
+    <ul class="reasons">
+      {% for reason in reasons %}
+      <li><button type="button" data-fields="{{ reason.fields }}" data-reason>{{ reason.text }}{% if reason.evidence %}<small>{{ reason.evidence }}</small>{% endif %}</button></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if x %}
+    <dl class="details">
+      {{ field("number", "Invoice number", x.number) }}
+      {{ field("uid", "Company number", x.issuer.uid) }}
+      {{ field("issued", "Issued", x.issued_on | day) }}
+      {{ field("due", "Due", x.due_on | day) }}
+      {{ field("iban", "IBAN", x.payment.iban | iban) }}
+      {{ field("reference", "Reference", x.payment.reference) }}
+    </dl>
+    {% endif %}
+    <ul class="checks">
+      {% for check, outcome in checks %}<li class="{{ outcome | replace(' ', '-') }}">{{ mark(outcome) }}{{ check }}</li>{% endfor %}
+    </ul>
+  </aside>
+</main>
+<script src="/static/invoice.js"></script>
+{% endblock %}

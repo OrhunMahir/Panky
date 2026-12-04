@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "icons.html" import mark %}
+{% block title %}Invoices to Elsinore Research AG{% endblock %}
+{% block body %}
+<header class="band">
+  <div class="bar">
+    <h1>Invoices to Elsinore Research AG</h1>
+    <form action="/" role="search">
+      <input type="hidden" name="show" value="{{ show }}">
+      <input type="search" name="find" value="{{ find }}" placeholder="Find a vendor or invoice number" aria-label="Find a vendor or invoice number">
+    </form>
+  </div>
+  <nav class="tabs" aria-label="Invoices">
+    {% for tab, count, name, sum in tabs %}
+    <a href="/?show={{ tab }}" {% if tab == show %}aria-current="page"{% endif %}><strong>{{ count }} {{ name }}</strong><span>{{ sum }}</span></a>
+    {% endfor %}
+  </nav>
+</header>
+<main>
+  {% if reasons %}
+  <nav class="filters" aria-label="Why stopped">
+    {% for tag, count in reasons %}
+    <a href="/?{{ {'show': show, 'why': '' if tag == why else tag} | urlencode }}" {% if tag == why %}aria-current="true"{% endif %}>{{ tag }} <b>{{ count }}</b></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% if invoices %}
+  <table class="ledger">
+    <thead><tr><th>Vendor</th><th>Invoice</th><th>Decision</th><th>Due</th><th class="amount">Amount</th></tr></thead>
+    <tbody>
+    {% for r in invoices %}
+      {% set x = r.extraction %}
+      <tr>
+        <td class="vendor">{{ mark("passed" if r.disposition == "pay" else "failed") }}<a href="/invoice/{{ r.id }}">{{ (x and x.issuer.name) or "Unknown vendor" }}</a></td>
+        <td class="number">{{ (x and x.number) or "" }}</td>
+        <td class="why">{% for tag in r.reasons | tags %}<span class="tag">{{ tag }}</span> {% else %}<span class="tag ok">Ready to pay</span>{% endfor %}</td>
+        <td class="due">{{ (x and x.due_on) | day }}</td>
+        <td class="amount">{% if x and x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No invoice matches. <a href="/?show={{ show }}">Show all</a></p>
+  {% endif %}
+</main>
+{% endblock %}

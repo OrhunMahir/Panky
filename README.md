@@ -70,7 +70,10 @@ cp .env.example .env        # then set LLM_API_KEY, and LLM_BASE_URL for your ow
 # The 200 test invoices: PDF files in, submission.csv out
 uv run --env-file .env python -m panky.run --split test --out submission.csv
 
-# The demo: works without a key and without the data, from recorded answers
+# The site, on http://localhost:8000: works without a key and without the data, from recorded answers
+uv run --group demo python app/web.py
+
+# The same results in a simpler demo, as a backup
 uv run --group demo streamlit run app/demo.py
 ```
 

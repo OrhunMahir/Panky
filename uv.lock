@@ -4160,7 +4160,10 @@ dependencies = [
 
 [package.dev-dependencies]
 demo = [
+    { name = "jinja2" },
+    { name = "starlette" },
     { name = "streamlit" },
+    { name = "uvicorn" },
 ]
 dev = [
     { name = "kaggle" },
@@ -4190,7 +4193,12 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-demo = [{ name = "streamlit", specifier = ">=1.68.0" }]
+demo = [
+    { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "starlette", specifier = ">=1.10.0" },
+    { name = "streamlit", specifier = ">=1.68.0" },
+    { name = "uvicorn", specifier = ">=0.55.0" },
+]
 dev = [
     { name = "kaggle", specifier = ">=2.2.5" },
     { name = "pytest", specifier = ">=9.2.0" },

@@ -22,7 +22,10 @@ dependencies = [
 
 [dependency-groups]
 demo = [
+    "jinja2>=3.1.6",
+    "starlette>=1.10.0",
     "streamlit>=1.68.0",
+    "uvicorn>=0.55.0",
 ]
 dev = [
     "kaggle>=2.2.5",
