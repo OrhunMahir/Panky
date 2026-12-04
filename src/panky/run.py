@@ -150,7 +150,8 @@ def main() -> None:
         r, (_, reasons) = results[i], decisions[i]
         if "extraction" in r and triggered(reasons, r["raw"]):
             try:
-                r["raw"]["_reread"] = ask(files[i], r["extraction"], r["raw"], texts[i], reasons, model=args.model)
+                r["raw"]["_reread"] = with_timeout(
+                    lambda: ask(files[i], r["extraction"], r["raw"], texts[i], reasons, model=args.model), args.timeout)
             except Exception as error:  # noqa: BLE001 - no second look: the refusal stands
                 r["raw"]["_reread"] = {"error": repr(error)}
 

@@ -250,7 +250,9 @@ def at_invoice_label(number: str, text: str) -> bool:
     The cell must hold the label alone: 'ref. previous invoice 2025-0012' is no invoice-number label."""
     lines = plain_lines(text)
     value = re.compile(rf"(?<![\w/-]){re.escape(number.casefold())}(?![\w/-]|[.,]\d)")
-    alone = re.compile(rf"(?:(?:ref|no|nr|n°)\.?\s*)?(?:{INVOICE_LABEL.pattern})\s*[:#.]?", re.IGNORECASE)
+    # 'Numéro de facture' and 'Document no.' only here, not in INVOICE_LABEL: that one is in the reading prompts
+    alone = re.compile(rf"(?:(?:ref|no|nr|n°)\.?\s*)?(?:{INVOICE_LABEL.pattern}|numero\s*(?:de\s*)?facture"
+                       r"|document\s*no\.?)\s*[:#.]?", re.IGNORECASE)
     split = re.compile(r"\s{2,}|·")
     for at, line in enumerate(lines):
         for m in value.finditer(line):
@@ -258,11 +260,15 @@ def at_invoice_label(number: str, text: str) -> bool:
             if cells and re.search(r"[a-z]", cells[-1]):
                 if alone.fullmatch(cells[-1]):
                     return True
-                continue
+                # a label of its own, or words only; a cell with digits too (a date in words, '1 january
+                # 2025') is the value of another column, so the header above is still looked at
+                if last_label(cells[-1]) or not re.search(r"\d", cells[-1]):
+                    continue
             if not at:
                 continue
             header = [c.strip() for c in split.split(lines[at - 1]) if c.strip()]
-            if len(cells) < len(header) and alone.fullmatch(header[len(cells)]):
+            rest = split.split(line[m.end():])[0].strip()  # the number fills its cell: '20121 Milano' does not
+            if len(cells) < len(header) and alone.fullmatch(header[len(cells)]) and not rest:
                 return True
             if line.strip() == m.group() and header and alone.fullmatch(header[-1]):
                 return True

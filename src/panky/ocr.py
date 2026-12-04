@@ -169,12 +169,31 @@ def document_text(pdf_path: Path) -> str:
 
 VIEW = "view1"  # the second view of a page (view_text): part of its cache key, apart from the first reading's
 VIEW_SCALE = 4.5  # a higher resolution than read_page's 3.0
+# The second view has its own engines, fixed to the small PP-OCRv6 models it was measured and cached with, and
+# its own cache key ("2" is the READER the committed views were read with). A change of the first reading's
+# OCR (READER, engine models) leaves the second view and its committed cache as they are.
+VIEW_READER = "2"
+VIEW_MODELS = {"Det": ("PP-OCRv6", "small"), "Rec": ("PP-OCRv6", "small"), "Cls": ("PP-OCRv4", "mobile")}
+_view_engines: dict[bool, object] = {}
+
+
+def view_engine(cls: bool):
+    """The second view's engine: with the guess whether a line stands on its head (cls), or without."""
+    with ENGINE_LOCK:
+        if cls not in _view_engines:
+            from rapidocr import ModelType, OCRVersion, RapidOCR
+
+            models = {}
+            for part, (version, size) in VIEW_MODELS.items():
+                models[f"{part}.ocr_version"], models[f"{part}.model_type"] = OCRVersion(version), ModelType(size)
+            _view_engines[cls] = RapidOCR(params={**models, "Global.use_cls": cls})
+        return _view_engines[cls]
 
 
 def skew(image: np.ndarray) -> float:
     """The angle in degrees by which the text lines of a page are tilted: the median slope of the wide line boxes
     the OCR detects (0 when it finds too few)."""
-    found = engine()(image)
+    found = view_engine(True)(image)
     angles = []
     for box in found.boxes if found.boxes is not None else []:
         (x0, y0), (x1, y1) = box[0], box[1]
@@ -201,12 +220,14 @@ def view_text(pdf_path: Path) -> str:
     document_text. Used only to read a field again before an invoice is refused for it (panky.reread)."""
     pages = []
     for index in range(page_count(pdf_path)):
-        name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{READER}:{VIEW}"
+        name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{VIEW_READER}:{VIEW}"
         cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
         if cached.exists():
             text = json.loads(cached.read_text())["text"]
         else:
-            text = read(view(render(pdf_path, index, VIEW_SCALE)))
+            image = view(render(pdf_path, index, VIEW_SCALE))
+            boxes, texts = better_lines(view_engine(True)(image), view_engine(False)(image))
+            text = "\n".join(lines_from_boxes(boxes, texts))
             if text.strip():
                 CACHE.mkdir(parents=True, exist_ok=True)
                 partial = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")

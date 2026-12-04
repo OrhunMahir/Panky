@@ -22,10 +22,19 @@ from utils.models import InvoiceExtraction
 
 from . import guard, ocr
 from .checks import iban_valid, uid_valid
-from .decide import INVOICE_NUMBER, Records, checked, decide_all, denied_number
+from .decide import (
+    INVOICE_NUMBER,
+    Records,
+    checked,
+    decide_all,
+    denied_number,
+    plain_lines,
+    printed_invoice_numbers,
+)
 from .extract import (
     FIELDS,
     IBAN_LENGTHS,
+    NET_LABEL,
     amounts_on_page,
     flat,
     kept,
@@ -84,17 +93,37 @@ def shaped(key: str, value: str) -> bool:
     return parse_amount(value) is not None
 
 
+def lines_of(text: str) -> list[str]:
+    return [flat(line) for line in text.splitlines() if flat(line)]
+
+
 def supported(key: str, value: str, evidence: str, second: str) -> bool:
-    """The value has the field's form, its span is in the second reading, and the value is in its span; an
-    invoice number is not printed only after a label whose value is no invoice number."""
-    if not value or not evidence or not shaped(key, value) or flat(evidence) not in flat(second):
+    """Code's checks of an answer; Apertus' span alone never makes a value printed.
+
+    - The value has the field's form (shaped), and every line of its span is on one line of the second reading
+      (flat() drops spaces and punctuation, so a span glued across lines could match anything).
+    - An invoice number is one decide.printed_invoice_numbers finds at an invoice-number label of the second
+      reading; flat() matching took a postcode, 'Lieferung Nr. 66732-3' cut to 66732, 'ORDER B-53316' cut to
+      53316 and a group of a QR reference (dev). Not printed only after a customer or order label either.
+    - An amount is printed in the second reading itself and on one line of the span (a decimal-shifted
+      '18584.0' with a span the page does not print passed before, dev); a total is not on a net label.
+    - Any other value stands on one line of the span."""
+    if not value or not evidence or not shaped(key, value):
         return False
-    if key == "number" and denied_number(normalize_number(value) or "", second):
-        return False  # printed only after a customer, order or delivery-note label (decide.denied_number)
+    page, spans = lines_of(second), lines_of(evidence)
+    if not spans or not all(any(span in line for line in page) for span in spans):
+        return False
+    if key == "number":
+        number = normalize_number(value) or ""
+        return number in printed_invoice_numbers(second) and not denied_number(number, second)
     if key in ("subtotal", "total"):
         amount = parse_amount(value)
-        return amount is not None and amount in amounts_on_page(evidence)
-    return flat(value) in flat(evidence)
+        if amount is None or amount not in amounts_on_page(second):
+            return False
+        if key == "total" and NET_LABEL.search(" ".join(plain_lines(evidence))):
+            return False
+        return any(amount in amounts_on_page(line) for line in evidence.splitlines())
+    return any(flat(value) in span for span in spans)
 
 
 def first_value(key: str, reading: InvoiceExtraction, text: str):
@@ -111,6 +140,19 @@ def differs(key: str, value: str, before) -> bool:
     return not before or flat(value) != flat(str(before))
 
 
+def parsed(content: str) -> tuple[dict, str | None]:
+    """The answer as {"value", "evidence"}, each a string or null; or the reason it is none."""
+    try:
+        answer = json.loads(content)
+    except json.JSONDecodeError as error:
+        return {}, f"no JSON: {error}"
+    if not isinstance(answer, dict) or not all(
+        isinstance(answer.get(k), (str, type(None))) for k in ("value", "evidence")
+    ):
+        return {}, "value and evidence must each be a string or null"
+    return {"value": answer.get("value"), "evidence": answer.get("evidence")}, None
+
+
 def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: list[str],
         model: str | None = None) -> dict:
     """Read the fields behind the reasons again; the record for raw["_reread"]."""
@@ -121,12 +163,16 @@ def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: li
     for key in keys:
         question = QUESTION.format(key=key, meaning=FIELDS[key], first=guard.neutralise(text),
                                    second=guard.neutralise(second))
-        try:
-            answer = json.loads(chat([{"role": "user", "content": question}], model=model, schema=SCHEMA,
-                                     max_tokens=300))
-        except json.JSONDecodeError:
-            answer = {"value": None, "evidence": None}
-        value, evidence = answer.get("value"), answer.get("evidence")
+        answer, error = parsed(chat([{"role": "user", "content": question}], model=model, schema=SCHEMA,
+                                    max_tokens=300))
+        if error:  # once more with the error (a new question, so a new cache key), as extract_once does
+            retry = question + f"\n\nYour last answer could not be used ({error}). Answer with the JSON object only."
+            answer, error = parsed(chat([{"role": "user", "content": retry}], model=model, schema=SCHEMA,
+                                        max_tokens=300))
+        if error:  # no answer: this field is not read again, so the refusal stands (redecided)
+            answers[key] = {"unparsed": error}
+            continue
+        value, evidence = answer["value"], answer["evidence"]
         ok = supported(key, value or "", evidence or "", second)
         answers[key] = {"value": value, "evidence": evidence, "supported": ok}
         if ok and differs(key, value, first_value(key, reading, text)):
@@ -138,17 +184,28 @@ def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[
               records: Records) -> tuple[InvoiceExtraction, str, tuple[str, list[str]], frozenset[str]]:
     """(reading, text, decision, kept fields) after the second reading recorded in raw["_reread"], if any.
 
-    The invoice is paid only when the second reading with its new values leaves no reason at all."""
+    The invoice is paid only when every first reason was answered with a printed value and the second reading
+    with these values leaves no reason at all."""
     record = raw.get("_reread") or {}
-    if not record.get("fields") or raw.get("_signals"):
-        return reading, text, decision, kept(raw)
-    second = to_extraction({**raw, **record["fields"]})
-    if "subtotal" in record["fields"] and (second.subtotal or 0) >= (second.total or 0) - 0.005:
-        # a net amount read again as large as the total is the total line read as the net (dev 1, holdout 2:
-        # the span of both answers was the 'Total' line), not a net amount that makes the VAT add up
-        return reading, text, decision, kept(raw)
+    first = (reading, text, decision, kept(raw))
+    fields = record.get("fields") or {}
+    if not fields or raw.get("_signals"):
+        return first
+    if not decision[1] or not set(decision[1]) <= READING.keys():
+        return first  # the current decision has a firm reason (a replay with newer rules): no second look
+    if not all(any(key in fields for key in READING[reason]) for reason in record.get("reasons", [])):
+        # every reason must be answered with a printed value: a VAT row split over two lines in the second
+        # reading, or a UID the regex finds there while Apertus answered null, would otherwise drop a reason
+        return first
+    if guard.scan(record["text"]):
+        return first  # the sharper view reads faint text addressed to the reader (eval/red_team.py)
+    second = to_extraction({**raw, **fields})
+    if {"subtotal", "total"} & fields.keys() and (second.subtotal or 0) >= (second.total or 0) - 0.005:
+        # a net as large as the total: the total line read as the net, or the net read as the total (0% VAT
+        # with the total line hidden); not values that make the VAT add up
+        return first
     disposition, reasons = decide_all([(second, record["text"])], records)[0]
     if disposition != "pay" or reasons:
-        return reading, text, decision, kept(raw)
+        return first
     names = {"issuer_uid": "uid"}
-    return second, record["text"], ("pay", []), kept(raw) | {names.get(k, k) for k in record["fields"]}
+    return second, record["text"], ("pay", []), kept(raw) | {names.get(k, k) for k in fields}
