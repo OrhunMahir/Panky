@@ -1,7 +1,10 @@
 # B6: Licence and sovereignty audit
 
-> **Status (Fri 4 Dec, 13:30):** audit done on `8962efa`. The final model setup is 70B with 8B fallback (PR #14/#21); no
-> dependency was added since. Redo the grep on the final commit before submission (REPORT section 8).
+> **Status (Fri 4 Dec, 19:00):** rechecked on `main` b1c1b0d (final code PR #42 + #44). Closed-endpoint grep of
+> `src/`, `utils/`, `app/`, `Makefile`, `.env.example` (openai.com, api.anthropic, cohere, googleapis, azure, amazonaws,
+> mistral.ai, gemini): 0 hits; the only external host in code is the SVG namespace `www.w3.org`. Since `8962efa` only
+> the optional `demo` group changed: `jinja2` 3.1.6, `starlette` 1.10.0, `uvicorn` 0.55.0 (all BSD-3-Clause, already in
+> `uv.lock` as dependencies of other packages; no new package locked). Runtime dependencies unchanged.
 
 Owner: Batu (Stream D). Checked Fri 4 Dec 2026 against `main` at commit `8962efa` (`pyproject.toml`, `uv.lock`,
 every import and URL in `src/`, `utils/`, `app/`, `Makefile`, `.env.example`). Licences from PyPI metadata of the

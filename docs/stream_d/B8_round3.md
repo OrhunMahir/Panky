@@ -1,5 +1,9 @@
 # B8: Loop round 3, final candidate PR #42 (main f992b70)
 
+> **Update (Fri 4 Dec, 19:00):** recommendation 3 is superseded by [`B9_risk_report.md`](B9_risk_report.md). The relaxed
+> number rule proposed here as final #2 is Julien's hedge A (3da2728), already measured: Kaggle public 0.907 vs 0.947.
+> The 4.5% empty numbers on test are close to the holdout's own 4.0%. Recommended final #2: `final_test_526d15f.csv`.
+
 Dev only. No holdout tuning, no single test invoice looked at (rule 6c(iii)). The test numbers below are
 aggregates over the whole submitted CSV, used only to spot distribution shifts.
 
