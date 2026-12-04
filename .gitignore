@@ -35,9 +35,11 @@ build/
 # Local scratch
 /runs/
 *.sqlite-journal
-# LLM answers stay local; the OCR text of the 600 invoices is committed so nobody reruns OCR
+# The OCR text of the 600 invoices and the Apertus answers of the final run are committed (rule 7d):
+# this commit plus cache/ reproduces the final submission without OCR or model calls
 /cache/*
 !/cache/ocr/
+!/cache/llm/
 *_submission.csv
 submission_*.csv
 
