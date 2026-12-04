@@ -6,7 +6,8 @@
 - **Team:** Panky: Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
 - **Final submission:** `main` 132d120 (code 526d15f: PR #29 + PR #31, answer cache from PR #34), Apertus
   `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback: dev **0.991**, holdout **0.990** (read once for this
-  version). Kaggle public: best upload so far **0.947** (0.94729, PR #29 readings); private `TODO`.
+  version). With the gross-total question (row 25) dev is **0.9945** with 0 wrong decisions, and the test file
+  stays byte-identical. Kaggle public: best upload so far **0.947** (0.94729, PR #29 readings); private `TODO`.
 - **Demo:** `TODO link` (≤ 2 min, unlisted)
 
 Every score below comes from `eval/runs.csv`, which records the commit, model and predictions hash of each run.
@@ -108,6 +109,8 @@ and the holdout does not drop. Kaggle public scores of the uploads: v1 0.796, v2
 | 23 | decide: invoice-number branch written from a test page removed, tighter number patterns (PR #31, replay) | 2551f66 | dev | 0.9922 | 0.9823 | 0.9747 | 2 / 3 | Kept: 0 dev or holdout changes |
 | 24 | **Final**: `main` with #29 + #31, full run of 400 train + 200 test invoices, answer cache committed | fd9a625 | dev | 0.9941 | 0.9971 | **0.9913** | 1 / 0 | Final |
 | 24h | same, holdout read once for this version | fd9a625 | holdout | 0.990 | 1.0 | **0.990** | 0 / 0 | confirmation |
+| 25 | Gross-total question: when the read total equals the net, Apertus says whether a total line is printed; only "null" removes the total | 92ed81b | dev | 0.9945 | 1.0 | **0.9945** | 0 / 0 | Kept; test file byte-identical |
+| 25h | same, holdout read once | 92ed81b | holdout | 0.990 | 1.0 | 0.990 | 0 / 0 | confirmation |
 
 Dev went from 0.837 to 0.991, the holdout from 0.808 to 0.990. 95% bootstrap intervals of the final run: dev
 0.984–0.996, holdout 0.984–0.995. Per language and format (v1 readings, `eval/score_tables.md`): Italian and
@@ -116,7 +119,9 @@ phone photos are the weakest.
 **What is left on dev** (`eval/dev_errors_fd9a625_70b.txt`): 29 wrong fields, all on scans and photos: due_on 12,
 issued_on 9, subtotal 3, city 2, IBAN, number and total 1 each. Dates fail when the OCR misses the invoice-date
 header and the model takes a service or delivery date instead; the due date computed from the terms follows it.
-1 false pay (a total line hidden, while the 0%-VAT base is printed), 0 false refusals.
+The one false pay (a total line hidden, while the 0%-VAT base is printed) is fixed by the gross-total question
+(row 25): on the 11 dev invoices whose total equals their net, Apertus answered null on that one and copied the
+printed total on the other 10, 4 of them good 0%-VAT invoices. Dev has 0 wrong decisions.
 
 **Kaggle 0.947 vs holdout 0.990.** The public score covers about 100 test invoices, so one decision moves it by
 about 0.01. An all-pay upload of the PR #29 readings (0.49434) splits the public score: extraction 0.989 (dev
@@ -252,9 +257,10 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
 - **One command from PDFs to CSV** (with `LLM_BASE_URL` and `LLM_API_KEY` in `.env`):
   `LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test`
 - **Rule 7d:** the 70B is not bit-deterministic at temperature 0 on the gateway (from an empty cache, 7 of 300 dev
-  invoices change one field), so the final run's 825 Apertus answers are committed in `cache/llm/` (3.2 MB), next
-  to the OCR text in `cache/ocr/`. A fresh clone of `main` 132d120, run with the model server unreachable,
-  reproduces `submissions/final_test_526d15f.csv` byte for byte with 0 model calls.
+  invoices change one field), so the Apertus answers of the final run are committed in `cache/llm/` (848, 3.3 MB:
+  825 from the final run, 23 for the gross-total question), next to the OCR text in `cache/ocr/`. A fresh clone of
+  `main` 132d120, run with the model server unreachable, reproduces `submissions/final_test_526d15f.csv` byte for
+  byte with 0 model calls; so does commit 92ed81b with the gross-total question (offline, 0 model calls).
 - **Final commit** `132d120`; models as in section 8; temperature 0. Hardware: Apple M3 laptop, 16 GB (OCR on
   CPU), Apertus on the gateway. Runtime of the final run: 81 s for 400 train and 40 s for 200 test invoices with
   the cache, about 2.5 s per invoice without.
