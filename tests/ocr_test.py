@@ -247,3 +247,13 @@ def test_a_page_lying_on_its_side_keeps_its_rows():
     texts = [f"line {i}" for i in range(len(boxes))]
     assert ocr.tilt(boxes) is None
     assert ocr.lines_from_boxes(boxes, texts, level=True) == ocr.lines_from_boxes(boxes, texts)
+
+
+def test_a_footer_alone_on_a_page_is_set_level_by_one_slope():
+    boxes, texts = photo(slope=0.03, keystone=0.0001, rows=6)  # six lines close together, no two alike in slope
+    boxes = [[[x, y + 2000] for x, y in box] for box in boxes]
+    boxes.append([[100, 100], [900, 100], [900, 136], [100, 136]])  # and one line far above them
+    texts.append("heading")
+    lie = ocr.tilt(boxes)
+    assert lie is not None and lie[1] == 0.0
+    assert ocr.lines_from_boxes(boxes, texts, level=True) == ["heading", *EACH_AMOUNT_AT_ITS_LABEL[:6]]

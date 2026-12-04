@@ -83,13 +83,16 @@ def better_lines(first, second) -> tuple[list, list[str]]:
     return boxes, texts
 
 
-def tilt(boxes) -> tuple[float, float] | None:
-    """How the text lines of a page lie: (a, b) with slope = a + b * y for a line at height y, or None when the
-    page shows too few long lines to tell.
+def tilt(boxes) -> tuple[float, float, float, float] | None:
+    """How the text lines of a tilted page lie: (a, b, top, bottom) with slope = a + b * y for a line at height
+    y between top and bottom (and the slope of top or bottom beyond them). None when the page lies straight
+    (no line tilted by more than TILT degrees) or shows too few long lines to tell.
 
-    b is not 0 on a photo taken at an angle, where the lines run together towards one side. The two numbers
-    come from the median slope of the upper and of the lower half of the long line boxes, so single boxes
-    (a stamp, a signature, a wrongly cut line) do not move them."""
+    b is not 0 on a photo taken at an angle, where the lines run together towards one side. a and b come
+    from the median slope of the upper and of the lower half of the long line boxes, so single boxes (a
+    stamp, a signature, a wrongly cut line) do not move them. Where the two halves stand close together (a
+    page with a footer only) one slope holds for the page, and no slope is carried further beyond the two
+    medians than they are apart: a line far from all others is not turned by a slope nothing shows there."""
     found = []
     for box in boxes:
         (x0, y0), (x1, y1), (x2, y2), (x3, y3) = [(float(x), float(y)) for x, y in box]
@@ -104,14 +107,17 @@ def tilt(boxes) -> tuple[float, float] | None:
     upper, lower = found[: len(found) // 2], found[len(found) // 2 :]
     y_up, s_up = float(np.median([y for y, _ in upper])), float(np.median([s for _, s in upper]))
     y_low, s_low = float(np.median([y for y, _ in lower])), float(np.median([s for _, s in lower]))
-    if y_low - y_up < 1:
-        return float(np.median([s for _, s in found])), 0.0
-    b = (s_low - s_up) / (y_low - y_up)
-    a = s_up - b * y_up
-    first, last = found[0][0], found[-1][0]
-    if max(abs(a + b * first), abs(a + b * last)) <= np.tan(np.radians(TILT)):
-        return None  # the page lies straight
-    return a, b
+    apart = y_low - y_up
+    ys = [float(p[1]) for box in boxes for p in box]
+    if apart < 0.1 * (max(ys) - min(ys)):
+        a, b = float(np.median([s for _, s in found])), 0.0
+    else:
+        b = (s_low - s_up) / apart
+        a = s_up - b * y_up
+    top, bottom = max(found[0][0], y_up - apart), min(found[-1][0], y_low + apart)
+    if max(abs(a + b * top), abs(a + b * bottom)) <= np.tan(np.radians(TILT)):
+        return None
+    return a, b, top, bottom
 
 
 def lines_from_boxes(boxes, texts, level: bool = False) -> list[str]:
@@ -133,7 +139,8 @@ def lines_from_boxes(boxes, texts, level: bool = False) -> list[str]:
     for box, text in zip(boxes, texts, strict=True):
         ys, xs = [p[1] for p in box], [p[0] for p in box]
         if lie:
-            slope = lie[0] + lie[1] * sum(float(y) for y in ys) / len(ys)
+            a, b, top, bottom = lie
+            slope = a + b * min(max(sum(float(y) for y in ys) / len(ys), top), bottom)
             ys = [float(y) - slope * (float(x) - middle) for x, y in zip(xs, ys, strict=True)]
         items.append((min(ys), max(ys), min(xs), text))
     items.sort(key=lambda i: (i[0] + i[1]) / 2)
