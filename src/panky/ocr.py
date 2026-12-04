@@ -160,6 +160,9 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
     empty it is not relied on and never written to the cache, so a failed run cannot leave blank pages behind
     for the next one.
     """
+    if READER == "v":  # the third reader reads the second look's view (view_text)
+        text = view_page(pdf_path, page_index)
+        return text, bool(text.strip()) or not has_ink(render(pdf_path, page_index, scale))
     name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}"
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / f"{key}.json"
@@ -244,23 +247,25 @@ def view(image: np.ndarray) -> np.ndarray:
 def view_text(pdf_path: Path) -> str:
     """The pages read a second time, from another view (higher resolution, straightened, more contrast) than
     document_text. Used only to read a field again before an invoice is refused for it (panky.reread)."""
-    pages = []
-    for index in range(page_count(pdf_path)):
-        name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{VIEW_READER}:{VIEW}"
-        cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
-        if cached.exists():
-            text = json.loads(cached.read_text())["text"]
-        else:
-            image = view(render(pdf_path, index, VIEW_SCALE))
-            boxes, texts = better_lines(view_engine(True)(image), view_engine(False)(image))
-            text = "\n".join(lines_from_boxes(boxes, texts))
-            if text.strip():
-                CACHE.mkdir(parents=True, exist_ok=True)
-                partial = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-                partial.write_text(json.dumps({"text": text}))
-                partial.replace(cached)
-        pages.append(f"[page {index + 1}]\n{text}")
-    return "\n\n".join(pages)
+    pages = [view_page(pdf_path, index) for index in range(page_count(pdf_path))]
+    return "\n\n".join(f"[page {index + 1}]\n{text}" for index, text in enumerate(pages))
+
+
+def view_page(pdf_path: Path, index: int) -> str:
+    """One page of view_text, cached under its own key."""
+    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{VIEW_READER}:{VIEW}"
+    cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
+    if cached.exists():
+        return json.loads(cached.read_text())["text"]
+    image = view(render(pdf_path, index, VIEW_SCALE))
+    boxes, texts = better_lines(view_engine(True)(image), view_engine(False)(image))
+    text = "\n".join(lines_from_boxes(boxes, texts))
+    if text.strip():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        partial = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        partial.write_text(json.dumps({"text": text}))
+        partial.replace(cached)
+    return text
 
 
 def _warm(path: Path) -> str:
