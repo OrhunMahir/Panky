@@ -16,6 +16,7 @@ raw["_reread"] records the answers, so evaluation.replay decides the same way wi
 """
 
 import json
+import unicodedata
 from pathlib import Path
 
 from utils.models import InvoiceExtraction
@@ -94,7 +95,8 @@ def shaped(key: str, value: str) -> bool:
 
 
 def lines_of(text: str) -> list[str]:
-    return [flat(line) for line in text.splitlines() if flat(line)]
+    # The model can restore an accent that OCR dropped. Decompose it before flat strips marks.
+    return [line for raw in text.splitlines() if (line := flat(unicodedata.normalize("NFD", raw)))]
 
 
 def supported(key: str, value: str, evidence: str, second: str) -> bool:
