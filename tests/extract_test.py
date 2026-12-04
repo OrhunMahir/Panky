@@ -185,28 +185,6 @@ def test_hard_reasons():
     assert extract.hard_reasons(x, {"_qr": True}) == []
 
 
-def test_labels():
-    from panky.extract import number_labelled, total_labelled
-    assert total_labelled("Montant dû   Fr. 131'501.27", 131501.27)
-    assert total_labelled("Totalbetrag\nCHF 25'703.91", 25703.91)
-    assert not total_labelled("Total before VAT   40'710.87", 40710.87)
-    assert not total_labelled("MONTANT HTVA   1 935,00", 1935.0)
-    assert number_labelled("Rechnung Nr.   00113", "00113")
-    assert not number_labelled("N° DE LIVRAISON BL237537", "BL237537")
-    assert not number_labelled("YOUR ORDER   B-53316", "B-53316")
-
-
-def test_check_labels_reasks_unlabelled_total(monkeypatch):
-    from panky import extract
-    monkeypatch.setattr(extract, "chat", lambda *a, **k: '{"value": null}')
-    raw = _raw(total="1 935,00", number="0012/2024")
-    text = "Facture N° 0012/2024\nMONTANT HTVA   1 935,00\nTVA 8,1%   156,74"
-    prompt = "x Return JSON\n\nText of the invoice pages:\n<<<\n" + text + "\n>>>"
-    x, raw = extract.check_labels(extract.to_extraction(raw), raw, prompt, text,
-                                  extract.amounts_on_page(text), text, None)
-    assert x.total is None and x.number == "0012/2024" and raw["_label_reasked"] == {"total": "1 935,00"}
-
-
 def test_a_failing_strong_model_falls_back_to_the_base_model(monkeypatch):
     monkeypatch.setenv("LLM_NAME_STRONG", "strong")
     monkeypatch.setenv("LLM_ROUTE", "all")

@@ -391,66 +391,8 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
     if asked or not_on_page:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
-    extraction, raw = check_labels(extraction, raw, prompt, text, printed, page, model)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
     raw["_signals"] = signals(extraction, raw, text, page, vat_model or model)
-    return extraction, raw
-
-
-TOTAL_LABEL = re.compile(r"total|gesamt|endbetrag|ttc|amount due|balance|remit|[àa] payer|pagare|bezahlen|zahlbar"
-                         r"|überweisen|versare|montant d[ûu]|rechnungsbetrag|importo dovuto|saldo", re.IGNORECASE)
-NET_LABEL = re.compile(r"before|excl|exkl|htva|hors|netto|imponibile|zwischen|sous-total|sub-?total|ohne|vor ",
-                       re.IGNORECASE)
-NUMBER_LABEL = re.compile(r"rechnung|invoice|facture|fattura|n°|num[ée]ro|beleg", re.IGNORECASE)
-OTHER_NUMBER = re.compile(r"livraison|liefer|delivery|dispatch|bolla|ddt|order|auftrag|bestell|commande|ordine|kunde"
-                          r"|client|customer|referen", re.IGNORECASE)
-
-
-def labelled(lines: list[str], hit, label, unlike) -> bool:
-    """Whether a line holding the value, or one of the 3 lines above it, carries the field's label."""
-    for k, line in enumerate(lines):
-        if hit(line) and any(label.search(x) and not unlike.search(x) for x in lines[max(0, k - 3):k + 1]):
-            return True
-    return False
-
-
-def total_labelled(text: str, total: float) -> bool:
-    return labelled(text.splitlines(), lambda line: total in amounts_on_page(line), TOTAL_LABEL, NET_LABEL)
-
-
-def number_labelled(text: str, number: str) -> bool:
-    return labelled(text.splitlines(), lambda line: flat(number) in flat(line), NUMBER_LABEL, OTHER_NUMBER)
-
-
-LABEL_HINTS = {
-    "total": "The amount {value} you read is not printed next to a label of the gross total. If the invoice prints "
-             "only a net amount (before VAT) and no line with the total to pay, the answer is null. ",
-    "number": "The value {value} you read is not printed next to an invoice-number label. A delivery note, order, "
-              "customer or reference number is not the invoice number; if no invoice number is printed, the answer "
-              "is null. ",
-}
-
-
-def check_labels(extraction: InvoiceExtraction, raw: dict, prompt: str, text: str, printed: set[float], page: str,
-                 model: str | None) -> tuple[InvoiceExtraction, dict]:
-    """A total or number not printed next to its label gets one focused question; Apertus answers again.
-
-    A field that is covered or removed on the page must stay empty (it is a reason not to pay); the 8B
-    tends to fill it with the net amount or a delivery-note number. Code only spots the missing label.
-    """
-    suspects = {}
-    if extraction.total is not None and not total_labelled(text, extraction.total):
-        suspects["total"] = raw.get("total")
-    if extraction.number and not number_labelled(text, extraction.number):
-        suspects["number"] = raw.get("number")
-    for key, value in suspects.items():
-        answer = reask(key, prompt, model, hint=LABEL_HINTS[key].format(value=value))
-        if key == "total" and answer and not on_page("total", answer, printed, page):
-            answer = None
-        raw[key] = answer
-    if suspects:
-        raw["_label_reasked"] = suspects
-        extraction = to_extraction(raw)
     return extraction, raw
 
 
