@@ -147,6 +147,7 @@ alone) and writes the same fields.
 | Amount just under an approval threshold | No clustering of not_pay amounts below round thresholds in the data | Not a pattern in this generator. |
 | Stricter VAT rules: amount != rate × base, bases != subtotal, rate not Swiss | Each refused good invoices through misread VAT lines (`vat.py` docstring) | Only "total != subtotal + VAT" kept. |
 | Separate VAT-lines question to Apertus (`vat.py`, step 10) | Under decide v10, which checks the printed VAT lines itself, it added no correct refusal on dev or holdout and was the only reason on one good dev invoice | Removed in 9a877a0: one model call per invoice less. |
+| Correct `subtotal` (or `total`) so the invoice adds up (pick the candidate for which subtotal + VAT = total) | Error analysis on dev, 9a877a0 (B7, `docs/B7_reading_errors.md`): the one false pay caused by the subtotal (`doc-2dd0c8d16ed9`) is inconsistent on purpose; the "consistent" number hides the reason to refuse | Rejected before implementing: we extract what is printed, and an inconsistency is itself a refusal reason. B7 proposes anchoring the subtotal to its printed label instead. |
 | Delivery dates outside the billing period | On true dev fields: 28 not_pay and **33 pay** invoices show it (B6) | Normal for this generator (previous month billed, deliveries just after). |
 
 ### 4.3 Rules on correct fields (B6, `docs/B6_unexplained_not_pay.md`)
