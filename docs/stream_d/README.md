@@ -18,6 +18,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B7_reading_errors.md`](../B7_reading_errors.md) | Root causes of the 40 remaining dev field errors and the 5 wrong decisions | Fix 1 measured by Julien: lost |
 | [`../B6_unexplained_not_pay.md`](../B6_unexplained_not_pay.md) | The not_pay invoices the old rules paid, and why | done, in decide v10 |
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
+| [`web_research_reading.md`](web_research_reading.md) | Web research: ranked ideas to cut reading errors on unseen invoices (OCR model, disagreement re-read, QR fallback) | new, Fri 19:30, nothing measured yet |
 | [`B9_risk_report.md`](B9_risk_report.md) | Risk report on the final: number-shape rule measured, the two final picks, risk register | new, Fri 19:00 |
 | [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | Fri 18:15; second pick superseded by B9 |
 | [`rule_review_round1.md`](rule_review_round1.md) | First rule review (16 rule gaps at `5c90244`) | superseded by v10/v11 |
@@ -25,6 +26,13 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 19:30 — web research on reading (for Orhun, Julien)
+- We run RapidOCR's default PP-OCRv6 *small*. PP-OCRv6 *medium* is a one-line change: +1.9 pt recognition and
+  +2.1 pt detection on the vendor benchmark, more diacritics, about 2.5x CPU time. It is the most general candidate.
+- Second: two different Apertus readings, re-read only where they disagree (arXiv 2606.24420). Skip logprob gating.
+- Nothing measured yet. The picks in B9 stand; try these only if there is time for a dev run plus one holdout run
+  before 14:30. Details: `web_research_reading.md`.
 
 ### Fri 4 Dec, 19:00 — B9, risk report on the final (for everyone; asks for Julien and Orhun)
 - **The number-shape rule holds.** All 392 true invoice numbers in train have one of the three shapes (dev 296/296,
