@@ -18,8 +18,13 @@ RECORDS = Records(
 
 def invoice(uid="CHE-111.222.333", iban=IBAN_A, number="2024-002", subtotal=100.0, total=108.1):
     return InvoiceExtraction.model_validate(
-        {"number": number, "subtotal": subtotal, "total": total,
-         "issuer": {"name": "Alpha AG", "uid": uid}, "payment": {"iban": iban}}
+        {
+            "number": number,
+            "subtotal": subtotal,
+            "total": total,
+            "issuer": {"name": "Alpha AG", "uid": uid},
+            "payment": {"iban": iban},
+        }
     )
 
 
@@ -61,7 +66,7 @@ def test_the_batch_refuses_an_iban_that_differs_from_the_vendors_usual_one():
     odd = invoice(uid="CHE-444.555.666", iban=IBAN_C, number="9")
     results = decide_all([(x, "") for x in [*beta, odd]] + [(None, "")], RECORDS)
     assert [d for d, _ in results] == ["pay", "pay", "pay", "not_pay", "not_pay"]
-    assert results[3][1] == ["iban_differs_from_usual"] and results[4][1] == ["unreadable"]
+    assert results[3][1] == ["iban_differs_from_records:usual"] and results[4][1] == ["unreadable"]
 
 
 def test_a_total_the_page_does_not_print_counts_as_missing():
@@ -79,7 +84,9 @@ PAGE = "Alpha AG CHE-111.222.333\nIBAN CH93 0076 2011 6238 5295 7\n"
 
 def test_printed_vat_lines_that_do_not_add_up_refuse():
     vat_not_added = PAGE + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 100.00"
-    assert decide(invoice(total=100.0), RECORDS, vat_not_added)[1] == ["vat_implausible:printed_vat"]
+    assert decide(invoice(total=100.0), RECORDS, vat_not_added)[1] == [
+        "vat_implausible:printed_vat"
+    ]
     consistent = PAGE + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 108.10"
     assert decide(invoice(), RECORDS, consistent) == ("pay", [])
 

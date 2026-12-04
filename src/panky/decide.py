@@ -55,7 +55,9 @@ def fold(name: str | None) -> str:
 
 
 def amounts(text: str) -> list[float]:
-    return [float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "00")) for m in PRINTED_AMOUNT.finditer(text)]
+    return [
+        float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "00")) for m in PRINTED_AMOUNT.finditer(text)
+    ]
 
 
 def page_view(text: str) -> str:
@@ -73,7 +75,11 @@ def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[flo
         if len(rates) != 1 or rates[0] == 0 or not found:
             continue
         pairs += [(base, rates[0]) for base in found]
-        if len(found) >= 2 and not re.search(r"total|endbetrag|gesamt", line) and 0 < found[-1] <= 0.1 * max(found[:-1]):
+        if (
+            len(found) >= 2
+            and not re.search(r"total|endbetrag|gesamt", line)
+            and 0 < found[-1] <= 0.1 * max(found[:-1])
+        ):
             printed_vats.append(found[-1])  # a VAT line ends with its VAT amount
     return lines, pairs, printed_vats
 
@@ -90,7 +96,9 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     if any(all(abs(vat - e) > 0.02 for e in explained) for vat in printed_vats):
         return True
     on_page = amounts(page)
-    if not all(v is not None and any(abs(a - v) <= 0.005 for a in on_page) for v in (subtotal, total)):
+    if not all(
+        v is not None and any(abs(a - v) <= 0.005 for a in on_page) for v in (subtotal, total)
+    ):
         return False
     vat = round(total - subtotal, 2)
     if abs(vat) < 0.005:  # nothing added: wrong when the page prints a Swiss VAT rate
@@ -146,16 +154,22 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
     uids = printed_uids(text)
     if len(uids) == 1:
         uid = next(iter(uids))
-    elif not uids and not (uid and uid_valid(format_uid(uid))):  # invented, e.g. the format example CHE-123.456.789 (13/14 dev)
+    elif not uids and not (
+        uid and uid_valid(format_uid(uid))
+    ):  # invented, e.g. the format example CHE-123.456.789 (13/14 dev)
         uid = ""  # a valid UID the OCR did not find is kept: the OCR can miss a part of a page
     ibans = printed_ibans(text)
     if iban not in ibans:
         valid = {i for i in ibans if iban_valid(i)}
         if not iban_valid(iban) and len(valid) == 1:  # the model misread it; the page has it right
             iban = next(iter(valid))
-        elif not iban and len(ibans) == 1:  # the model missed it; keep the printed one, valid or not
+        elif (
+            not iban and len(ibans) == 1
+        ):  # the model missed it; keep the printed one, valid or not
             iban = next(iter(ibans))
-        elif not ibans and not iban_valid(iban):  # an invented or partial IBAN, none printed (6/7 dev)
+        elif not ibans and not iban_valid(
+            iban
+        ):  # an invented or partial IBAN, none printed (6/7 dev)
             iban = ""
     # an invented total: 12/14 dev invoices that print none got one, while 126/126 to pay print theirs
     total = x.total if x.total is not None and passes("total", x.total, text) else None
@@ -212,9 +226,15 @@ def usual_ibans(identities: Sequence[Checked | None], rec: Records) -> dict[str,
     return usual
 
 
-def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict, text: str = "") -> list[str]:
+def _reasons(
+    x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict, text: str = ""
+) -> list[str]:
     reasons = []
-    if ident.uid in rec.black_uids or ident.iban in rec.black_ibans or fold(x.issuer.name) in rec.black_names:
+    if (
+        ident.uid in rec.black_uids
+        or ident.iban in rec.black_ibans
+        or fold(x.issuer.name) in rec.black_names
+    ):
         reasons.append("blacklist")
     vendor = rec.by_uid.get(ident.uid)
     if not ident.uid:
@@ -230,7 +250,7 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, usual: dict, te
         if vendor["iban"] and ident.iban and compact(vendor["iban"]) != ident.iban:
             reasons.append("iban_differs_from_records")
         elif ident.iban and usual.get(ident.uid, ident.iban) != ident.iban:
-            reasons.append("iban_differs_from_usual")
+            reasons.append("iban_differs_from_records:usual")
         if x.number and (vendor["vendor_key"], number_key(x.number)) in rec.paid:
             reasons.append("already_paid")
     net, total = ident.subtotal, ident.total
@@ -255,7 +275,8 @@ def decide_all(
     identities = [checked(x, text) if x else None for x, text in items]
     usual = usual_ibans(identities, rec)
     return [
-        ("not_pay", ["unreadable"]) if x is None or ident is None
+        ("not_pay", ["unreadable"])
+        if x is None or ident is None
         else (("not_pay" if (r := _reasons(x, ident, rec, usual, text)) else "pay"), r)
         for (x, text), ident in zip(items, identities, strict=True)
     ]
@@ -265,9 +286,13 @@ def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields)."""
     c = checked(x, text)
     uid = format_uid(c.uid) if c.uid else (None if text else x.issuer.uid)
-    return x.model_copy(update={
-        "issuer": x.issuer.model_copy(update={"uid": uid}),
-        "payment": x.payment.model_copy(update={"iban": c.iban or (None if text else x.payment.iban)}),
-        "subtotal": c.subtotal,
-        "total": c.total if text else x.total,
-    })
+    return x.model_copy(
+        update={
+            "issuer": x.issuer.model_copy(update={"uid": uid}),
+            "payment": x.payment.model_copy(
+                update={"iban": c.iban or (None if text else x.payment.iban)}
+            ),
+            "subtotal": c.subtotal,
+            "total": c.total if text else x.total,
+        }
+    )
