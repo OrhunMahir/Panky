@@ -7,10 +7,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import drafts
+import repaint
 import results
 import translate
 import tricks
 import words
+from PIL import Image, ImageDraw
 
 
 def boxes(*texts):
@@ -97,11 +99,76 @@ def test_only_words_are_translated_and_values_keep_their_place(monkeypatch):
     )
     line = "Zahlbar innert 30 Tagen: CHF 1'200.50"
     key, places = translate.template(line)
-    assert [line[start:end] for start, end in places] == ["30", "1'200.50"]
-    assert translate.same_numbers(key, "CHF {2} due in {1} days")
-    assert not translate.same_numbers(key, "CHF {2} due in 60 days")
-    known = {"de-en": {key: "CHF {2} due in {1} days"}}
+    assert [line[start:end] for start, end in places] == ["30", "CHF 1'200.50"]
+    assert translate.same_values(key, "{2} due in {1} days")
+    assert not translate.same_values(key, "{2} due in 60 days")
+    known = {"de-en": {key: "{2} due in {1} days"}}
     monkeypatch.setattr(translate, "translations", lambda: known)
-    assert translate.translated(line, (), "de", "en") == "CHF {2} due in {1} days"
+    assert translate.translated(line, (), "de", "en") == "{2} due in {1} days"
     assert translate.translated("Zwischensumme", (), "de", "en") == "Subtotal"
     assert translate.translated("CH-4052 Basel", (), "de", "en") is None
+
+
+def test_codes_and_currencies_are_never_translated():
+    for line, key in {
+        "3D measurement report": "{1} measurement report",
+        "Messing CuZn39Pb3": "Messing {1}",
+        "12pcs": "{1}pcs",
+        "Price Fr.": "Price {1}",
+        "Totale €": "Totale {1}",
+        "270.00 Fr.": "{1}",
+    }.items():
+        assert translate.template(line)[0] == key
+    assert not translate.same_values("Price {1}", "Prix € {1}")
+
+
+def test_usual_words_have_one_translation():
+    line = "07.05.2025 · Bolla n. LS-941675"
+    assert translate.translated(line, (), "it", "en") == "{1} · Delivery note no. {2}"
+    assert translate.translated("Qty.", (), "en", "de") == "Menge"
+    assert translate.translated(" LS", (), "en", "de") is None
+
+
+def test_a_translated_line_leaves_its_neighbours_alone():
+    page = Image.new("RGB", (400, 100), "white")
+    draw = ImageDraw.Draw(page)
+    draw.text((20, 40), "1.00", "black", repaint.font(20))
+    draw.text((70, 40), "Unit", "black", repaint.font(20))
+    before = page.crop((0, 0, 60, 100)).tobytes()
+
+    def box(text, left, right):
+        corners = [[left, 0.38], [right, 0.38], [right, 0.68], [left, 0.68]]
+        return {"text": text, "corners": corners}
+
+    boxes = [box("1.00", 0.045, 0.165), box("Unit", 0.14, 0.28)]  # they overlap, as OCR boxes do
+    old = page.copy()
+    repaint.paint(page, {}, boxes, "en", "de")
+    assert page.tobytes() != old.tobytes()
+    assert page.crop((0, 0, 60, 100)).tobytes() == before
+
+
+def test_lines_of_a_new_invoice_are_translated_when_it_is_opened(monkeypatch, tmp_path):
+    known = {}
+    monkeypatch.setattr(translate, "translations", lambda: known)
+    monkeypatch.setattr(translate, "LEARNED", tmp_path / "learned.json")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    asked = []
+
+    def answer(lines, source, target):
+        asked.extend(lines)
+        return {"Gartenpflege {1}": "Garden care {1}"}
+
+    monkeypatch.setattr(translate, "translate_batch", answer)
+    page = [{"text": "Gartenpflege 2026"}, {"text": "Menge"}, {"text": "CHF 12.50"}]
+    assert translate.learn(page, (), "de", "en")
+    assert translate.learn(page, (), "de", "en")
+    assert asked == ["Gartenpflege {1}"]  # only what is new, and once
+    assert translate.translated("Gartenpflege 2026", (), "de", "en") == "Garden care {1}"
+
+    def down(lines, source, target):
+        raise OSError
+
+    monkeypatch.setattr(translate, "translate_batch", down)
+    monkeypatch.setattr(translate, "_pause", {"until": 0.0})
+    assert not translate.learn([{"text": "Winterdienst"}], (), "de", "en")
+    assert translate.translated("Winterdienst", (), "de", "en") is None

@@ -315,8 +315,10 @@ def draw(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
     pdf = results.find_pdf(invoice_id)
     image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
     original = translate.invoice_language(read_pages(pdf))
-    boxes = page_boxes(pdf, page)
-    boxes = repaint.paint(image, RESULTS[invoice_id], boxes, original, language)
+    boxes, result = page_boxes(pdf, page), RESULTS[invoice_id]
+    if not translate.learn(boxes, translate.own_names(result), original, language):
+        drawing.cache_clear()  # drawn again, with the missing lines, when it is opened again
+    boxes = repaint.paint(image, result, boxes, original, language)
     return jpeg(image), boxes
 
 
