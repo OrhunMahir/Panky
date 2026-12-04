@@ -1,0 +1,98 @@
+"""Normalisers of the Apertus answer: no network, no model."""
+
+import pytest
+
+from panky.extract import parse_amount
+
+
+@pytest.mark.parametrize("text, value", [
+    ("Fr. 66'847.31", 66847.31), ("1.234,50 €", 1234.5), ("66 847.31", 66847.31),
+    ("22'731.-", 22731.0), ("Total inkl. MWST CHF 12'500.-", 12500.0), ("Total CHF3'550.-", 3550.0),
+    ("534.- Fr.", 534.0), ("1 078 253.-", 1078253.0), ("CHF 10185.-", 10185.0), ("1l'468.33", 11468.33),
+    ("169.294,65", 169294.65), ("1 935,00", 1935.0), ("1,526.04", 1526.04), ("150.-", 150.0),
+    ("MWST 8.1% 1'047.62", 1047.62), ("12.500", 12500.0), ("744.00", 744.0), (None, None), ("abc", None),
+])
+def test_parse_amount(text, value):
+    assert parse_amount(text) == value
+
+
+def test_amounts_on_page():
+    from panky.extract import amounts_on_page
+    text = "ZWISCHENSUMME   12'933.60\nMWST 8.10% VON 12'933.60   1'047.62\nTotal CHF 22'731.-"
+    assert amounts_on_page(text) >= {12933.6, 1047.62, 22731.0}
+    assert 13981.22 not in amounts_on_page(text)
+
+
+def test_due_from_terms():
+    from panky.extract import due_from_terms
+    assert due_from_terms("2025-12-21", "30") == "2026-01-20"
+    assert due_from_terms("2024-04-29", "60 giorni") == "2024-06-28"
+    assert due_from_terms(None, "30") is None
+    assert due_from_terms("2024-04-29", None) is None
+    assert due_from_terms("2024-04-29", "0") is None
+
+
+def test_currency_on_page():
+    from panky.extract import currency_on_page
+    assert currency_on_page("Total EUR 7'303.78\nIBAN: CH28 1859") == "EUR"
+    assert currency_on_page("Kindly remit Fr. 20,366.04 to IE86 VOBD") == "CHF"
+    assert currency_on_page("no amounts") is None
+
+
+def test_on_page():
+    from panky.extract import on_page
+    page = "MWST-Nr.: CHE-391.318.294 MWST\nIBAN CH14 3159 O351 5426 8944 5\nCausale: RF51 7011 6276 2854"
+    assert on_page("issuer_uid", "CHE-391.318.294", set(), page)
+    assert not on_page("issuer_uid", "CHE-123.456.789", set(), page)
+    assert on_page("iban", "CH1431590351542689445", set(), page)
+    assert on_page("reference", "RF51701162762854", set(), page)
+    assert not on_page("reference", "RF51701162762855", set(), page)
+    assert on_page("total", 12.5, {12.5}, page) and not on_page("total", "13.50", {12.5}, page)
+
+
+@pytest.mark.parametrize("text, value", [
+    ("RFO6 5518 6225 5552", "RF06551862255552"), ("rf18 5390 0754 7034", "RF18539007547034"),
+    ("21 00000 00003 13947 14300 09017", "210000000003139471430009017"),
+    ("52 34690 55842 93473 36527 16441 52 34690 55842 93473 36527 16441", "523469055842934733652716441"),
+    ("Lieferschein 4711", None), (None, None),
+])
+def test_normalize_reference(text, value):
+    from panky.extract import normalize_reference
+    assert normalize_reference(text) == value
+
+
+@pytest.mark.parametrize("text, value", [
+    ("FATTURA N. 00008", "00008"), ("r 2025-0001", "2025-0001"), ("Rechnung Nr. 0021/2025", "0021/2025"),
+    ("2025-0058", "2025-0058"), ("null", None),
+])
+def test_normalize_number(text, value):
+    from panky.extract import normalize_number
+    assert normalize_number(text) == value
+
+
+@pytest.mark.parametrize("text, value", [
+    ("IT96 Q885 8904 0043 4085 0556 761N", "IT96Q8858904004340850556761"), ("CHE-873.935.379", None),
+    ("IBAN: CH80 0903 2784 4471 0000 0000", "CH8009032784447100000"),
+    ("45 20335 07226 08747 42990 54435", None), ("DE11 3898 9099 4121 9005 79", "DE11389890994121900579"),
+])
+def test_normalize_iban(text, value):
+    from panky.extract import normalize_iban
+    assert normalize_iban(text) == value
+
+
+@pytest.mark.parametrize("text, value", [
+    ("Bianchi &Ruffoni SA", "Bianchi & Ruffoni SA"), ("Placement Schiltz S.à r.I.", "Placement Schiltz S.à r.l."),
+    ("Moretti S.r.I.s.", "Moretti S.r.l.s."), ("Auttomatisme Perret SA", "Auttomatisme Perret SA"),
+])
+def test_normalize_name(text, value):
+    from panky.extract import normalize_name
+    assert normalize_name(text) == value
+
+
+@pytest.mark.parametrize("text, value", [
+    ("CHE-391.318.294 MWST", "CHE-391.318.294"), ("CHE-172.418.063.538.6979", None),
+    ("UID- CHE-100487203", "CHE-100.487.203"), ("CHE-030.006.295 MWST", None),
+])
+def test_normalize_uid(text, value):
+    from panky.extract import normalize_uid
+    assert normalize_uid(text) == value

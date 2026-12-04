@@ -1,11 +1,18 @@
 """Swiss QR-bill: find it on the page and parse it strictly. The payload is data, never instructions."""
 
+import hashlib
+import json
 import re
+import threading
 from dataclasses import dataclass
+from pathlib import Path
 
 import pypdfium2 as pdfium
 import zxingcpp
 
+# pdfium is not thread-safe: every use of it in the pipeline holds this lock (a run uses 8 threads).
+PDFIUM_LOCK = threading.RLock()
+CACHE = Path("cache/qr")
 MAX_PAYLOAD = 997  # the QR-bill standard caps the payload at 997 characters
 
 
@@ -48,15 +55,40 @@ def parse(payload: str) -> QrBill | None:
                   message=lines[29])
 
 
-def find(pdf: pdfium.PdfDocument) -> QrBill | None:
-    """The first valid QR-bill on any page, trying a few render scales."""
+def payloads(pdf: pdfium.PdfDocument) -> list[str]:
+    """Every QR payload on the pages that parses as a QR-bill, trying a few render scales."""
+    found: list[str] = []
     for page in pdf:
         for scale in (2, 3, 4):
-            for code in zxingcpp.read_barcodes(page.render(scale=scale).to_pil()):
-                bill = parse(code.text)
-                if bill:
-                    return bill
-    return None
+            with PDFIUM_LOCK:
+                image = page.render(scale=scale).to_pil()
+            for code in zxingcpp.read_barcodes(image):
+                if parse(code.text) and code.text not in found:
+                    found.append(code.text)
+            if found:
+                return found
+    return found
+
+
+def find(pdf: pdfium.PdfDocument) -> QrBill | None:
+    """The first valid QR-bill on any page."""
+    found = payloads(pdf)
+    return parse(found[0]) if found else None
+
+
+def find_file(pdf_path: Path) -> QrBill | None:
+    """find() for a file, cached on disk by the file's content, like the OCR text."""
+    key = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    cached = CACHE / f"{key}.json"
+    if cached.exists():
+        found = json.loads(cached.read_text())["payloads"]
+    else:
+        with PDFIUM_LOCK:
+            pdf = pdfium.PdfDocument(str(pdf_path))
+        found = payloads(pdf)
+        CACHE.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps({"payloads": found}))
+    return parse(found[0]) if found else None
 
 
 def as_evidence(bill: QrBill) -> str:
