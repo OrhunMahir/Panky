@@ -155,9 +155,9 @@ def parsed(content: str) -> tuple[dict, str | None]:
 
 
 def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: list[str],
-        model: str | None = None) -> dict:
+        model: str | None = None, *, alternate_text: str | None = None) -> dict:
     """Read the fields behind the reasons again; the record for raw["_reread"]."""
-    second = ocr.view_text(pdf)
+    second = ocr.view_text(pdf) if alternate_text is None else alternate_text
     model = model or route()[1]
     keys = sorted({key for reason in reasons for key in READING[reason]})
     answers, fields = {}, {}
