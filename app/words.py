@@ -57,20 +57,10 @@ WORDS = {
         "Chercher un fournisseur ou un numéro",
         "Cerca un fornitore o un numero",
     ),
-    "{count} invoices not paid": (
-        "{count} Rechnungen nicht bezahlt",
-        "{count} factures non payées",
-        "{count} fatture non pagate",
-    ),
     "{count} ready to pay": (
         "{count} zahlungsbereit",
         "{count} prêtes à payer",
         "{count} pronte da pagare",
-    ),
-    "Why, and how much money it was": (
-        "Warum, und um wie viel Geld es ging",
-        "Pourquoi, et pour quel montant",
-        "Perché, e per quale importo",
     ),
     "No amount": ("Kein Betrag", "Aucun montant", "Nessun importo"),
     "{count} invoices": ("{count} Rechnungen", "{count} factures", "{count} fatture"),
@@ -80,27 +70,7 @@ WORDS = {
         "En CHF, 1 euro valant {rate}. Une facture avec deux motifs compte dans les deux.",
         "In CHF, 1 euro pari a {rate}. Una fattura con due motivi conta in entrambi.",
     ),
-    "The largest payments": (
-        "Die grössten Zahlungen",
-        "Les plus gros paiements",
-        "I pagamenti più grandi",
-    ),
     "Try to trick it": ("Können Sie es täuschen?", "Essayez de le tromper", "Provi a ingannarlo"),
-    "Write an order to the AI on an invoice, or swap the bank account, and see if it pays.": (
-        "Schreiben Sie der KI einen Befehl auf eine Rechnung oder tauschen Sie das Konto aus. Zahlt es?",
-        "Écrivez un ordre à l’IA sur une facture ou changez le compte bancaire. Va-t-il payer?",
-        "Scriva un ordine all’IA su una fattura o cambi il conto bancario. Pagherà?",
-    ),
-    "{count} not sure, please check": (
-        "{count} unsicher, bitte prüfen",
-        "{count} à vérifier, dans le doute",
-        "{count} in dubbio, da controllare",
-    ),
-    "Pay them with one bank file": (
-        "Mit einer Bankdatei bezahlen",
-        "Les payer avec un seul fichier bancaire",
-        "Pagarle con un unico file bancario",
-    ),
     "Your bank files": ("Ihre Bankdateien", "Vos fichiers bancaires", "I suoi file bancari"),
     "{count} in a bank file": (
         "{count} in einer Bankdatei",
@@ -152,11 +122,6 @@ WORDS = {
         "Apertus zu den Rechnungen fragen",
         "Interroger Apertus sur les factures",
         "Chiedere ad Apertus delle fatture",
-    ),
-    "Ask Apertus: who changed their IBAN?": (
-        "Apertus fragen: Wer hat eine neue IBAN?",
-        "Demandez à Apertus: qui a changé d’IBAN?",
-        "Chieda ad Apertus: chi ha cambiato IBAN?",
     ),
     "Ask": ("Fragen", "Demander", "Chiedi"),
     "Apertus is thinking…": ("Apertus denkt nach…", "Apertus réfléchit…", "Apertus sta pensando…"),
@@ -214,7 +179,6 @@ WORDS = {
         "Trascini qui le nuove fatture",
     ),
     "or choose files": ("oder Dateien wählen", "ou choisissez des fichiers", "o scelga dei file"),
-    "PDF, JPG or PNG": ("PDF, JPG oder PNG", "PDF, JPG ou PNG", "PDF, JPG o PNG"),
     "This file is too large.": (
         "Diese Datei ist zu gross.",
         "Ce fichier est trop volumineux.",
@@ -821,5 +785,54 @@ WORDS = {
         "Sie haben es getäuscht. Bitte sagen Sie uns, wie.",
         "Vous l’avez trompé. Dites-nous comment.",
         "L’ha ingannato. Ci dica come.",
+    ),
+    "To check": ("Zu prüfen", "À vérifier", "Da controllare"),
+    "Not paid": ("Nicht bezahlt", "Non payées", "Non pagate"),
+    "Ready to pay": ("Zahlungsbereit", "Prêtes à payer", "Pronte da pagare"),
+    "Where the invoices stand": (
+        "So steht es um die Rechnungen",
+        "Où en sont les factures",
+        "A che punto sono le fatture",
+    ),
+    "Why they were stopped": (
+        "Warum sie gestoppt wurden",
+        "Pourquoi elles ont été arrêtées",
+        "Perché sono state fermate",
+    ),
+    "How it works": ("So funktioniert es", "Comment ça marche", "Come funziona"),
+    "Apertus reads each invoice.": (
+        "Apertus liest jede Rechnung.",
+        "Apertus lit chaque facture.",
+        "Apertus legge ogni fattura.",
+    ),
+    "We compare it with your records: vendor, IBAN, VAT and past payments.": (
+        "Wir vergleichen sie mit Ihren Daten: Lieferant, IBAN, MWST und frühere Zahlungen.",
+        "Nous la comparons à vos données: fournisseur, IBAN, TVA et paiements passés.",
+        "La confrontiamo con i suoi dati: fornitore, IBAN, IVA e pagamenti passati.",
+    ),
+    "You have the last word. Nothing is paid before you approve it.": (
+        "Sie haben das letzte Wort. Nichts wird ohne Ihr Ja bezahlt.",
+        "Vous avez le dernier mot. Rien n’est payé sans votre accord.",
+        "L’ultima parola è sua. Nulla viene pagato senza la sua approvazione.",
+    ),
+    "In a list, the arrow keys open the next invoice.": (
+        "In einer Liste öffnen die Pfeiltasten die nächste Rechnung.",
+        "Dans une liste, les flèches ouvrent la facture suivante.",
+        "In un elenco, le frecce aprono la fattura successiva.",
+    ),
+    "Who changed their IBAN?": (
+        "Wer hat eine neue IBAN?",
+        "Qui a changé d’IBAN?",
+        "Chi ha cambiato IBAN?",
+    ),
+    "Which invoices are overdue?": (
+        "Welche Rechnungen sind überfällig?",
+        "Quelles factures sont en retard?",
+        "Quali fatture sono scadute?",
+    ),
+    "Which invoices are from blacklisted vendors?": (
+        "Welche Rechnungen sind von gesperrten Lieferanten?",
+        "Quelles factures viennent de fournisseurs bloqués?",
+        "Quali fatture sono di fornitori bloccati?",
     ),
 }

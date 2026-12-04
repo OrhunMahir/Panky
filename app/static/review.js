@@ -36,11 +36,13 @@ function show(place) {
 // Also called from inside the invoice, when an arrow key is pressed there.
 window.step = (by) => show(current + by);
 
-// Called from inside the invoice once the worker has decided on it: load the list again without it.
-window.decided = () => {
-  const after = rows[current + 1] ?? rows[current - 1];
-  history.replaceState(null, "", after ? `#${after.id}` : location.pathname + location.search);
-  location.reload();
+// Called from inside the invoice once the worker has decided on it: it leaves the list, and the next one opens.
+window.decided = async () => {
+  const after = (rows[current + 1] ?? rows[current - 1])?.id;
+  opened = "";
+  await updateList();
+  clearTimeout(soonShown);
+  show(Math.max(0, rows.findIndex((row) => row.id === after)));
 };
 
 document.querySelector(".list").addEventListener("click", (event) => {
@@ -58,7 +60,10 @@ if (filter) window.updateList = async (typed = false) => {
   const answer = await fetch(address).catch(() => null);
   const page = answer?.ok && (await answer.text());
   if (!page || search !== searches) return; // another letter was typed since
-  const found = new DOMParser().parseFromString(page, "text/html").querySelector(".filter");
+  const all = new DOMParser().parseFromString(page, "text/html");
+  const found = all.querySelector(".filter");
+  moveBar(all);
+  if (filter.why && found.why) filter.why.innerHTML = found.why.innerHTML; // the numbers changed
   while (filter.nextSibling) filter.nextSibling.remove();
   while (found.nextSibling) filter.parentNode.append(found.nextSibling);
   rows = findRows();

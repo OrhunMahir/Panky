@@ -1,0 +1,161 @@
+/* How the site looks: pale harbour blue, with sage for ready to pay, honey for to check and apricot for not
+   paid. style.css has the arrangement of the pages. */
+@font-face { font-family: "Albert Sans"; src: url("fonts/albert-sans-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Albert Sans"; src: url("fonts/albert-sans-latin-ext.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF, U+20A0-20AB; }
+:root {
+  --ground: #f5f8fc; --panel: #fff; --mist: #e9f0f9; --line: #dbe4f0; --edge-line: #b3c5dd;
+  --ink: #1c2c4a; --faded: #54657f; --navy: #2b57a0; --deep: #20437d; --navy-soft: #b3c5dd;
+  --stop: #a03d25; --stop-soft: #fce9e2; --bar: #efa78f; --pay: #1c6a55; --pay-soft: #dcefe8;
+  --unsure: #7d5500; --marker: #ffe07a; --round: 0.6rem; --side: 8.2rem;
+  color: var(--ink); background: var(--ground); accent-color: var(--navy); scrollbar-color: var(--edge-line) transparent;
+  font-family: "Albert Sans", "Segoe UI", sans-serif;
+}
+.ready { --part: #b4dccd; --on-part: #0e4a3a; --soft: #e7f4ef; }
+.unsure { --part: #f7dd9c; --on-part: #5d4000; --soft: #fdf5e0; }
+.stopped { --part: #f6bfab; --on-part: #74260f; --soft: #fdf0eb; }
+:focus-visible { outline-color: var(--navy); }
+.icon { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+h1, h2 { text-wrap: balance; }
+
+.band { background: var(--panel); color: var(--ink); border-bottom: 1px solid var(--line); }
+.band input { background: var(--mist); }
+.band input:focus { outline: 2px solid var(--navy); }
+.band input::placeholder, .steps span { color: var(--faded); }
+.back:hover, .steps :is(a, button):not(:disabled):hover { background: var(--mist); }
+.found { background: var(--panel); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
+.people button, .languages button { color: var(--faded); }
+.people button:hover, .languages button:hover { color: var(--ink); }
+.people [aria-pressed="true"], .people [aria-pressed="true"]:hover, .languages button[aria-pressed="true"] { background: var(--mist); color: var(--navy); }
+
+.go { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; padding: 0.55rem 1.1rem; border: 1px solid var(--edge-line); border-radius: var(--round); background: var(--panel); color: var(--navy); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.go:hover { background: var(--mist); }
+.go.main { border-color: var(--navy); background: var(--navy); color: #fff; }
+.go.main:hover, .buttons .main:hover { background: var(--deep); }
+
+.ask form { padding: 0.35rem; border: 1px solid var(--edge-line); border-radius: var(--round); background: var(--panel); }
+.ask form:focus-within { outline-color: var(--navy); }
+.ask input { padding-inline: 0.9rem; font-size: 1.05rem; }
+.ask button { border-radius: calc(var(--round) - 0.2rem); font-weight: 600; }
+.examples { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin-top: 0.7rem; }
+.examples button { padding: 0.15rem 0; border: 0; background: none; color: var(--navy); font-size: 0.95rem; font-weight: 500; text-align: left; text-decoration: underline; text-decoration-color: var(--edge-line); text-underline-offset: 0.25em; cursor: pointer; }
+.examples button:hover { text-decoration-color: currentColor; }
+.answer { padding: 0; }
+.answer h2 { font-size: 1.25rem; }
+
+.new label { align-items: center; justify-content: center; padding: 1.15rem; border: 1.5px dashed var(--edge-line); border-radius: var(--round); background: none; }
+.new label strong { font-size: 1.05rem; font-weight: 600; }
+.new label:hover { background: var(--mist); }
+.new .icon { color: var(--navy); }
+.new.over .icon { color: #fff; }
+.saved { padding: 0; }
+.saved strong { font-size: 1.15rem; font-weight: 600; letter-spacing: 0; }
+.help summary { padding: 0.35rem 0; font-weight: 600; color: var(--navy); cursor: pointer; }
+.help ol { display: grid; gap: 0.4rem; margin: 0.4rem 0 0.7rem; padding-left: 1.25rem; }
+.help p { color: var(--faded); }
+.more { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; }
+.more a:hover { color: var(--navy); }
+.for-you a { border-radius: var(--round); font-size: 1.05rem; font-weight: 600; }
+
+.chart h2 { margin: 0 0 0.6rem; font-size: 1.05rem; font-weight: 600; }
+.chart a:hover i { background: var(--navy); }
+.tip { background: var(--ink); }
+
+.rows a[aria-current] { background: var(--mist); box-shadow: inset 0 0 0 1px var(--edge-line); }
+.rows a { color: var(--ink); }
+.filter > :not([type="hidden"]), #pay input, .trick label, .trick textarea, .email :is(input:not([type="radio"]), textarea), .why input { border-color: var(--edge-line); border-radius: var(--round); }
+.tag { border-radius: 99px; padding-inline: 0.65rem; background: var(--stop-soft); color: var(--stop); }
+.preview, .pages { background: var(--mist); }
+.page img { box-shadow: 0 1px 2px rgb(0 0 0 / 0.1), 0 8px 24px rgb(0 0 0 / 0.07); }
+.note { background: var(--ink); border-radius: var(--round); }
+.note::before { border-bottom-color: var(--ink); }
+.note small { color: inherit; }
+
+.decision { background: var(--panel); }
+@media (min-width: 761px) { .decision { min-height: calc(100vh - 3.7rem); } .pane .decision { min-height: 100vh; } }
+.verdict { margin: 1.4rem 0 0; padding: 0; background: none; font-size: 1.7rem; }
+.verdict.stopped { color: var(--stop); background: none; }
+.verdict.unsure { color: var(--unsure); background: none; }
+.verdict.ready { color: var(--pay); background: none; }
+.verdict.waiting { color: var(--faded); background: none; }
+.payee { padding: 0.5rem 0 1.1rem; }
+.payee strong { font-size: 1.45rem; font-weight: 600; }
+.reasons button { border-radius: var(--round); color: var(--ink); }
+.original button { color: var(--navy); }
+.buttons > * { border-color: var(--edge-line); border-radius: var(--round); background: var(--panel); }
+.last-word { background: var(--panel); }
+.mark.not-checked circle { fill: var(--faded); }
+.sum strong { font-weight: 600; }
+.payments h2, .history h2 { font-size: 1.1rem; }
+
+/* Main page: one bar with all invoices */
+.stand, .below { max-width: 84rem; margin: 0 auto; padding: 2.5rem var(--edge) 0; }
+.stand h1 { margin-bottom: 1.5rem; font-size: 2.1rem; font-weight: 600; letter-spacing: -0.02em; }
+.stand .for-you { margin-bottom: 1.75rem; }
+.bar { display: flex; gap: 0.4rem; }
+.bar section { flex-basis: 0; min-width: 16rem; }
+.part { display: flex; align-items: end; height: 8.5rem; padding: 0.9rem 1.25rem; background: var(--part); color: var(--on-part); text-decoration: none; transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.part:hover { height: 9.1rem; margin-top: -0.6rem; }
+.part b { font-size: 3.6rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.bar section:first-child .part { border-radius: 1rem 0 0 1rem; }
+.bar section:last-child .part { border-radius: 0 1rem 1rem 0; }
+.bar h2 { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0 0.15rem; color: var(--on-part); font-size: 1.25rem; font-weight: 600; }
+.bar p { min-height: 1.45em; color: var(--faded); font-variant-numeric: tabular-nums; }
+.bar .go { min-width: 13rem; margin-top: 0.9rem; padding: 0.9rem 1.4rem; font-size: 1.2rem; }
+.bar .go .icon { width: 1.75rem; height: 1.75rem; }
+.also { display: block; width: fit-content; margin-top: 0.7rem; color: var(--faded); }
+.also:hover { color: var(--navy); }
+.below { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 4rem; padding-block: 3rem; }
+.below > div { display: grid; gap: 2rem; align-content: start; }
+.new label { background: var(--panel); padding-block: 1.6rem; }
+
+/* The same bar, standing next to the invoices: it changes as they are checked */
+.side { position: fixed; z-index: 1; inset: 3.7rem auto 0 0; display: flex; flex-direction: column; gap: 0.3rem; width: var(--side); padding: 0.6rem 0 0.6rem 0.6rem; }
+.side a { display: flex; flex: 0 1 0; flex-direction: column; justify-content: end; gap: 0.2rem; min-height: 5.2rem; margin-right: 0.6rem; padding: 0.7rem; background: var(--part); color: var(--on-part); font-size: 0.9rem; font-weight: 600; line-height: 1.15; text-decoration: none; transition: flex-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.2s; }
+.side a:hover { margin-right: 0.25rem; }
+.side a[aria-current] { margin-right: 0; }
+.side a:first-child { border-top-left-radius: 1rem; }
+.side a:last-child { border-bottom-left-radius: 1rem; }
+.side b { font-size: 2rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.side b { display: flex; align-items: center; justify-content: space-between; }
+.side .icon { width: 1.5rem; height: 1.5rem; }
+.side ~ main { margin-left: var(--side); }
+/* On the way from the main page to an invoice, the bar stands up. */
+:is(.bar .ready .part, .side .ready) { view-transition-name: ready; }
+:is(.bar .unsure .part, .side .unsure) { view-transition-name: unsure; }
+:is(.bar .stopped .part, .side .stopped) { view-transition-name: stopped; }
+::view-transition-group(*) { animation-duration: 0.4s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(ready), ::view-transition-old(unsure), ::view-transition-old(stopped) { display: none; }
+::view-transition-new(ready), ::view-transition-new(unsure), ::view-transition-new(stopped) { height: 100%; animation: none; }
+
+/* Checking: the values stand left of the invoice, and a line leads to their place on it. */
+.list { background: var(--panel); }
+.split.ready .rows a[aria-current], .split.unsure .rows a[aria-current], .split.stopped .rows a[aria-current] { background: var(--soft); box-shadow: inset 0 0 0 1px var(--part); }
+.split.unsure .tag { background: var(--soft); color: var(--on-part); }
+.desk { grid-template-columns: clamp(18rem, 32%, 23rem) minmax(0, 1fr); }
+.desk .decision { order: -1; border-right: 1px solid var(--line); padding-inline: 1.4rem; }
+.desk .last-word .buttons { flex-wrap: wrap; }
+.desk .last-word .buttons > * { white-space: nowrap; }
+.desk .last-word { margin-inline: -1.4rem; padding-inline: 1.4rem; }
+.wire { position: fixed; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: var(--navy); stroke-width: 2; stroke-linejoin: round; }
+@media (min-width: 901px) {
+  .split:not(.wide) { grid-template-columns: 17.5rem minmax(0, 1fr); }
+}
+@media (min-width: 761px) { .note { display: none; } }
+@media (min-width: 761px) and (max-width: 1100px) { .details { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .desk { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .below { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+  .bar { flex-direction: column; gap: 1.5rem; }
+  .bar section { min-width: 0; }
+  .part, .part:hover { height: 5rem; margin: 0; }
+  .bar section .part { border-radius: 0.8rem !important; }
+  .side { inset: auto 0 0; flex-direction: row; width: auto; padding: 0.4rem; background: var(--panel); border-top: 1px solid var(--line); }
+  .side a, .side a:hover { min-width: 6.5rem; min-height: 0; margin: 0; padding: 0.4rem 0.6rem; border-radius: 0.5rem !important; }
+  .side .icon { display: none; }
+  .side b { font-size: 1.35rem; }
+  .side ~ main { margin: 0 0 5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .part, .side a { transition: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

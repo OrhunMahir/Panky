@@ -14,6 +14,16 @@ function tell({ name, action, about, note, href }) {
   setTimeout(() => link.remove(), 15000);
 }
 
+// The bar next to the invoices: its parts grow and shrink to the new numbers.
+window.moveBar = (page) => {
+  const now = page.querySelectorAll(".side a");
+  document.querySelectorAll(".side a").forEach((part, place) => {
+    part.hidden = now[place].hidden;
+    part.style.flexGrow = now[place].style.flexGrow;
+    part.querySelector("span").textContent = now[place].querySelector("span").textContent;
+  });
+};
+
 async function update() {
   if (window.updateList) return updateList();
   const main = document.querySelector("main[data-live]");
@@ -22,7 +32,9 @@ async function update() {
   if (late) return; // not while somebody is typing
   const answer = await fetch(location.href).catch(() => null);
   const page = answer?.ok && new DOMParser().parseFromString(await answer.text(), "text/html");
-  if (page) main.replaceChildren(...page.querySelector("main").childNodes);
+  if (!page) return;
+  moveBar(page);
+  main.replaceChildren(...page.querySelector("main").childNodes);
 }
 
 document.addEventListener("new-invoices", update);

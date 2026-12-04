@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %}</title>
   <link rel="icon" href="data:,">
-  <link rel="preload" href="/static/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/albert-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v={{ started }}">
+  <link rel="stylesheet" href="/static/look.css?v={{ started }}">
+  {% if not pane %}<style>@view-transition { navigation: auto; }</style>{% endif %}
 </head>
 <body data-seen="{{ seen() }}"{% if pane %} class="pane"{% endif %}>
+{% block side %}{% if not pane %}{% include "side.html" %}{% endif %}{% endblock %}
 {% block body %}{% endblock %}
 {% if not pane %}
 <div class="all-news" role="status"></div>

@@ -134,6 +134,16 @@ def sums(chosen: list[dict]) -> str:
     )
 
 
+def piles() -> list[dict]:
+    """The three parts of the bar: what is ready to pay, what to check and what is not paid."""
+    names = {"ready": t("Ready to pay"), "unsure": t("To check"), "stopped": t("Not paid")}
+    chosen = {show: invoices(show) for show in names}
+    return [
+        {"show": show, "name": names[show], "count": len(found), "sums": sums(found)}
+        for show, found in chosen.items()
+    ]
+
+
 def stopped_by_reason(stopped: list[dict]) -> list[dict]:
     """For each reason, the invoices it stopped and their amounts, the largest first."""
     by_tag = defaultdict(list)
@@ -164,21 +174,14 @@ def time_saved(paid: list[dict]) -> dict | None:
 
 
 def home(request: Request) -> Response:
-    stopped, unsure, ready = invoices("stopped"), invoices("unsure"), invoices("ready")
     context = {
-        "stopped": len(stopped),
-        "stopped_sum": sums(stopped),
-        "unsure": len(unsure),
         "sent": len(invoices("sent")),
-        "reasons": stopped_by_reason(stopped),
+        "reasons": stopped_by_reason(invoices("stopped")),
         "rate": results.EUR_IN_CHF,
         "done": len(invoices("done")),
         "asked": len(invoices("asked")),
         "to_approve": sum(not file.get("approved") for file in payments.made()),
-        "ready": len(ready),
-        "ready_sum": sums(ready),
-        "largest": ready[:8],
-        "saved": time_saved(ready + invoices("sent")),
+        "saved": time_saved(invoices("ready") + invoices("sent")),
     }
     return templates.TemplateResponse(request, "home.html", context)
 
@@ -742,6 +745,7 @@ class InTheirLanguage:
         await self.app(scope, receive, send)
 
 
+templates.env.globals["piles"] = piles
 app = Starlette(
     middleware=[Middleware(InTheirLanguage)],
     routes=[

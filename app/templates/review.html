@@ -12,7 +12,7 @@
   </nav>
   {{ picker(languages, language(), t('Language')) }}
 </header>
-<main class="split">
+<main class="split {{ show }}">
   <div class="list">
     <form class="filter" role="search">
       <input type="hidden" name="show" value="{{ show }}">

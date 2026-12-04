@@ -1,9 +1,4 @@
-/* A navy band over white paper. Colour means something: red stopped, green ready to pay, and
-   highlighter yellow only for what was found on the invoice. */
-@font-face {
-  font-family: "Hanken Grotesk"; src: url("fonts/hanken-grotesk.woff2") format("woff2");
-  font-weight: 100 900; font-display: swap;
-}
+/* How the pages are arranged. look.css has the colours, the main page and the bar next to the invoices. */
 :root {
   --navy: #12235a;
   --navy-soft: #b9c5ea;
@@ -60,8 +55,6 @@ button, input { font: inherit; color: inherit; }
 .people small { display: block; font-size: 0.75rem; font-weight: 400; }
 .people button:hover { color: #fff; }
 .people [aria-pressed="true"], .people [aria-pressed="true"]:hover { background: #fff; color: var(--navy); }
-.to-history { padding: 0.4rem 0.75rem; border-radius: 6px; text-decoration: none; }
-.to-history:hover { background: rgb(255 255 255 / 0.14); }
 
 /* What others did, when it is for this person */
 .all-news { position: fixed; z-index: 5; right: 1.25rem; bottom: 1.25rem; display: grid; gap: 0.6rem; width: min(24rem, calc(100vw - 2.5rem)); }
@@ -75,7 +68,6 @@ button, input { font: inherit; color: inherit; }
 .languages button[aria-pressed="true"] { background: #fff; color: var(--navy); font-weight: 700; }
 
 /* New invoices: can be dropped anywhere on the main page */
-.top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 0.75rem clamp(1rem, 2.5vw, 2.25rem); padding: clamp(1rem, 2.5vw, 2.25rem) var(--edge) 0; }
 .ask form { display: flex; gap: 0.5rem; padding: 0.5rem; border: 2px solid var(--navy); border-radius: 10px; }
 .ask form:focus-within { outline: 3px solid #4d74ff; outline-offset: 2px; }
 .ask input { flex: 1; min-width: 0; padding: 0.55rem clamp(0.75rem, 2.2vw, 1.6rem); border: 0; outline: 0; background: none; font-size: 1.2rem; }
@@ -110,32 +102,10 @@ button, input { font: inherit; color: inherit; }
 .new li.unsure b { color: var(--unsure); }
 .new li.stopped b { color: var(--stop); }
 
-/* Main page: the two piles, under the same red and green as the decisions */
-.home { display: grid; grid-template-columns: 3fr 2fr; gap: clamp(1rem, 2.5vw, 2.25rem); padding: clamp(1rem, 2.5vw, 2.25rem) var(--edge); }
-.home h2 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 650; }
+/* Main page */
 .for-you { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .for-you a { flex: 1; padding: 0.95rem clamp(1.25rem, 2.6vw, 2.25rem); border-radius: 10px; background: var(--marker); font-size: 1.2rem; font-weight: 650; text-decoration: none; }
 .for-you a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
-.door { display: block; padding: clamp(1.25rem, 2.6vw, 2.25rem); border-radius: 10px; color: #fff; text-decoration: none; }
-.door.stopped { background: var(--stop); }
-.door.ready { background: var(--pay); }
-.door:hover strong { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.12em; }
-.door strong { display: block; font-size: clamp(1.7rem, 3.7vw, 3.3rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
-.door span { display: block; margin-top: 0.7rem; font-size: 1.1rem; }
-.next-door { display: block; margin-top: 0.75rem; padding: 0.95rem clamp(1.25rem, 2.6vw, 2.25rem); border-radius: 10px; font-size: 1.2rem; font-weight: 650; text-decoration: none; }
-.next-door.unsure { background: var(--unsure); color: #fff; }
-.next-door.pay { background: var(--pay-soft); color: #075c3f; }
-.next-door:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
-.done { display: inline-block; padding: 0.9rem 0.25rem 0; }
-.largest, .home .chart { padding: 1.6rem 0.25rem 0; }
-.largest ol { margin: 0; padding: 0; list-style: none; }
-.largest a { display: flex; justify-content: space-between; gap: 1rem; padding: 0.62rem 0; border-top: 1px solid var(--line); text-decoration: none; }
-.largest a:hover span:first-child { text-decoration: underline; text-underline-offset: 0.2em; }
-.largest span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-
-.dare { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.5rem; padding: 1.25rem clamp(1.25rem, 2.6vw, 2.25rem); border-radius: 10px; background: var(--navy); color: #fff; text-decoration: none; }
-.dare strong { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.015em; }
-.dare:hover strong { text-decoration: underline; text-underline-offset: 0.15em; }
 
 /* Payments: what is paid now, and the files made before */
 .payments { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(1.5rem, 5vw, 5rem); max-width: 78rem; padding: clamp(1.25rem, 3vw, 2.5rem) var(--edge); }
@@ -301,13 +271,15 @@ button, input { font: inherit; color: inherit; }
 .pane .decision { top: 0; max-height: 100vh; }
 .pane .pages { min-height: 100vh; }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .desk { grid-template-columns: 1fr; }
-  .decision, .pane .decision { position: static; max-height: none; order: -1; }
-  .home, .split, .payments, .top { grid-template-columns: 1fr; height: auto; }
+  .decision, .pane .decision { position: static; max-height: none; }
+  .last-word { bottom: 0; }
+}
+@media (max-width: 900px) {
+  .split, .payments { grid-template-columns: 1fr; height: auto; }
   .preview, .band:has(+ .split) .steps { display: none; }
   .band.stays .title { font-size: 0.95rem; }
-  .last-word { bottom: 0; }
   .steps { gap: 0; }
   .steps :is(a, button) { padding-inline: 0.5rem; }
   .chart a { grid-template-columns: 9.6rem 1fr; }
