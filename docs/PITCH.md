@@ -1,0 +1,59 @@
+# Pitch skeleton (max 10 slides): the team finishes it together
+
+Draft by Batu, based on `docs/REPORT.md`, `docs/BUSINESS_VALUE.md` and `docs/B6_unexplained_not_pay.md`.
+Every number comes from `eval/runs.csv` with its commit. [R] = refresh with the final run before Sat 12:00.
+Current numbers: dev 0.931 / holdout 0.885 (d2c6519, Apertus 8B), Kaggle public 0.796 (first version).
+
+## Slides
+
+| # | Title | 2–3 bullets | Number / demo on the slide | Who [team decides] |
+|---|---|---|---|---|
+| 1 | **Panky: to pay, or not to pay** | Every invoice a company pays was read by a person first. · Apertus reads, code decides, and every decision comes with its reason. | Team names, Apertus + Artificialy logos | |
+| 2 | **The problem costs money twice** | Reading costs time: about CHF 9 and 9 minutes per invoice by hand. · Fraud gets in at the same step: "our bank details have changed". | **USD 90,000** median loss per billing fraud, found after **12 months** (ACFE 2026); 3 in 4 firms hit by BEC (AFP 2026); Swiss CEO-fraud reports **+35%** (NCSC 2025) | |
+| 3 | **The clerk left and took the rulebook** | 600 invoices: DE/FR/IT/EN, clean PDFs, scans, phone photos; 90% have no text layer. · We have 400 past decisions and a partial database. | Three example invoices side by side (clean PDF, B/W scan, blurry photo) | |
+| 4 | **How Panky works** | Open-source OCR and the Swiss QR-bill are evidence; Apertus v1.5 fills every field. · Code checks: check digits, sums, the vendor master. · A failed check makes Apertus read again; it never guesses. | Pipeline diagram from REPORT §2 | |
+| 5 | **Demo** | One clean invoice → pay. · One fraud → not_pay, "IBAN differs from the one on file". · One hidden instruction → not_pay, flagged as an injection attempt. | **Live demo or video** (U1 app): fields on the right, reason in one line | |
+| 6 | **The clerk's handbook, rebuilt from 400 decisions** | Unknown supplier · missing field · blacklist · already paid · IBAN ≠ file · bad check digit · amounts don't add up. · Not a reason: a typo in the supplier's name. | On correct fields the rules plus the two B6 fixes (UID-only lookup, net = sum of VAT bases) explain **174 of 174** dev refusals with **0** wrong refusals [R: confirm with `make eval` after Julien's change] | |
+| 7 | **How we know it works** | Tuned on 300 invoices, confirmed on 100 we never tuned on. · Every change logged with commit and model. | Score chart: **0.24** (Apertus alone) → 0.837 (v1) → **0.931** dev / **0.885** holdout [R]; extraction **0.98**. Also say what didn't help: 70B, duplicate tolerance | |
+| 8 | **Safe by design** | Apertus only reads; code decides, so invoice text can't order a payment. · QR parsed strictly; injection text is a fraud signal; CSV formulas neutralised. · Runs on premise or air-gapped, no closed API. | Red-team set: **[R] decisions changed: 0 of n** | |
+| 9 | **What it's worth** | 20,000 invoices a year (assumption on the slide). · A human reads 1 invoice in 11. | **CHF 125,000–145,000** and 2,100–2,400 clerk hours a year; **86%** of bad invoices stopped with a reason (holdout) [R] | |
+| 10 | **Panky** | Apertus reads, the rules decide, and every decision comes with its reason. · Next: HOLD queue for humans, onboarding flow for new suppliers. | Repo link, QR code to the repo | |
+
+## 7-minute version (all 10 slides)
+
+| Slide | Time | Notes |
+|---|---|---|
+| 1 Title | 0:15 | One sentence, no numbers |
+| 2 Problem | 0:40 | Pause after "ninety thousand dollars" |
+| 3 Data | 0:30 | Show the photo, not the clean PDF |
+| 4 Pipeline | 0:50 | "Apertus extracts every field" (Kaggle rule 6a(i)) |
+| 5 Demo | 1:45 | Three invoices; point at the reason line each time |
+| 6 Handbook | 0:40 | Say the rules in clerk language |
+| 7 Evaluation | 0:50 | Dev vs holdout gap is small; name one negative result |
+| 8 Security | 0:35 | Injection test result |
+| 9 Value | 0:25 | Assumptions are written on the slide |
+| 10 Close | 0:10 | The one-line close |
+| | **7:00** | |
+
+## 5-minute version (8 slides: drop 3, merge 6 into 7)
+
+| Slide | Time | Notes |
+|---|---|---|
+| 1 Title | 0:10 | |
+| 2 Problem | 0:30 | Mention the clerk who left here (replaces slide 3) |
+| 4 Pipeline | 0:40 | |
+| 5 Demo | 1:30 | Clean pay + fraud caught; injection only if time allows |
+| 7 Evaluation (+ one line of handbook) | 0:50 | "Seven rules a finance person recognises; tuned on 300, confirmed on 100" |
+| 8 Security | 0:30 | |
+| 9 Value | 0:25 | |
+| 10 Close | 0:10 | |
+| | **4:45** | 15 s buffer |
+
+## Questions the jury will ask (short answers in `pitch/speaker_pack.md`)
+
+- "You still pay 17 bad invoices on dev." [R] 8 are fixed by the UID-only lookup (B6); the rest are reading errors.
+  In production these go to a HOLD queue.
+- "Is that Apertus or regex?" Apertus extracts every field; QR, regex and the database only check.
+- "Why not let Apertus decide?" An auditor needs "IBAN differs from file", not a model's feeling, and code can't
+  be talked into paying.
+- "Why 8B and not 70B?" Measured: 70B is not better on dev and about 1.6× slower per invoice (ADR 0001).
