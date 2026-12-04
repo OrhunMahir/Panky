@@ -1,0 +1,20 @@
+Dev errors in /private/tmp/claude-501/s/423566833281/scratchpad/panky-ocr/runs/ocr_train.csv (300 dev invoices):
+
+| Invoice | Format | Field | Truth | Predicted |
+|---|---|---|---|---|
+| doc-1a672882f85f | image | due_on | 2026-03-27 | 2026-04-25 |
+| doc-36ebc6c52d7c | image | number | 0021/2025 | C74556 |
+| doc-3c7920f2fa82 | image | subtotal | 13412.7 | 13288.95 |
+| doc-50cf520a84da | image | issuer.address.city | Ecublens VD | Ecublens |
+| doc-78c1088ab234 | image | due_on | 2025-10-27 | 2025-10-17 |
+| doc-78c1088ab234 | image | issued_on | 2025-10-17 | 2025-10-05 |
+| doc-7abadb98b0d4 | image | issued_on | 2026-03-17 | 2026-03-09 |
+| doc-9dda9d507640 | image | subtotal | 18840.0 | 1526.04 |
+| doc-aa17a1933033 | image | issuer.address.city | Urdofr | Urdorf |
+| doc-c4355fa09866 | image | issued_on | 2024-09-17 | 2024-09-16 |
+| doc-c73c9b743a13 | image | subtotal | 49233.38 | 49017.38 |
+
+Wrong per field: {'subtotal': 3, 'issued_on': 3, 'due_on': 2, 'issuer.address.city': 2, 'number': 1}
+Wrong fields per format: {'image': 11}
+Decisions: all right
+Ignored 100 predictions outside dev (holdout invoices are never listed).
