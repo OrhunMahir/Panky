@@ -80,6 +80,7 @@ h1, h2 { text-wrap: balance; }
 .payee { padding: 0.5rem 0 1.1rem; }
 .payee strong { font-size: 1.45rem; font-weight: 600; }
 .reasons button { border-radius: var(--round); color: var(--ink); }
+.original { display: grid; justify-items: start; }
 .original button { color: var(--navy); }
 .buttons > * { border-color: var(--edge-line); border-radius: var(--round); background: var(--panel); }
 .last-word { background: var(--panel); }
