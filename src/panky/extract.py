@@ -108,17 +108,31 @@ def normalize_number(text: str | None) -> str | None:
     return NUMBER_PREFIX.sub("", text).strip() or None if text else None
 
 
+AMOUNT_TOKEN = re.compile(r"\d(?:[\d'’ ]|[.,](?=\d))*(?:[.,]\d{1,2}|[.,]–|[.,]-)?")
+
+
 def parse_amount(text: str | None) -> float | None:
-    """'Fr. 66'847.31', '1.234,50 €', '66 847.31' -> float."""
+    """'Fr. 66'847.31', '1.234,50 €', '66 847.31', '22'731.-', 'Total CHF 3'550.-' -> float.
+
+    Takes the last number in the text (a label or a VAT rate may come first); an OCR 'l' or 'I' between
+    digits is a 1, an 'O' between digits a 0.
+    """
     if not text:
         return None
-    s = re.sub(r"[^\d.,'’\s-]", "", text).strip()
+    text = re.sub(r"(?<=\d)[lI](?=[\d'’.,])|(?<=[\d'’])[lI](?=\d)", "1", text)
+    text = re.sub(r"(?<=\d)O(?=[\d'’.,])|(?<=[\d'’.,])O(?=\d)", "0", text)
+    tokens = AMOUNT_TOKEN.findall(text)
+    if not tokens:
+        return None
+    s = re.sub(r"[.,][-–]$", "", tokens[-1].strip())
     s = re.sub(r"['’\s]", "", s).strip(".,")
     if "," in s and "." in s:
         s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
     elif "," in s:
         head, _, tail = s.rpartition(",")
         s = head.replace(",", "") + "." + tail if len(tail) == 2 else s.replace(",", "")
+    elif s.count(".") > 1 or re.fullmatch(r"\d{1,3}\.\d{3}", s):
+        s = s.replace(".", "")
     try:
         return round(float(s), 2)
     except ValueError:
