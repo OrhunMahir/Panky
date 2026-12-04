@@ -1,5 +1,8 @@
 # Reality check: are we overfitting?
 
+> **Update (Fri 4 Dec, 13:35):** Flag 1 is done: decide v11 (PR #26) removed the usual-IBAN batch rule; removing it
+> changes 0 of 1,000 real decisions. Final numbers: `main` 9b22ad8, dev 0.975 / holdout 0.977, Kaggle public 0.94656.
+
 Owner: Batu (Stream D). Fri 4 Dec 2026, code at `origin/main` `8abee64`, read-only (no `src/` change).
 Data: true fields of the 400 train invoices, the committed OCR text of all 600 invoices (`cache/ocr/`),
 `eval/labels.csv` (language, format), `eval/dev_predictions_9a877a0_70b.csv`. No test labels exist, no test invoice was answered by hand.

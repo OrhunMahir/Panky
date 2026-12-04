@@ -26,10 +26,10 @@ VAT_RATES = (0.081, 0.026, 0.038)
 # Every true invoice number on dev has one of these shapes (296/296). A reading without one is another
 # number (customer, delivery note, amount): it is not written, but never refuses an invoice on its own.
 INVOICE_NUMBER = re.compile(r"\d{4}/\d{4}|\d{4}-\d{4}|\d{5}")
-# not glued to a letter: C74556 or K-66285 is a customer code, not an invoice number
-NUMBER_ON_PAGE = re.compile(r"(?<![\w/-])(\d{4}/\d{4}|\d{4}-\d{4}|\d{5})(?![\d/-])")
+# not glued to a letter (C74556 or K-66285 is a customer code), not the whole part of an amount (15314.53)
+NUMBER_ON_PAGE = re.compile(r"(?<![\w/-])(\d{4}/\d{4}|\d{4}-\d{4}|\d{5})(?![\d/-]|[.,]\d)")
 INVOICE_LABEL = re.compile(
-    r"rechnung(?:snummer|s-nr\.?|\s*nr\.?|\s*n[or°]\.?)?|re\.?-?nr\.?|faktura(?:-?nr\.?)?|beleg-?nr\.?"
+    r"rechnung(?:snummer|s-nr\.?|\s*nr\.?|\s*n[or°]\.?)?|\bre\.?-?nr\.?|\bfaktura(?:-?nr\.?)?(?![a-z])|\bbeleg-?nr\.?"
     r"|facture(?:\s*n[o°]\.?)?|n[o°]\.?\s*(?:de\s*)?facture"
     r"|fattura(?:\s*n[or°]?\.?)?|numero\s*(?:di\s*)?fattura|invoice(?:\s*(?:no\.?|number|nr\.?|#))?|tax invoice",
     re.IGNORECASE,
@@ -147,7 +147,8 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
 
 def printed_invoice_numbers(text: str) -> set[str]:
     """Numbers with an invoice number's shape printed right after an invoice-number label, or, when
-    the label's line has none, in the label's column of the next line (a header row, then values)."""
+    the label's line has none, in the label's column of the next line (a title or header line, then
+    its values; columns are runs of 2+ spaces)."""
     found = set()
     lines = text.splitlines()
     for at, line in enumerate(lines):
@@ -171,15 +172,11 @@ def printed_invoice_numbers(text: str) -> set[str]:
 def invoice_number(number: str | None, text: str = "") -> str | None:
     """The invoice number, checked. A reading with an invoice number's shape is kept. Otherwise the
     model took another number (customer, delivery note, an amount, 4 of 5 dev false pays): take the
-    shape inside the reading that the page also prints, else the one number printed at an
-    invoice-number label, else a 4/4 or 4-4 shape inside the reading, else none when the page
-    labels no invoice number."""
+    one number printed at an invoice-number label, else a 4/4 or 4-4 shape inside the reading, else
+    none when the page labels no invoice number."""
     number = (number or "").strip()
     if INVOICE_NUMBER.fullmatch(number):
         return number
-    standalone = set(NUMBER_ON_PAGE.findall(text)) if text else set()
-    if len(also_printed := set(INVOICE_NUMBER.findall(number)) & standalone) == 1:
-        return also_printed.pop()  # e.g. a garbled reading that ends in the printed number 00097
     labelled = printed_invoice_numbers(text) if text else set()
     if len(labelled) == 1:
         return labelled.pop()
