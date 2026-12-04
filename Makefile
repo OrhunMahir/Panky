@@ -36,8 +36,9 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce
+.PHONY: install-ocr reproduce-second replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce
 FINAL ?= submissions/final_test_ocr2.csv
+SECOND ?= submissions/candidate_tilt_second_opinion_test.csv
 SPLIT ?= dev
 CHANGE ?=
 RUN_SECONDS ?=
@@ -57,6 +58,13 @@ reproduce: # rerun test from the committed caches, model server unreachable; com
 	@mkdir -p runs
 	LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/reproduce_test.csv
 	@cmp runs/reproduce_test.csv $(FINAL) && echo "identical to $(FINAL)" && shasum -a 256 runs/reproduce_test.csv
+
+reproduce-second: # rule 7d for a file made of two runs: test from the committed caches with the rows as read and with rows along the tilt (PANKY_ROWS=level), combined by panky.second_opinion; compare with SECOND byte for byte
+	@mkdir -p runs
+	LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/reproduce_first.csv
+	PANKY_ROWS=level LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/reproduce_second.csv
+	uv run python -m panky.second_opinion runs/reproduce_first.csv runs/reproduce_second.csv --out runs/reproduce_second_opinion.csv
+	@cmp runs/reproduce_second_opinion.csv $(SECOND) && echo "identical to $(SECOND)" && shasum -a 256 runs/reproduce_second_opinion.csv
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv; FROM=train|test|degraded for an old DETAIL
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)" $(if $(FROM),--split $(FROM))
