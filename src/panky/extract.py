@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -423,6 +424,37 @@ def signals(raw: dict, text: str, page: str, bill: qr.QrBill | None = None) -> l
     return guard.reasons(injected) + forged
 
 
+_VAT_WORD = r"(?:vat|mwst|ust|tva|iva|taxes?|steuern?)\.?"
+NET_LABEL = re.compile(  # the line of the net total, as the OCR text prints it lowercased and without accents
+    r"total[e]?\s+(?:excl|exkl|escl|ohne|hors|sans|senza|before|avant|vor)\.?\s*" + _VAT_WORD
+    + r"|(?:total|montant)\s+h\.?t\.?(?![a-z])|montant\s+(?:hors\s+" + _VAT_WORD + r"|net)"
+    r"|net\s+(?:total|amount)|total[e]?\s+net(?:to)?(?![a-z])|netto\s*(?:total|betrag|summe)|importo\s+netto"
+    r"|sous[\s-]?total|sub[\s-]?total[e]?|zwischen(?:summe|total)|(?:totale\s+)?imponibile")
+_AFTER_LABEL = re.compile(r"\s*:?\s*(?:chf|eur|sfr\.?|fr\.?|€)?\s*(" + AMOUNT_TOKEN.pattern + r")(?!\s?%)")
+
+
+def labelled_net(text: str) -> tuple[float, str] | None:
+    """The net total a page prints right after its label ('Total exkl. MWST 3'673.-'), with that label.
+
+    None when no such line is printed or the labelled lines give different amounts. A table heading
+    ('Net amount   VAT amount') has no amount right after the label and is not taken; a label after a VAT
+    rate on its line ('2.6 %   net amount   191.88') is the base of that rate and is not taken either.
+    """
+    found = {}
+    for line in text.splitlines():
+        plain = unicodedata.normalize("NFKD", line).encode("ascii", "ignore").decode().lower()
+        for label in NET_LABEL.finditer(plain):
+            if re.search(r"\d\s?%", plain[: label.start()]):
+                continue
+            amount = _AFTER_LABEL.match(plain, label.end())
+            value = parse_amount(amount.group(1)) if amount else None
+            if value:
+                found.setdefault(value, label.group().strip())
+    if len(found) != 1:
+        return None
+    return next(iter(found.items()))
+
+
 def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[str, tuple[str, str | None]]:
     """Per raw key: (the value the check against the printed page would write, what Apertus read).
 
@@ -442,19 +474,29 @@ def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[
                               ("subtotal", extraction.subtotal, found.subtotal)):
         if theirs is not None and theirs != mine:
             proposals[key] = (f"{theirs:.2f}", raw.get(key))
+    net = labelled_net(text)
+    if net is not None and extraction.subtotal is not None and abs(net[0] - extraction.subtotal) > 0.005:
+        proposals["subtotal"] = (f"{net[0]:.2f}", raw.get("subtotal"))  # Apertus took another amount for the net total
     return {key: (page, str(read) if read not in (None, "") else None) for key, (page, read) in proposals.items()}
 
 
-def candidate_facts(key: str, value: str, text: str, total: float | None = None) -> str:
-    """What code can say about a candidate value: the lines that print it, its check digits, the VAT it implies."""
-    lines = [line.strip()[:160] for line in text.splitlines() if flat(value) in flat(line)][:2]
-    facts = [f"printed on the line: {' / '.join(lines)}" if lines else "not printed in the text in this form"]
+def candidate_facts(key: str, value: str, text: str) -> str:
+    """What code can say about a candidate value: the lines that print it, its check digits, the net total's label."""
+    if key in ("total", "subtotal"):
+        amount = parse_amount(value)
+        lines = [line for line in text.splitlines() if amount in amounts_on_page(line)]
+    else:
+        lines = [line for line in text.splitlines() if flat(value) in flat(line)]
+    shown = " / ".join(line.strip()[:160] for line in lines[:2])
+    facts = [f"printed on the line: {shown}" if lines else "not printed in the text in this form"]
     valid = {"iban": checks.iban_valid, "issuer_uid": checks.uid_valid}.get(key)
     if valid is not None:
         facts.append("its check digits are right" if valid(value) else "its check digits are wrong")
-    net = parse_amount(value) if key == "subtotal" else None
-    if net and total and total >= net:
-        facts.append(f"with the total {total:.2f} the VAT would be {total - net:.2f}, {(total - net) / net:.1%} of it")
+    net = labelled_net(text) if key == "subtotal" else None
+    if net is not None:
+        labelled = abs(net[0] - (parse_amount(value) or 0)) < 0.005
+        facts.append(f"it stands right after the label '{net[1]}'" if labelled
+                     else f"it does not stand after the label '{net[1]}'")
     return "; ".join(facts)
 
 
@@ -463,15 +505,16 @@ def confirm_with_page(extraction: InvoiceExtraction, raw: dict, prompt: str, tex
     """A value that code found on the page enters the answer only when Apertus picks it.
 
     The check of the reading against the printed text (decide.checked) proposes another UID, IBAN, invoice
-    number, total or net amount than Apertus read. Apertus sees both as candidates, each with what code can
-    say about it (candidate_facts), and chooses one of the two, or none; the answer is constrained to these.
+    number, total or net amount than Apertus read, and the line of the net total (labelled_net) may print another
+    net amount. Apertus sees both as candidates, each with what code can say about it (candidate_facts), and
+    chooses one of the two, or none; the answer is constrained to these.
     raw["_page_choice"] records each proposal and the choice: "page" (the proposal is now the reading),
     "read" or "none" (the reading stays).
     """
     choices = {}
     for key, (proposal, read) in page_proposals(extraction, raw, text).items():
         options = [proposal] + ([read] if read and read != proposal else [])
-        listed = "".join(f"- {option} ({candidate_facts(key, option, text, extraction.total)})\n" for option in options)
+        listed = "".join(f"- {option} ({candidate_facts(key, option, text)})\n" for option in options)
         question = (prompt.split("Return JSON")[0]
                     + f"One field is checked again: {key}: {FIELDS[key]}.\n"
                     + ("Two candidates were found for it:\n" if len(options) == 2 else "One candidate was found for it:\n")

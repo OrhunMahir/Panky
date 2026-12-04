@@ -233,11 +233,45 @@ def test_a_candidate_comes_with_what_code_can_say_about_it():
     assert facts("iban", "IT17400050914", CONFIRM_PAGE) == (
         "not printed in the text in this form; its check digits are wrong")
     assert facts("issuer_uid", "CHE-313.358.926", "N° TVA: CHE-313.358.926 TVA").endswith("its check digits are right")
-    page = "Netto   18'840.00\nMwSt 8.1%   1'526.04\nTotal CHF   20'366.04"
-    assert facts("subtotal", "18840.00", page, 20366.04) == (
-        "printed on the line: Netto   18'840.00; with the total 20366.04 the VAT would be 1526.04, 8.1% of it")
-    assert facts("subtotal", "1526.04", page, 20366.04).endswith("the VAT would be 18840.00, 1234.6% of it")
-    assert facts("total", "20366.04", page, 20366.04) == "printed on the line: Total CHF   20'366.04"
+    assert facts("total", "3968.98", NET_PAGE) == "printed on the line: Total CHF   3'968.98"
+    assert facts("subtotal", "3673.00", NET_PAGE) == (
+        "printed on the line: Total exkl. MWST   3'673.-; it stands right after the label 'total exkl. mwst'")
+    assert facts("subtotal", "3'645.00", NET_PAGE) == (
+        "printed on the line: 8.1%   3'645.00   295.25; it does not stand after the label 'total exkl. mwst'")
+
+
+NET_PAGE = "Total exkl. MWST   3'673.-\n8.1%   3'645.00   295.25\n2.6%   28.-   0.73\nTotal CHF   3'968.98"
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    (NET_PAGE, (3673.0, "total exkl. mwst")),
+    ("Imponibile   6'804.-\nIVA al 8.1% su 7'812.-   632.77", (6804.0, "imponibile")),
+    ("Récapitulatif TVA   Total HT   3'262.90", (3262.9, "total ht")),
+    ("Total before VAT   CHF 23'743.00", (23743.0, "total before vat")),
+    ("Sous-total   10'900.00\nMontant hors TVA: 10'900.00 CHF", (10900.0, "sous-total")),
+    ("Tax rate   Net amount   VAT amount   VAT amount   919.96", None),  # a table heading
+    ("VAT %   2.6 %   Net amount   191.88   4.99", None),  # the base of one rate
+    ("Zwischensumme   100.00\nTotal netto   90.00", None),  # two net amounts: no single one to propose
+    ("Nettoyage des vitres   12.00   58.50   702.00\nTotal CHF 702.00", None),
+])
+def test_the_net_total_is_the_amount_right_after_its_label(text, found):
+    assert extract.labelled_net(text) == found
+
+
+def test_the_labelled_net_total_is_proposed_when_apertus_read_another_amount(monkeypatch):
+    def chat(messages, model=None, schema=None, max_tokens=0):
+        assert schema["properties"]["value"]["enum"] == ["3673.00", "3'645.00", None]
+        return json.dumps({"value": "3673.00"})
+
+    monkeypatch.setattr(extract, "chat", chat)
+    raw = _raw(subtotal="3'645.00", total="3'968.98")  # the base of the 8.1% rate, read as the net total
+    x, raw = extract.confirm_with_page(extract.to_extraction(raw), raw, PAGE_PROMPT, NET_PAGE, None)
+    assert x.subtotal == 3673.0
+    assert raw["_page_choice"]["subtotal"] == {"read": "3'645.00", "page": "3673.00", "chosen": "page"}
+    # read right: nothing to ask
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: pytest.fail("no question expected"))
+    raw = _raw(subtotal="3'673.-", total="3'968.98")
+    assert "subtotal" not in extract.page_proposals(extract.to_extraction(raw), raw, NET_PAGE)
 
 
 def test_apertus_keeps_its_reading_against_the_page_value(monkeypatch):
