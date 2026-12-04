@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from panky.decide import Records, corrected, decide_all
-from panky.extract import to_extraction
+from panky.extract import kept, to_extraction
 from panky.ocr import document_text
 
 from .common import DATA_DIR
@@ -41,7 +41,9 @@ def replay(detail: Path, out: Path, records: Records | None = None, text=documen
         table.append(
             {
                 "id": row["id"],
-                "extraction": corrected(reading, page).model_dump_json() if reading else "{}",
+                "extraction": corrected(reading, page, keep=kept(row["raw"])).model_dump_json()
+                if reading
+                else "{}",
                 "disposition": "not_pay" if reasons or signals else disposition,
             }
         )
