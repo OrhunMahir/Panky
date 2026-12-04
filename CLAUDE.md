@@ -4,6 +4,9 @@ Read each invoice of Elsinore Research AG (PDF, scan, photo; DE/FR/IT/EN), retur
 needs as structured data, and decide `pay` or `not_pay`. Kaggle: `hackapertus-artificialy`.
 Submission due Sat 5 Dec 14:30 CET, no extension. The repo must be public at submission and stay public.
 
+Read `FINDINGS.md` before starting work: data facts, the evaluation workflow, the OCR benchmark, the
+gateway and model notes, and the rule hypotheses to test.
+
 ## Hard rules (disqualification risks)
 - At runtime the AI task is done ONLY by Apertus v1.5 (8B/70B, our fine-tunes allowed). Helper models must be
   open weights (OCR, embeddings). Never call OpenAI, Anthropic, Google, cloud OCR or any closed API at runtime.
@@ -60,6 +63,9 @@ Submission due Sat 5 Dec 14:30 CET, no extension. The repo must be public at sub
 - `make download-data`    Kaggle data into `data/` (needs `~/.kaggle/access_token`)
 - `make score PREDICTIONS=train_submission.csv [ONLY_SUBMITTED=true]`
 - `make test`, `make lint`, `make format`
+- `make install-ocr`      Docling + PaddleOCR (optional group; rerun after `make install`)
+- `make eval`, `make peek`, `make errors`, `make ocr-bench`: the evaluation (skill `elsinore-eval`,
+  `make help`). Tune on dev only; `eval/holdout_ids.txt` is for confirmation, never for tuning.
 - `uv add <package>`      add a dependency
 
 ## Team

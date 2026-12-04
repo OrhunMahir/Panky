@@ -22,6 +22,8 @@ Skills (`.claude/skills/ecc-*`, renamed with an `ecc-` prefix so they don't clas
 | ecc-make-interfaces-feel-better | UI polish checklist |
 | ecc-santa-method | two independent reviewers must both pass (use for the report and the final demo check) |
 | ecc-search-first | look for an existing library before writing one |
+| ecc-content-hash-cache-pattern | cache OCR text and Apertus answers by file hash: reruns give the same CSV (rule 7d) and spare the shared gateway. Added by Julien |
+| ecc-architecture-decision-records | one short file per decision in docs/adr/ (OCR engine, 8B vs 70B, rules in code): feeds the report's trade-offs section. Added by Julien |
 
 Agents (`.claude/agents/ecc-*.md`): planner (opus), code-reviewer, python-reviewer, rag-pipeline-reviewer,
 silent-failure-hunter, security-reviewer (sonnet). Local change: removed "Use PROACTIVELY / MUST BE USED /
