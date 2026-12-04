@@ -262,4 +262,5 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
 ## License
 
 Code: Apache-2.0 (`LICENSE`, Kaggle rule 5). This report: Creative Commons Attribution 4.0 (CC-BY-4.0), as for all
-Hack Apertus projects.
+Hack Apertus projects. Competition data shared in the repository (demo and red-team PDFs, OCR text, cached
+answers): CDLA-Permissive-2.0, listed with the agreement text in `LICENSE-DATA`.

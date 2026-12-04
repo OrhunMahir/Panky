@@ -99,8 +99,10 @@ packages pulled by the `ocr` group.
 
 ## Data
 
-Kaggle competition data (synthetic, fictional invoices and `elsinore.sqlite`): kept in `data/`, gitignored,
-never redistributed. The competition data licence is set by the Kaggle rules; we do not redistribute the data.
+Kaggle competition data (synthetic, fictional invoices and `elsinore.sqlite`): kept in `data/`, gitignored. The
+data is CDLA-Permissive-2.0. Some of it is shared in the repository (six demo PDFs, the red-team PDFs, the OCR
+text and the cached Apertus answers), so `LICENSE-DATA` lists those parts and carries the agreement text, as its
+section 3 asks. (Corrected Fri 4 Dec: this line used to say the data is never redistributed.)
 
 ## Sovereignty (paragraph for the report)
 

@@ -1,0 +1,17 @@
+# Submission manifest (rules 7c and 7d)
+
+Which commit, models and answer cache produced each candidate for the final picks. SHA-256 of the CSV as uploaded.
+Models for every row: `apertus-v1-5-70b` for every question, `apertus-v1-5-8b` as fallback, temperature 0, through the
+Hack Apertus gateway; published weights `swiss-ai/Apertus-v1.5-70B` rev b212ebf875 and `swiss-ai/Apertus-v1.5-8B` rev
+1519de0ae7 (the gateway does not report which revision it serves).
+
+| Candidate | Kaggle submission | Public | SHA-256 | Producer | Answer cache | Reproducible from this repo |
+|---|---|---|---|---|---|---|
+| Final, `submissions/final_test_526d15f.csv` | not uploaded yet | – | `7e321a1442868b87e67a8b1f9859dde304ae59504b517f4380767366169f9ca7` | `main` 132d120 (code 526d15f) | `cache/llm/` (825 answers) | yes: byte-identical on a fresh clone with the model server unreachable |
+| Hedge A, `submissions/final_hedge_a_test_3da2728.csv` (on branch `julien/final-hedge-a`) | 59351589 | 0.90694 | `412a50a3dd3d1cfb2009befcd3bc7becdc0f4d4bf8c9e80a58de0f4c7e89e267` | branch `julien/final-hedge-a` 3da2728 | `cache/llm/` of `main` | yes: byte-identical offline, 0 model calls |
+| PR #29 readings, `submission_labelnet_dda0622_70b.csv` | 59350346 | 0.94729 | `82a70dee6e66997a23e4d117bc235c2a0ea2833f9726e97769337edd959f98bf` | branch `orhun/labelled-net` dda0622 (before #31) | answers cached on Orhun's machine, not in the repo | no: its decide code still had the invoice-number branch written from a test page (removed in #31), and its cache is not committed |
+| v11, `submission_v11_70b.csv` | 59349848 | 0.94656 | `6047054f2a87485aa05830985ba5fcff0ee7f5f3e9c0b29b4a19efa0beaa03d2` | replay of 8abee64 readings with decide v11 | not committed | no (same test-page branch) |
+| v10, `submission_v10_70b.csv` | 59348135 | 0.94656 | `d4afe5126f7931c2c750fa30e0cfb91f1b5534c303f4dd5292dfd3be9d98223a` | replay with decide v10 (5092cee) | not committed | no |
+
+The final file makes the same 200 decisions as the v10 upload. Fill in the Kaggle id of the final file after its
+upload, and mark the two picks.
