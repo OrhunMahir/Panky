@@ -44,7 +44,7 @@ is what a model does when it takes a customer or order number.
 | holdout 100 (once) | correct fields | 100 -> 100 | 100 -> 100 |
 | holdout 100 (once) | missed number | 100 -> 100 | 98 -> **100** |
 | holdout 100 (once) | confused number (115 cases) | 115 -> 115 | 0 -> **52** |
-| damaged dev100 | see below | | |
+| damaged dev100 (real readings) | right decisions | 85 -> **86** | 0 false pays -> 0 |
 
 - **No new wrong decision anywhere**; every change is a repair. The 31 confused-number repairs on dev are duplicates
   of paid invoices that a wrong number hid (`already_paid`), plus one invoice with no number where a customer
@@ -57,7 +57,18 @@ is what a model does when it takes a customer or order number.
   stays at 9/200, no decision and no field changes. The change does not move the current file; it guards the next
   combined run (new readings from the re-read and the medium OCR) against missed and confused numbers.
 
-**Damaged copies (dev100, seed 7):** the local OCR of the damaged copies is still running; the numbers follow in a second commit on this PR.
+**Damaged copies (dev100, seed 7):** the damaged run's detail file (100 real readings of `data/degraded/`) replayed
+on main and on this branch, each text taken from the damaged PDF's OCR, not from `train/` (asserted per invoice,
+100/100; no new OCR, no model call):
+
+| | main | this PR |
+|---|---|---|
+| False pays | 0 | 0 |
+| False refusals | 15 | 14 |
+| Decision score | 0.8295 | 0.8409 |
+| Extraction score | 0.9165 | 0.9184 |
+
+One false refusal repaired, no new false refusal, no new false pay; the extraction changes on 3 invoices.
 
 ## Not measured here (needs the real dev logs or the gateway)
 
@@ -68,7 +79,6 @@ is what a model does when it takes a customer or order number.
   make replay DETAIL=logs/<dev run>_detail.jsonl OUT=runs/b11_dev.csv
   make peek PREDICTIONS=runs/b11_dev.csv SPLIT=dev        # expect 0.9986, 300/300 decisions
   ```
-- The damaged copies with real readings: after Ulaş's replay fix, replay the damaged run's detail file the same way.
 - Julien's combined run picks this up with no extra step (it is in `decide.py`).
 
 ## Risks
