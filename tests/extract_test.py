@@ -236,9 +236,13 @@ def test_a_candidate_comes_with_what_code_can_say_about_it():
     assert facts("issuer_uid", "CHE-313.358.926", "N° TVA: CHE-313.358.926 TVA").endswith("its check digits are right")
     assert facts("total", "3968.98", NET_PAGE) == "printed on the line: Total CHF   3'968.98"
     assert facts("subtotal", "3673.00", NET_PAGE) == (
-        "printed on the line: Total exkl. MWST   3'673.-; it stands right after the label 'total exkl. mwst'")
+        "printed on the line: Total exkl. MWST   3'673.-; it stands right after the label 'total exkl. mwst'; "
+        "it is the sum of the net amounts of all 2 VAT rates")
     assert facts("subtotal", "3'645.00", NET_PAGE) == (
-        "printed on the line: 8.1%   3'645.00   295.25; it does not stand after the label 'total exkl. mwst'")
+        "printed on the line: 8.1%   3'645.00   295.25; it does not stand after the label 'total exkl. mwst'; "
+        "it is the net amount of the 8.1 % rate alone, and the invoice has 2 VAT rates")
+    one_rate = "Imponibile   6'804.-\n8.1%   7'812.-   632.77"
+    assert facts("subtotal", "7'812.-", one_rate).endswith("it does not stand after the label 'imponibile'")
 
 
 def test_the_label_of_a_number_is_what_stands_before_it_on_its_line():
@@ -270,6 +274,23 @@ NET_PAGE = "Total exkl. MWST   3'673.-\n8.1%   3'645.00   295.25\n2.6%   28.-   
 ])
 def test_the_net_total_is_the_amount_right_after_its_label(text, found):
     assert extract.labelled_net(text) == found
+
+
+def test_the_lines_of_a_vat_summary_give_the_net_amount_per_rate():
+    assert extract.rate_bases(NET_PAGE) == [("8.1", 3645.0), ("2.6", 28.0)]
+    italian = "8.10%   191'050.-   15'475.05\n2.60%   57.50   1.50   Importo totale   CHF 206'584.05"
+    assert extract.rate_bases(italian) == [("8.10", 191050.0), ("2.60", 57.5)]
+    assert extract.rate_bases("8.1 %   270.-\n8.1%   3'645.00   300.00\nSkonto 2 % 10 Tage") == []  # not rate x net
+
+
+def test_the_sum_of_the_rates_is_proposed_when_apertus_read_one_rate_and_no_line_is_labelled():
+    page = "TOTAL EXCL VAT\n49'233.38\n8.1%   49'017.38   3'970.41\n2.6%   216.00   5.62\nTotal   53'209.41"
+    raw = _raw(subtotal="49'017.38", total="53'209.41")
+    assert extract.page_proposals(extract.to_extraction(raw), raw, page)["subtotal"] == ("49233.38", "49'017.38")
+    raw = _raw(subtotal="49'233.38", total="53'209.41")  # read right
+    assert "subtotal" not in extract.page_proposals(extract.to_extraction(raw), raw, page)
+    raw = _raw(subtotal="49'017.38", total="53'209.41")  # the sum is not printed: nothing to propose
+    assert "subtotal" not in extract.page_proposals(extract.to_extraction(raw), raw, page.replace("49'233.38", ""))
 
 
 def test_the_labelled_net_total_is_proposed_when_apertus_read_another_amount(monkeypatch):

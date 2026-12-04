@@ -458,6 +458,24 @@ def labelled_net(text: str) -> tuple[float, str] | None:
     return next(iter(found.items()))
 
 
+_RATE_LINE = re.compile(r"^\s*(\d{1,2}(?:[.,]\d{1,2})?)\s?%\s+(.+)$")
+
+
+def rate_bases(text: str) -> list[tuple[str, float]]:
+    """(rate, net amount) per line of a VAT summary: a rate, its net amount, then the VAT that is rate x net.
+
+    '8.1 %   3'645.-   295.25' gives ('8.1', 3645.0); a line whose third number is not that product is not one.
+    """
+    found = []
+    for line in text.splitlines():
+        if match := _RATE_LINE.match(line):
+            amounts = [parse_amount(token) for token in AMOUNT_TOKEN.findall(match.group(2))[:2]]
+            rate = float(match.group(1).replace(",", "."))
+            if len(amounts) == 2 and None not in amounts and abs(amounts[0] * rate / 100 - amounts[1]) <= 0.02:
+                found.append((match.group(1), amounts[0]))
+    return found
+
+
 def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[str, tuple[str, str | None]]:
     """Per raw key: (the value the check against the printed page would write, what Apertus read).
 
@@ -484,6 +502,11 @@ def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[
         vat_cell = extraction.total is not None and abs(net[0] - (extraction.total - read)) <= 0.011
         if not vat_cell and net[0] >= 0.1 * read:
             proposals["subtotal"] = (f"{net[0]:.2f}", raw.get("subtotal"))
+    bases = [base for _, base in rate_bases(text)]
+    one_rate = read is not None and len(bases) >= 2 and any(abs(base - read) < 0.005 for base in bases)
+    if net is None and one_rate and any(abs(amount - sum(bases)) < 0.005 for amount in amounts_on_page(text)):
+        # no labelled line, but Apertus read the net amount of one VAT rate and the page prints the sum of all
+        proposals["subtotal"] = (f"{sum(bases):.2f}", raw.get("subtotal"))
     return {key: (page, str(read) if read not in (None, "") else None) for key, (page, read) in proposals.items()}
 
 
@@ -511,11 +534,17 @@ def candidate_facts(key: str, value: str, text: str) -> str:
         facts.append("its check digits are right" if valid(value) else "its check digits are wrong")
     if key == "number" and (label := label_before(value, text)):
         facts.append(f"it stands after the words '{label}'")
-    net = labelled_net(text) if key == "subtotal" else None
-    if net is not None:
-        labelled = abs(net[0] - (parse_amount(value) or 0)) < 0.005
-        facts.append(f"it stands right after the label '{net[1]}'" if labelled
-                     else f"it does not stand after the label '{net[1]}'")
+    if key == "subtotal":
+        amount = parse_amount(value) or 0
+        if (net := labelled_net(text)) is not None:
+            labelled = abs(net[0] - amount) < 0.005
+            facts.append(f"it stands right after the label '{net[1]}'" if labelled
+                         else f"it does not stand after the label '{net[1]}'")
+        rates = rate_bases(text)
+        if len(rates) >= 2 and abs(sum(base for _, base in rates) - amount) < 0.005:
+            facts.append(f"it is the sum of the net amounts of all {len(rates)} VAT rates")
+        elif len(rates) >= 2 and (one := [rate for rate, base in rates if abs(base - amount) < 0.005]):
+            facts.append(f"it is the net amount of the {one[0]} % rate alone, and the invoice has {len(rates)} VAT rates")
     return "; ".join(facts)
 
 
