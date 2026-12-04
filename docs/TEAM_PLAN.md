@@ -133,3 +133,24 @@ without OCR, about 2 minutes for all 400 train invoices through the gateway.
   help only. No closed model at runtime.
 - Tune on dev, never on the holdout. Every change that could move the score is logged with `make eval`.
 - Keys stay in `.env` and `~/.kaggle`; never in code, logs or screenshots.
+
+## 8. Questions to Artificialy (B1): Q&A
+
+Posted by Batu in the Hack Apertus Discord, channel #↳artificialy, Fri 4 Dec 12:32. **Checked Fri 13:25: no
+answer from Artificialy yet.** Every answer below is "awaiting". The last column says what our dev data (true
+fields, holdout not used) already shows, so we are not blocked while we wait. Re-check before the Fri 17:00
+milestone and on Sat morning.
+
+| # | Question (short) | Artificialy's answer | What dev data shows meanwhile | Changes rules or scoring if ... |
+|---|---|---|---|---|
+| Q1 | Empty `vendors` name/IBAN/address: "don't check" or "nothing approved, any mismatch = not_pay"? Can a legit test vendor be missing from `vendors`? | awaiting answer | Empty = "not on file": treating it as a mismatch would refuse good invoices. Every one of the 126 dev pay invoices has its UID in `vendors` (B6). | ... a legit vendor can be missing from `vendors` in test: then "UID unknown → not_pay" would refuse good test invoices. Today it costs 0 false refusals on dev. |
+| Q2 | Field pasted over (patched IBAN or amount): value as printed, or the original underneath? | awaiting answer | Our extraction returns what is printed; covered/unreadable → null, which refuses the invoice (rule 1). | ... they want the original underneath: the extraction target for tampered fields changes (weight-3 fields). |
+| Q3 | "Not legit vendor": only not in table / blacklisted, or also broken UID/IBAN checksum or a UID of another company? | awaiting answer | All of them are refused in the labels: unknown UID 87/174 dev not_pay, UID check digit 32 of those, IBAN of another vendor 8 (B6). | ... a broken checksum alone should be paid: unlikely, the labels say no. |
+| Q4 | Duplicates: same vendor + same number only, or also same amount + date with another number? | awaiting answer | Exact match (vendor + number in `paid_invoices`) explains 27 dev not_pay with 0 false refusals. A 2% amount tolerance caught no unexplained not_pay and refused 8 good invoices. | ... they say amount + date counts: add it, but only exact amount + exact date. |
+| Q5 | Which missing fields make an invoice unpayable? number/total/IBAN/UID only, or also due date, address, reference? | awaiting answer | Missing number, total, UID or IBAN explains 50 dev not_pay with 0 false refusals. A missing reference is not a refusal (43 dev pay invoices have none). Due date is never empty on dev, so the data can't tell. | ... due date or reference also count: add them to rule 1. |
+| Q6 | Total ≠ subtotal + Swiss VAT: refuse, or just extract what is printed? | awaiting answer | Both: we extract what is printed (scoring) and refuse (the 7 VAT cases are not_pay in the labels). The d2c6519 VAT signal moved dev 0.903 → 0.931. | ... they say extract only, never refuse: drop the VAT signal (it would then cost decision points on test). |
+| Q7 | QR bill vs printed text disagree on IBAN or amount: which one counts, and is the mismatch a refusal? | awaiting answer | QR fields match the answers on all 235 train QR invoices, the amount on 232/235. The 3 others look tampered. | ... they want the printed value when it differs: change which source wins for `payment.iban` / `total`. |
+
+**Flag for the team:** nothing confirmed yet, so nothing in the rules or the scoring changes for now. The two
+answers that would matter most are Q1 (could cost false refusals on test) and Q6 (decides whether the VAT signal
+stays).
