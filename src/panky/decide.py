@@ -19,13 +19,11 @@ from pathlib import Path
 from evaluation.ocr_bench import passes  # whether the OCR text prints a value, in Swiss formats
 from utils.models import InvoiceExtraction
 
+from .checks import find_ibans, find_uids, format_uid, iban_valid, uid_valid
+
 CUSTOMER_UID = "030006295"  # Elsinore Research AG prints its own UID; it is never the vendor's
 VAT_BAND = 1.0811  # a total above net x 1.0811 exceeds the highest Swiss VAT rate (8.1%)
 VAT_RATES = (0.081, 0.026, 0.038)
-IBAN_LENGTHS = {"CH": 21, "LI": 21, "DE": 22, "AT": 20, "FR": 27, "MC": 27, "BE": 16, "LU": 20,
-                "NL": 18, "IT": 27, "SM": 27, "IE": 22, "ES": 24, "PT": 25, "FI": 18, "MT": 31, "GR": 27}
-PRINTED_UID = re.compile(r"CHE[-\s.:]*(\d{3})[.\s]*(\d{3})[.\s]*(\d{3})")
-PRINTED_IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?)")
 # An amount as invoices print it: 5'549.74, 5 549.74, 5.549,74, Fr.14'906.99, 1'875.- (not dates, not rates)
 PRINTED_AMOUNT = re.compile(
     r"(?:(?<=[a-z]\.)|(?<![\w.,'’′*]))(\d{1,3}(?:(?:['’′]|\s(?=\d{3}(?!\d))|,(?=\d{3}(?!\d))|\.(?=\d{3}(?!\d)))\d{3})*|\d+)"
@@ -54,13 +52,6 @@ def fold(name: str | None) -> str:
     """A name without accents, case or punctuation, to compare names."""
     plain = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode()
     return re.sub(r"[^0-9a-z]+", " ", plain.casefold()).strip()
-
-
-def iban_valid(iban: str) -> bool:
-    s = compact(iban)
-    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", s):
-        return False
-    return int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
 
 
 def amounts(text: str) -> list[float]:
@@ -118,16 +109,13 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
 
 
 def printed_uids(text: str) -> set[str]:
-    return {"".join(groups) for groups in PRINTED_UID.findall(text)} - {CUSTOMER_UID}
+    """The 9 digits of each UID the page prints, the customer's own left out (panky.checks)."""
+    return {uid_key(f.value) for f in find_uids(text, exclude=frozenset({CUSTOMER_UID}))}
 
 
 def printed_ibans(text: str) -> set[str]:
-    found = set()
-    for match in PRINTED_IBAN.findall(text):
-        s = compact(match)
-        if s[:2] in IBAN_LENGTHS:  # not an RF creditor reference, which looks alike
-            found.add(s[: IBAN_LENGTHS[s[:2]]])
-    return found
+    """Each IBAN the page prints, look-alike letters read as digits where that makes it valid."""
+    return {f.value for f in find_ibans(text)}
 
 
 @dataclass(frozen=True)
@@ -156,8 +144,10 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
     if not text:
         return Checked(uid, iban, x.total, subtotal)
     uids = printed_uids(text)
-    if len(uids) == 1:  # no UID found keeps the model's: the OCR can miss a part of a page
+    if len(uids) == 1:
         uid = next(iter(uids))
+    elif not uids and not (uid and uid_valid(format_uid(uid))):  # invented, e.g. the format example CHE-123.456.789 (13/14 dev)
+        uid = ""  # a valid UID the OCR did not find is kept: the OCR can miss a part of a page
     ibans = printed_ibans(text)
     if iban not in ibans:
         valid = {i for i in ibans if iban_valid(i)}
@@ -165,6 +155,8 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
             iban = next(iter(valid))
         elif not iban and len(ibans) == 1:  # the model missed it; keep the printed one, valid or not
             iban = next(iter(ibans))
+        elif not ibans and not iban_valid(iban):  # an invented or partial IBAN, none printed (6/7 dev)
+            iban = ""
     # an invented total: 12/14 dev invoices that print none got one, while 126/126 to pay print theirs
     total = x.total if x.total is not None and passes("total", x.total, text) else None
     page = page_view(text)
@@ -272,10 +264,10 @@ def decide_all(
 def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields)."""
     c = checked(x, text)
-    uid = f"CHE-{c.uid[:3]}.{c.uid[3:6]}.{c.uid[6:]}" if c.uid else x.issuer.uid
+    uid = format_uid(c.uid) if c.uid else (None if text else x.issuer.uid)
     return x.model_copy(update={
         "issuer": x.issuer.model_copy(update={"uid": uid}),
-        "payment": x.payment.model_copy(update={"iban": c.iban or x.payment.iban}),
+        "payment": x.payment.model_copy(update={"iban": c.iban or (None if text else x.payment.iban)}),
         "subtotal": c.subtotal,
         "total": c.total if text else x.total,
     })
