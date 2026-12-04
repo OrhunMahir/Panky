@@ -1,6 +1,6 @@
 """Labelled-only experiment for Apertus rereads with overlapping bands from upright pages.
 
-From a repository checkout: uv run python eval/band_replay.py DETAIL OUT --data dev|degraded
+From a repository checkout: uv run python eval/band_replay.py DETAIL OUT --data dev|degraded|holdout
 """
 
 import argparse
@@ -132,10 +132,10 @@ def main() -> None:
     parser.add_argument(
         "detail",
         type=Path,
-        help="input detail log containing only labelled dev copies or originals",
+        help="successful, fingerprinted readings from the selected labelled split",
     )
     parser.add_argument("out", type=Path)
-    parser.add_argument("--data", choices=("dev", "degraded"), required=True)
+    parser.add_argument("--data", choices=("dev", "degraded", "holdout"), required=True)
     parser.add_argument("--views", type=Path, default=Path("runs/band-views"))
     parser.add_argument(
         "--model", default="apertus-v1-5-70b", choices=("apertus-v1-5-70b", "apertus-v1-5-8b")
@@ -146,8 +146,8 @@ def main() -> None:
     parser.add_argument("--confirm-identity", action="store_true")
     args = parser.parse_args()
     rows = [json.loads(line) for line in args.detail.open(encoding="utf-8")]
-    allowed = split_ids("dev")
-    expected_split = "train" if args.data == "dev" else "degraded"
+    allowed = split_ids("holdout" if args.data == "holdout" else "dev")
+    expected_split = "degraded" if args.data == "degraded" else "train"
     if not rows or any(
         row["id"] not in allowed
         or row.get("source", {}).get("split") != expected_split
@@ -155,9 +155,7 @@ def main() -> None:
         or "raw" not in row
         for row in rows
     ):
-        parser.error(
-            "the input must contain only dev invoices with a successful, fingerprinted reading"
-        )
+        parser.error("the input must contain only invoices from the selected labelled split")
     paths = [source_pdf(row, None) for row in rows]
     to_review = [(row, pdf) for row, pdf in zip(rows, paths, strict=True) if eligible(row)]
     args.views.mkdir(parents=True, exist_ok=True)
