@@ -23,7 +23,10 @@ ENGINE_LOCK = threading.Lock()
 _engine = None
 _plain_engine = None
 READER = "2"  # the way a page is read (two readings per line, see read): part of the cache key
+ROWS = "level1"  # the way the lines of a page are put into rows (along its tilt, see lines_from_boxes): also part
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
+TILT = 1.0  # degrees: on a page whose text lines lie flatter than this, rows are formed as on a straight page
+STEEP = 0.2  # a slope beyond this is no text line of an upright page (a page lying on its side)
 
 
 class OcrError(RuntimeError):
@@ -80,11 +83,58 @@ def better_lines(first, second) -> tuple[list, list[str]]:
     return boxes, texts
 
 
-def lines_from_boxes(boxes, texts) -> list[str]:
-    """Group word boxes into reading-order lines: same row if their vertical spans overlap enough."""
+def tilt(boxes) -> tuple[float, float] | None:
+    """How the text lines of a page lie: (a, b) with slope = a + b * y for a line at height y, or None when the
+    page shows too few long lines to tell.
+
+    b is not 0 on a photo taken at an angle, where the lines run together towards one side. The two numbers
+    come from the median slope of the upper and of the lower half of the long line boxes, so single boxes
+    (a stamp, a signature, a wrongly cut line) do not move them."""
+    found = []
+    for box in boxes:
+        (x0, y0), (x1, y1), (x2, y2), (x3, y3) = [(float(x), float(y)) for x, y in box]
+        long_side, short_side = np.hypot(x1 - x0, y1 - y0), np.hypot(x3 - x0, y3 - y0)
+        if long_side > 4 * max(short_side, 1.0) and abs(x1 - x0) > 1 and abs(x2 - x3) > 1:
+            slope = ((y1 - y0) / (x1 - x0) + (y2 - y3) / (x2 - x3)) / 2
+            if abs(slope) < STEEP:
+                found.append(((y0 + y1 + y2 + y3) / 4, slope))
+    if len(found) < 6:
+        return None
+    found.sort()
+    upper, lower = found[: len(found) // 2], found[len(found) // 2 :]
+    y_up, s_up = float(np.median([y for y, _ in upper])), float(np.median([s for _, s in upper]))
+    y_low, s_low = float(np.median([y for y, _ in lower])), float(np.median([s for _, s in lower]))
+    if y_low - y_up < 1:
+        return float(np.median([s for _, s in found])), 0.0
+    b = (s_low - s_up) / (y_low - y_up)
+    a = s_up - b * y_up
+    first, last = found[0][0], found[-1][0]
+    if max(abs(a + b * first), abs(a + b * last)) <= np.tan(np.radians(TILT)):
+        return None  # the page lies straight
+    return a, b
+
+
+def lines_from_boxes(boxes, texts, level: bool = False) -> list[str]:
+    """Group word boxes into reading-order lines: same row if their vertical spans overlap enough.
+
+    level: on a page whose lines lie tilted by more than TILT degrees (a photo, a scan put in askew), rows are
+    formed along the tilt. Without it the right end of a line stands a row lower (or higher) than its left
+    end, and an amount is joined to the label of the line above it: on a dev photo tilted by 3 degrees the rows
+    read 'Total   973.62' and 'CHF 12 993.62', where the page prints 'zuzüglich MWST ... 973.62' and
+    'Total   CHF 12 993.62'. Each box is set level around the middle of the page by the slope of the lines at
+    its height; what stands in a box and the order inside a row (by the left edge) stay as they are. A page
+    that lies straight keeps exactly the rows it had."""
+    lie = tilt(boxes) if level else None
+    middle = 0.0
+    if lie:
+        xs = [float(p[0]) for box in boxes for p in box]
+        middle = (min(xs) + max(xs)) / 2
     items = []
     for box, text in zip(boxes, texts, strict=True):
         ys, xs = [p[1] for p in box], [p[0] for p in box]
+        if lie:
+            slope = lie[0] + lie[1] * sum(float(y) for y in ys) / len(ys)
+            ys = [float(y) - slope * (float(x) - middle) for x, y in zip(xs, ys, strict=True)]
         items.append((min(ys), max(ys), min(xs), text))
     items.sort(key=lambda i: (i[0] + i[1]) / 2)
     rows: list[list] = []
@@ -128,7 +178,7 @@ def read(image: np.ndarray, fresh: bool = False) -> str:
     002025.'. The second reading skips the guess; on a page that really is upside down the first one wins.
     """
     boxes, texts = better_lines(*two_readings(image, engine(fresh), plain_engine(fresh)))
-    return "\n".join(lines_from_boxes(boxes, texts))
+    return "\n".join(lines_from_boxes(boxes, texts, level=True))
 
 
 def two_readings(image: np.ndarray, with_cls, without_cls) -> tuple:
@@ -169,7 +219,7 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
     empty it is not relied on and never written to the cache, so a failed run cannot leave blank pages behind
     for the next one.
     """
-    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}"
+    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}:{ROWS}"
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / f"{key}.json"
     if cached.exists():

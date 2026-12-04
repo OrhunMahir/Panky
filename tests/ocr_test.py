@@ -200,3 +200,50 @@ def test_a_page_on_which_nothing_is_found_is_left_to_each_engine():
     first, second = ocr.two_readings(BLANK, with_guess, without)
     assert first is NOTHING and second is NOTHING
     assert with_guess.detections == 1 and without.calls == 1
+
+
+def photo(slope: float, keystone: float = 0.0, rows: int = 8) -> tuple[list, list]:
+    """The line boxes of a page with a label at the left and an amount at the right of every row, as a camera
+    held askew shows them: every line runs with the slope of its height on the page (slope + keystone * y)."""
+    boxes, texts = [], []
+    for row in range(rows):
+        y = 200 + 60 * row
+        lean = slope + keystone * y
+        for left, right, text in ((100, 700, f"label {row}"), (1400, 1700, f"amount {row}")):
+            top_left, top_right = y + lean * (left - 900), y + lean * (right - 900)
+            boxes.append([[left, top_left], [right, top_right], [right, top_right + 36], [left, top_left + 36]])
+            texts.append(text)
+    return boxes, texts
+
+
+EACH_AMOUNT_AT_ITS_LABEL = [f"label {row}   amount {row}" for row in range(8)]
+
+
+def test_on_a_tilted_page_an_amount_stays_in_the_row_of_its_label():
+    boxes, texts = photo(slope=0.05)  # about 3 degrees: the right end of a line stands a row lower than its left
+    assert ocr.lines_from_boxes(boxes, texts) != EACH_AMOUNT_AT_ITS_LABEL
+    assert ocr.lines_from_boxes(boxes, texts, level=True) == EACH_AMOUNT_AT_ITS_LABEL
+
+
+def test_rows_follow_lines_that_run_together_on_a_photo_taken_at_an_angle():
+    boxes, texts = photo(slope=-0.03, keystone=0.0002)  # tilted one way at the top, the other way at the bottom
+    assert ocr.lines_from_boxes(boxes, texts, level=True) == EACH_AMOUNT_AT_ITS_LABEL
+
+
+def test_a_page_that_lies_straight_keeps_its_rows():
+    boxes, texts = photo(slope=0.01)  # about half a degree, below ocr.TILT
+    assert ocr.tilt(boxes) is None
+    assert ocr.lines_from_boxes(boxes, texts, level=True) == ocr.lines_from_boxes(boxes, texts)
+
+
+def test_a_page_with_too_few_long_lines_keeps_its_rows():
+    boxes, texts = photo(slope=0.05, rows=2)
+    assert ocr.tilt(boxes) is None
+    assert ocr.lines_from_boxes(boxes, texts, level=True) == ocr.lines_from_boxes(boxes, texts)
+
+
+def test_a_page_lying_on_its_side_keeps_its_rows():
+    boxes = [[[x, 100], [x + 30, 100], [x + 30, 700], [x, 700]] for x in range(100, 900, 100)]  # lines run downwards
+    texts = [f"line {i}" for i in range(len(boxes))]
+    assert ocr.tilt(boxes) is None
+    assert ocr.lines_from_boxes(boxes, texts, level=True) == ocr.lines_from_boxes(boxes, texts)
