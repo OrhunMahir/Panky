@@ -13,6 +13,8 @@ function select(place) {
   const row = rows[place];
   rows[current]?.removeAttribute("aria-current");
   row.setAttribute("aria-current", "true");
+  // The browser outlines the row that was clicked: the arrow keys take that along.
+  if (document.activeElement.matches(".rows a")) row.focus({ preventScroll: true });
   row.scrollIntoView({ block: "nearest" });
   current = place;
   document.getElementById("place").textContent = `${place + 1} / ${rows.length}`;
@@ -34,7 +36,11 @@ function show(place) {
 }
 
 // Also called from inside the invoice, when an arrow key is pressed there.
-window.step = (by) => show(current + by);
+window.step = (by) => {
+  document.body.classList.add("keys"); // the row under the resting mouse must not look chosen
+  show(current + by);
+};
+document.addEventListener("pointermove", () => document.body.classList.remove("keys"));
 
 // Called from inside the invoice once the worker has decided on it: it leaves the list, and the next one opens.
 window.decided = async () => {

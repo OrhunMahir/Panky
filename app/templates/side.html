@@ -1,6 +1,6 @@
 {% from "icons.html" import icon %}
 <nav class="side" aria-label="{{ t('Where the invoices stand') }}">
   {% for pile in piles() %}
-  <a class="{{ pile.show }}" href="/invoices?show={{ pile.show }}" style="flex-grow: {{ pile.count }}"{% if not pile.count %} hidden{% endif %}{% if show == pile.show %} aria-current="page"{% endif %}><b><span>{{ pile.count }}</span>{{ icon(pile.show) }}</b>{{ pile.name }}</a>
+  <a class="{{ pile.show }}" href="/invoices?show={{ pile.show }}" style="flex-grow: {{ pile.count }}"{% if not pile.count %} hidden{% endif %}{% if show == pile.show %} aria-current="page"{% endif %}>{{ icon(pile.show) }}<b>{{ pile.count }}</b><span>{{ pile.name }}</span></a>
   {% endfor %}
 </nav>

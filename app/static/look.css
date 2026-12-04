@@ -6,7 +6,7 @@
   --ground: #f5f8fc; --panel: #fff; --mist: #e9f0f9; --line: #dbe4f0; --edge-line: #b3c5dd;
   --ink: #1c2c4a; --faded: #54657f; --navy: #2b57a0; --deep: #20437d; --navy-soft: #b3c5dd;
   --stop: #a03d25; --stop-soft: #fce9e2; --bar: #efa78f; --pay: #1c6a55; --pay-soft: #dcefe8;
-  --unsure: #7d5500; --marker: #ffe07a; --round: 0.6rem; --side: 8.2rem;
+  --unsure: #7d5500; --marker: #ffe07a; --round: 0.6rem; --side: 10.5rem;
   color: var(--ink); background: var(--ground); accent-color: var(--navy); scrollbar-color: var(--edge-line) transparent;
   font-family: "Albert Sans", "Segoe UI", sans-serif;
 }
@@ -109,15 +109,16 @@ h1, h2 { text-wrap: balance; }
 .new label { background: var(--panel); padding-block: 1.6rem; }
 
 /* The same bar, standing next to the invoices: it changes as they are checked */
-.side { position: fixed; z-index: 1; inset: 3.7rem auto 0 0; display: flex; flex-direction: column; gap: 0.3rem; width: var(--side); padding: 0.6rem 0 0.6rem 0.6rem; }
-.side a { display: flex; flex: 0 1 0; flex-direction: column; justify-content: end; gap: 0.2rem; min-height: 5.2rem; margin-right: 0.6rem; padding: 0.7rem; background: var(--part); color: var(--on-part); font-size: 0.9rem; font-weight: 600; line-height: 1.15; text-decoration: none; transition: flex-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.2s; }
-.side a:hover { margin-right: 0.25rem; }
-.side a[aria-current] { margin-right: 0; }
-.side a:first-child { border-top-left-radius: 1rem; }
-.side a:last-child { border-bottom-left-radius: 1rem; }
-.side b { font-size: 2rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
-.side b { display: flex; align-items: center; justify-content: space-between; }
-.side .icon { width: 1.5rem; height: 1.5rem; }
+.side { position: fixed; z-index: 1; inset: 3.7rem auto 0 0; display: flex; flex-direction: column; gap: 0.35rem; width: var(--side); padding: 0.75rem 0 0.75rem 0.75rem; }
+.side a { position: relative; display: flex; flex: 0 1 0; flex-direction: column; justify-content: end; container-type: size; min-height: 5.75rem; margin-right: 0.75rem; padding: 0.8rem 0.9rem; background: linear-gradient(160deg, color-mix(in oklab, var(--part), #fff 38%), var(--part) 65%); color: var(--on-part); text-decoration: none; transition: flex-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.side a:hover { margin-right: 0.35rem; }
+.side a[aria-current] { margin-right: 0; background: linear-gradient(160deg, var(--part), color-mix(in oklab, var(--part), var(--on-part) 20%)); }
+.side a:first-child { border-radius: 1.1rem 0 0 0; }
+.side a:last-child { border-radius: 0 0 0 1.1rem; }
+.side b { width: fit-content; font-size: 2.9rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; transform-origin: left bottom; }
+.side span { margin-top: 0.2rem; font-size: 1.05rem; font-weight: 600; line-height: 1.15; white-space: nowrap; }
+.side .icon { position: absolute; right: 0.8rem; bottom: 2.75rem; width: 1.9rem; height: 1.9rem; }
+@container (min-height: 8.5rem) { .side .icon { inset: 0 auto auto 0; margin: 0.8rem; width: 2.8rem; height: 2.8rem; stroke-width: 1.6; } }
 .side ~ main { margin-left: var(--side); }
 /* On the way from the main page to an invoice, the bar stands up. */
 :is(.bar .ready .part, .side .ready) { view-transition-name: ready; }
@@ -130,6 +131,7 @@ h1, h2 { text-wrap: balance; }
 /* Checking: the values stand left of the invoice, and a line leads to their place on it. */
 .list { background: var(--panel); }
 .split.ready .rows a[aria-current], .split.unsure .rows a[aria-current], .split.stopped .rows a[aria-current] { background: var(--soft); box-shadow: inset 0 0 0 1px var(--part); }
+.keys .rows a:not([aria-current]):hover { background: none; }
 .split.unsure .tag { background: var(--soft); color: var(--on-part); }
 .desk { grid-template-columns: clamp(18rem, 32%, 23rem) minmax(0, 1fr); }
 .desk .decision { order: -1; border-right: 1px solid var(--line); padding-inline: 1.4rem; }
@@ -152,7 +154,9 @@ h1, h2 { text-wrap: balance; }
   .side { inset: auto 0 0; flex-direction: row; width: auto; padding: 0.4rem; background: var(--panel); border-top: 1px solid var(--line); }
   .side a, .side a:hover { min-width: 6.5rem; min-height: 0; margin: 0; padding: 0.4rem 0.6rem; border-radius: 0.5rem !important; }
   .side .icon { display: none; }
+  .side a { container-type: normal; }
   .side b { font-size: 1.35rem; }
+  .side span { font-size: 0.9rem; }
   .side ~ main { margin: 0 0 5rem; }
 }
 @media (prefers-reduced-motion: reduce) {

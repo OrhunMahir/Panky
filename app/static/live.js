@@ -20,7 +20,11 @@ window.moveBar = (page) => {
   document.querySelectorAll(".side a").forEach((part, place) => {
     part.hidden = now[place].hidden;
     part.style.flexGrow = now[place].style.flexGrow;
-    part.querySelector("span").textContent = now[place].querySelector("span").textContent;
+    const [number, count] = [part.querySelector("b"), now[place].querySelector("b").textContent];
+    if (number.textContent === count) return;
+    number.textContent = count;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      number.animate([{ scale: 1.3 }, { scale: 1 }], { duration: 500, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
   });
 };
 
