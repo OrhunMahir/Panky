@@ -57,8 +57,46 @@ def combine(first: list[dict], first_reasons: dict[str, list[str]], second: list
             rows.append(other[invoice])
             taken.append(invoice)
         else:
-            rows.append(with_valid_reference(row, other[invoice]))
+            rows.append(with_other_fields(with_valid_reference(row, other[invoice]), other[invoice]))
     return rows, taken
+
+
+TERMS = (10, 14, 20, 30, 45, 60)  # days from invoice date to due date on every training invoice
+FILLABLE = ("issued_on", "due_on", "currency")
+ADDRESS = ("street", "house_number", "zip", "city", "country")
+
+
+def gap(x: dict) -> int | None:
+    from datetime import date
+
+    if not x.get("issued_on") or not x.get("due_on"):
+        return None
+    return (date.fromisoformat(x["due_on"]) - date.fromisoformat(x["issued_on"])).days
+
+
+def with_other_fields(row: dict, other: dict) -> dict:
+    """Field by field, the other reading where this one is certainly worse: its invoice and due date when this
+    reading's two dates break the payment terms of the training data and the other's keep them; and a value this
+    reading left empty that the other reading has (both are Apertus's readings). Decisions are not touched."""
+    mine, theirs = json.loads(row["extraction"] or "{}"), json.loads(other["extraction"] or "{}")
+    if not mine or not theirs:
+        return row
+    changed = False
+    if gap(mine) not in TERMS and gap(theirs) in TERMS:
+        mine["issued_on"], mine["due_on"] = theirs["issued_on"], theirs["due_on"]
+        changed = True
+    for key in FILLABLE:
+        if mine.get(key) in (None, "") and theirs.get(key) not in (None, ""):
+            mine[key] = theirs[key]
+            changed = True
+    mine_a, theirs_a = (mine.get("issuer") or {}).get("address") or {}, (theirs.get("issuer") or {}).get("address") or {}
+    for key in ADDRESS:
+        if mine_a and mine_a.get(key) in (None, "") and theirs_a.get(key) not in (None, ""):
+            mine_a[key] = theirs_a[key]
+            changed = True
+    if not changed:
+        return row
+    return row | {"extraction": json.dumps(mine, separators=(",", ":"), ensure_ascii=False)}
 
 
 def with_valid_reference(row: dict, other: dict) -> dict:
