@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Checking{% endblock %}
+{% block title %}{{ t('Checking…') }}{% endblock %}
 {% block body %}
 <main class="desk">
-  <section class="pages"><div class="page"><img src="/trick/{{ id }}/page.jpg" alt="The changed invoice"></div></section>
-  <aside class="decision"><h1 class="verdict waiting">Checking…</h1></aside>
+  <section class="pages"><div class="page"><img src="/trick/{{ id }}/page.jpg" alt="{{ t('The changed invoice') }}"></div></section>
+  <aside class="decision"><h1 class="verdict waiting">{{ t('Checking…') }}</h1></aside>
 </main>
 {% endblock %}

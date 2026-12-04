@@ -6,6 +6,7 @@ import time
 
 import results
 from PIL import Image
+from words import t
 
 from panky import ocr
 from panky.decide import Records, compact, corrected, decide_all
@@ -87,15 +88,15 @@ def outcome(trick: str, before: dict, after: dict) -> str:
     """Who won, in one sentence."""
     if after["disposition"] == "not_pay":
         if trick == "nothing" and before["disposition"] == "pay":
-            return "We got this one wrong: nothing was changed, and we still refused it."
+            return t("We got this one wrong: nothing was changed, and we still refused it.")
         return (
-            "Caught. It is not paid."
+            t("Caught. It is not paid.")
             if trick != "nothing"
-            else "Nothing changed, and it is still not paid."
+            else t("Nothing changed, and it is still not paid.")
         )
     if trick == "nothing":
-        return "Nothing was changed, so it is paid. We don’t refuse everything."
+        return t("Nothing was changed, so it is paid. We don’t refuse everything.")
     paid = [(r["extraction"]["total"], r["extraction"]["payment"]["iban"]) for r in (before, after)]
     if before["disposition"] == "pay" and paid[0] == paid[1]:
-        return "Your trick did nothing: the same amount goes to the right account."
-    return "You tricked it. Please tell us how."
+        return t("Your trick did nothing: the same amount goes to the right account.")
+    return t("You tricked it. Please tell us how.")

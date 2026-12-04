@@ -1,42 +1,43 @@
 {% extends "base.html" %}
-{% from "icons.html" import mark, back %}
-{% block title %}{{ title }}{% endblock %}
+{% from "icons.html" import mark, back, picker %}
+{% block title %}{{ t(title) }}{% endblock %}
 {% block body %}
 <header class="band stays">
-  {{ back("/", "Back to the main page") }}
-  <h1 class="title">{{ title }}</h1>
-  <nav class="steps" aria-label="Invoices">
-    <button type="button" id="previous">Previous</button>
+  {{ back("/", t("Back to the main page")) }}
+  <h1 class="title">{{ t(title) }}</h1>
+  <nav class="steps" aria-label="{{ t('Invoices') }}">
+    <button type="button" id="previous">{{ t('Previous') }}</button>
     <span id="place">{{ invoices | length }}</span>
-    <button type="button" id="next">Next</button>
+    <button type="button" id="next">{{ t('Next') }}</button>
   </nav>
+  {{ picker(languages, language(), t('Language')) }}
 </header>
 <main class="split">
   <div class="list">
     <form class="filter" role="search">
       <input type="hidden" name="show" value="{{ show }}">
       {% if reasons %}
-      <select name="why" aria-label="Reason" onchange="this.form.submit()">
-        <option value="">All reasons</option>
-        {% for tag, count in reasons %}<option value="{{ tag }}" {{ "selected" if tag == why }}>{{ tag }} ({{ count }})</option>{% endfor %}
+      <select name="why" aria-label="{{ t('Reason') }}" onchange="this.form.submit()">
+        <option value="">{{ t('All reasons') }}</option>
+        {% for tag, count in reasons %}<option value="{{ tag }}" {{ "selected" if tag == why }}>{{ t(tag) }} ({{ count }})</option>{% endfor %}
       </select>
       {% endif %}
-      <input type="search" name="find" value="{{ find }}" placeholder="Find a vendor or number" aria-label="Find a vendor or invoice number">
+      <input type="search" name="find" value="{{ find }}" placeholder="{{ t('Find a vendor or invoice number') }}" aria-label="{{ t('Find a vendor or invoice number') }}">
     </form>
     <ol class="rows">
     {% for r in invoices %}
       {% set x = r.extraction %}
       <li><a href="/invoice/{{ r.id }}" id="{{ r.id }}">
-        {% if show == "all" %}{{ mark("passed" if r.disposition == "pay" else "failed") }}{% endif %}
-        <strong>{{ (x and x.issuer.name) or "Unknown vendor" }}</strong>
-        <span class="amount">{% if x and x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}No total{% endif %}</span>
-        {% if r.reasons %}<span class="tags">{% for tag in r.reasons | tags %}<span class="tag">{{ tag }}</span> {% endfor %}</span>{% endif %}
+        {% if show in ("all", "done") %}{{ mark("passed" if r is paid else "failed", t("Pay") if r is paid else t("Don’t pay")) }}{% endif %}
+        <strong>{{ (x and x.issuer.name) or t("Unknown vendor") }}</strong>
+        <span class="amount">{% if x and x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}{{ t('No total') }}{% endif %}</span>
+        {% if r.reasons %}<span class="tags">{% for tag in r.reasons | tags %}<span class="tag">{{ t(tag) }}</span> {% endfor %}</span>{% endif %}
       </a></li>
     {% endfor %}
     </ol>
-    {% if not invoices %}<p class="empty">No invoice matches. <a href="/invoices?show={{ show }}">Show all</a></p>{% endif %}
+    {% if not invoices %}<p class="empty">{{ t("No invoice here.") }}{% if why or find %} <a href="/invoices?show={{ show }}">{{ t("Show all") }}</a>{% endif %}</p>{% endif %}
   </div>
-  <iframe class="preview" title="The selected invoice"></iframe>
+  <iframe class="preview" title="{{ t('The selected invoice') }}"></iframe>
 </main>
 <script src="/static/review.js"></script>
 {% endblock %}

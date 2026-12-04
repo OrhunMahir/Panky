@@ -25,19 +25,19 @@ form.addEventListener("submit", async (event) => {
   const asked = Object.fromEntries(new FormData(form));
   button.disabled = true;
   try {
-    answer.textContent = "Changing the invoice…";
+    answer.textContent = form.dataset.changing;
     const sent = await post("/trick", asked);
     if (sent.problem) return (answer.textContent = sent.problem);
     look(`/trick/${sent.id}`);
     const start = Date.now();
     const clock = setInterval(() => {
-      answer.textContent = `Apertus is reading it… ${Math.round((Date.now() - start) / 1000)} s`;
+      answer.textContent = `${form.dataset.reading} ${Math.round((Date.now() - start) / 1000)} s`;
     }, 250);
     const checked = await post(`/trick/${sent.id}/check`).finally(() => clearInterval(clock));
     answer.textContent = checked.problem ?? checked.outcome;
     if (checked.id) look(`/invoice/${checked.id}?pane`);
   } catch {
-    answer.textContent = "That did not work. Please send it again.";
+    answer.textContent = form.dataset.failed;
   } finally {
     button.disabled = false;
   }

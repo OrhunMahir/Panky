@@ -1,11 +1,16 @@
 """The demo site: finding a value on the page, and the words for a decision."""
 
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
+import drafts
 import results
+import translate
+import tricks
+import words
 
 
 def boxes(*texts):
@@ -40,3 +45,52 @@ def test_marks_the_digit_that_differs_from_our_records():
     assert [text for text, wrong in marked if wrong] == ["3"]
     other = results.mark_wrong_digits("On file for this name: CHE-795.122.289", extraction)
     assert not any(wrong for _, wrong in other)
+
+
+def test_every_text_of_the_site_is_there_in_all_languages():
+    app = Path(results.__file__).parent
+    code = "".join(
+        p.read_text(encoding="utf-8") for p in [*app.glob("*.py"), *app.glob("templates/*")]
+    )
+    used = {text for _, text in re.findall(r"""\bt\(\s*(["'])(.+?)\1\s*[,)]""", code)}
+    used |= {*results.EXPLANATIONS.values(), *results.TAGS.values(), *results.CHECKS}
+    used |= set(tricks.TRICKS.values())
+    email = Path(drafts.__file__).read_text(encoding="utf-8")
+    used |= set(re.findall(r'(?:subject|start|end) = "(.+?)"', email))
+    assert len(used) > 80
+    assert used - set(words.WORDS) == set()
+    for english, others in words.WORDS.items():
+        fields = re.findall(r"{\w+}", english)
+        assert all(sorted(re.findall(r"{\w+}", o)) == sorted(fields) for o in others), english
+
+
+RESULT = {
+    "extraction": {
+        "number": "00045",
+        "issued_on": "2026-01-21",
+        "subtotal": None,
+        "total": 1500.0,
+        "currency": "CHF",
+        "issuer": {"name": "Muster AG", "uid": None},
+        "payment": {"iban": None},
+    }
+}
+
+
+def test_the_email_is_in_the_language_of_the_vendor_but_a_possible_fraudster_gets_none():
+    honest = drafts.email(RESULT | {"reasons": ["missing:iban"]}, "de")
+    assert [text["language"] for text in honest["texts"]] == ["de", "en"]
+    assert "CHF 1’500.00" in honest["texts"][0]["text"]
+    assert "Die IBAN fehlt." in honest["texts"][0]["text"]
+    fraud = drafts.email(RESULT | {"reasons": ["missing:iban", "injection:x"]}, "de")
+    assert fraud["fraud"] and [text["language"] for text in fraud["texts"]] == ["en"]
+
+
+def test_a_translation_never_changes_a_number():
+    line = "Zahlbar innert 30 Tagen: CHF 1'200.50"
+    key, numbers = translate.template(line)
+    assert numbers == ["30", "1'200.50"]
+    assert translate.same_numbers(key, "CHF {2} due in {1} days")
+    assert not translate.same_numbers(key, "CHF {2} due in 60 days")
+    known = {key: "CHF {2} due in {1} days"}
+    assert translate.translated(line, known) == "CHF 1'200.50 due in 30 days"

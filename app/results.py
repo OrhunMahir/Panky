@@ -7,6 +7,8 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 
+from words import month, t
+
 from panky.decide import VAT_RATES, compact, fold, number_key, uid_key
 from panky.extract import MONTHS
 
@@ -42,7 +44,7 @@ EXPLANATIONS = {
     "unreadable": "The invoice could not be read. A person has to check it.",
     "missing:number": "There is no valid invoice number.",
     "missing:total": "The total is missing.",
-    "missing:uid": "The vendor's company number (UID) is missing.",
+    "missing:uid": "The company number (UID) is missing.",
     "missing:iban": "The IBAN is missing.",
     "iban_checksum": "The IBAN is not valid: its check digits are wrong.",
     "unknown_vendor": "The vendor is not in our records.",
@@ -85,7 +87,7 @@ REASON_FIELDS = {
 
 def explain(reason: str) -> str:
     known = EXPLANATIONS.get(reason) or EXPLANATIONS.get(reason.split(":")[0])
-    return known or reason.replace("_", " ")
+    return t(known) if known else reason.replace("_", " ")
 
 
 def tags(reasons: list[str]) -> list[str]:
@@ -143,7 +145,10 @@ def load_results() -> dict[str, dict]:
 
 
 def long_date(day: str | None) -> str:
-    return f"{(d := date.fromisoformat(day)).day} {d:%B %Y}" if day else ""
+    if not day:
+        return ""
+    d = date.fromisoformat(day)
+    return t("{day} {month} {year}", day=d.day, month=month(d.month), year=d.year)
 
 
 def iban_groups(iban: str | None) -> str:
@@ -169,9 +174,14 @@ def evidence(reason: str, extraction: dict) -> str:
     net, total = extraction["subtotal"], extraction["total"]
     if reason == "vat_implausible" and net and total:
         if total < net:
-            return f"The total is less than the subtotal of {money(net)}."
+            return t("The total is less than the subtotal of {net}.", net=money(net))
         rate = max(VAT_RATES)
-        return f"{money(net)} plus {rate:.1%} VAT, the highest rate, is {money(net * (1 + rate))}."
+        return t(
+            "{net} plus {rate} VAT, the highest rate, is {total}.",
+            net=money(net),
+            rate=f"{rate:.1%}",
+            total=money(net * (1 + rate)),
+        )
     if not RECORDS.exists():
         return ""
     kind, uid = reason.split(":")[0], uid_key(extraction["issuer"]["uid"])
@@ -181,9 +191,9 @@ def evidence(reason: str, extraction: dict) -> str:
         name = fold(extraction["issuer"]["name"])
         namesake = next((v for v in vendors if name and v[1] and fold(v[3]) == name), None)
         if kind == "unknown_vendor" and namesake:
-            return f"On file for this name: {namesake[1]}"
+            return f"{t('On file for this name')}: {namesake[1]}"
         if kind == "iban_differs_from_records" and vendor and vendor[2]:
-            return f"On file: {iban_groups(vendor[2])}"
+            return f"{t('On file')}: {iban_groups(vendor[2])}"
         if kind == "already_paid" and vendor:
             rows = records.execute(
                 "select invoice_number, paid_on, currency, total from paid_invoices where vendor_key = ?",
@@ -191,7 +201,8 @@ def evidence(reason: str, extraction: dict) -> str:
             )
             for number, paid_on, currency, total in rows:
                 if number_key(number) == number_key(extraction["number"]):
-                    return f"Paid on {long_date(paid_on)}: {currency} {money(total)}"
+                    paid = t("Paid on {day}", day=long_date(paid_on))
+                    return f"{paid}: {currency} {money(total)}"
         if kind == "blacklist":
             iban = compact(extraction["payment"]["iban"])
             for row in records.execute("select name, uid, iban, reason from blacklist"):
@@ -200,9 +211,8 @@ def evidence(reason: str, extraction: dict) -> str:
                     or (iban and compact(row[2]) == iban)
                     or (name and fold(row[0]) == name)
                 ):
-                    return "Why: " + row[3].replace("_", " ").replace(" eu", " EU").replace(
-                        "seco", "SECO"
-                    )
+                    why = row[3].replace("_", " ").replace(" eu", " EU").replace("seco", "SECO")
+                    return f"{t('Why')}: {t(why)}"
     return ""
 
 
@@ -212,7 +222,7 @@ def mark_wrong_digits(evidence: str, extraction: dict) -> list[tuple[str, bool]]
     Only look-alikes are marked: where most characters differ, marking them all says nothing."""
     label, _, on_file = evidence.rpartition(": ")
     for printed in (extraction["issuer"]["uid"], iban_groups(extraction["payment"]["iban"])):
-        if label.startswith("On file") and printed and len(printed) == len(on_file):
+        if label.startswith(t("On file")) and printed and len(printed) == len(on_file):
             differs = [a != b for a, b in zip(on_file, printed, strict=True)]
             if sum(differs) <= 3:
                 return [(c, False) for c in f"{label}: "] + list(zip(on_file, differs, strict=True))
@@ -226,12 +236,12 @@ def plain(text: str) -> str:
 def date_forms(day: str) -> list[str]:
     d = date.fromisoformat(day)
     forms = [day, f"{d:%d.%m.%Y}", f"{d:%d.%m.%y}", f"{d.day}.{d.month}.{d.year}"]
-    for month, number in MONTHS.items():
+    for name, number in MONTHS.items():
         if number == d.month:
             forms += [
-                f"{d.day} {month} {d.year}",
-                f"{d:%d} {month} {d.year}",
-                f"{month} {d.day} {d.year}",
+                f"{d.day} {name} {d.year}",
+                f"{d:%d} {name} {d.year}",
+                f"{name} {d.day} {d.year}",
             ]
     return forms
 

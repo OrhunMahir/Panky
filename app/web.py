@@ -6,26 +6,34 @@ It shows saved results (logs/*_detail.jsonl, or the recorded invoices), so it ne
 """
 
 import io
+import json
 import os
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+import drafts
 import results
+import translate
 import tricks
 import uvicorn
+import words
 from boxes import page_boxes
 from PIL import Image
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
-from starlette.requests import Request
+from starlette.middleware import Middleware
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
+from starlette.types import ASGIApp, Receive, Scope, Send
+from words import t
 
 from panky import ocr
 
@@ -38,9 +46,25 @@ templates.env.filters |= {
     "iban": results.iban_groups,
     "tags": results.tags,
 }
+templates.env.globals |= {"t": t, "languages": words.LANGUAGES, "language": words.current.get}
+templates.env.tests["paid"] = lambda result: is_paid(result)
 RESULTS = results.load_results()
 WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
-TITLES = {"stopped": "Invoices not paid", "ready": "Invoices ready to pay", "all": "All invoices"}
+TITLES = {
+    "stopped": "Invoices not paid",
+    "ready": "Invoices ready to pay",
+    "done": "Invoices checked by you",
+    "all": "All invoices",
+}
+# What the worker decided, by invoice id. It overrules the pipeline; delete the file to start over.
+DECISIONS_FILE = results.ROOT / "logs" / "decisions.json"
+DECISIONS: dict[str, dict] = (
+    json.loads(DECISIONS_FILE.read_text(encoding="utf-8")) if DECISIONS_FILE.exists() else {}
+)
+
+
+def is_paid(result: dict) -> bool:
+    return DECISIONS.get(result["id"], result)["disposition"] == "pay"
 
 
 def amount(result: dict) -> float:
@@ -48,11 +72,14 @@ def amount(result: dict) -> float:
 
 
 def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
-    """The invoices with one decision, or all of them, largest amount first. Attack tests are left out."""
+    """One pile of invoices, or all of them, largest amount first. Attack tests are left out."""
     chosen = [r for r in RESULTS.values() if not r["id"].startswith("rt-")]
-    if show != "all":
-        wanted = "pay" if show == "ready" else "not_pay"
-        chosen = [r for r in chosen if r["disposition"] == wanted]
+    if show == "ready":
+        chosen = [r for r in chosen if is_paid(r)]
+    elif show == "stopped":  # the ones a worker still has to go over
+        chosen = [r for r in chosen if not is_paid(r) and r["id"] not in DECISIONS]
+    elif show == "done":
+        chosen = [r for r in chosen if r["id"] in DECISIONS]
     if why:
         chosen = [r for r in chosen if why in results.tags(r["reasons"])]
     if find:
@@ -70,7 +97,7 @@ def sums(chosen: list[dict]) -> str:
     for result in chosen:
         if amount(result):
             totals[result["extraction"]["currency"] or "?"] += amount(result)
-    return " and ".join(
+    return f" {t('and')} ".join(
         f"{currency} {results.money(total, 0)}" for currency, total in sorted(totals.items())
     )
 
@@ -104,6 +131,7 @@ def home(request: Request) -> Response:
         "stopped_sum": sums(stopped),
         "reasons": stopped_by_reason(stopped),
         "rate": results.EUR_IN_CHF,
+        "done": len(invoices("done")),
         "ready": len(ready),
         "ready_sum": sums(ready),
         "largest": ready[:8],
@@ -140,7 +168,11 @@ def get_result(request: Request) -> dict:
 
 def invoice(request: Request) -> Response:
     result = get_result(request)
-    show = "ready" if result["disposition"] == "pay" else "stopped"
+    decided, pay = DECISIONS.get(result["id"]), is_paid(result)
+    show = "done" if decided else "ready" if pay else "stopped"
+    pages = read_pages(results.find_pdf(result["id"]))
+    original = translate.invoice_language(pages)
+    mine = words.current.get()
     ids = [r["id"] for r in invoices(show)]
     place = ids.index(result["id"]) if result["id"] in ids else -1
     x = result.get("extraction")
@@ -160,15 +192,39 @@ def invoice(request: Request) -> Response:
             "pane": "pane" in request.query_params,  # next to the list, which has its own bar
             "x": x,
             "show": show,
+            "pay": pay,
+            "decided": decided,
+            "can_decide": not result["id"].startswith("rt-"),
+            "original": t(words.NAMES.get(original, "")),
+            "translated": mine if f"{original}-{mine}" in translate.translations() else "",
+            "email": drafts.email(result, original) if result["reasons"] and x else None,
             "reasons": reasons,
             "checks": results.check_rows(result["reasons"]),
-            "pages": range(ocr.page_count(results.find_pdf(result["id"]))),
+            "pages": range(len(pages)),
             "place": place + 1,
             "count": len(ids),
             "previous": ids[place - 1] if place > 0 else None,
             "next": ids[place + 1] if 0 <= place < len(ids) - 1 else None,
         },
     )
+
+
+async def decide(request: Request) -> Response:
+    """The worker has the last word: pay, do not pay, or leave it to the pipeline again."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(403)  # another website must not decide in the worker's name
+    result, asked = get_result(request), await request.json()
+    if asked["disposition"] in ("pay", "not_pay"):
+        DECISIONS[result["id"]] = {
+            "disposition": asked["disposition"],
+            "note": str(asked.get("note", ""))[:500],
+            "at": datetime.now().isoformat(timespec="seconds"),
+        }
+    else:
+        DECISIONS.pop(result["id"], None)
+    DECISIONS_FILE.parent.mkdir(exist_ok=True)
+    DECISIONS_FILE.write_text(json.dumps(DECISIONS, ensure_ascii=False, indent=1), encoding="utf-8")
+    return JSONResponse({"saved": True})
 
 
 def trick_page(request: Request) -> Response:
@@ -190,7 +246,7 @@ async def send_trick(request: Request) -> Response:
         name = await run_in_threadpool(tricks.tamper, invoice, trick, str(asked["text"]))
     except tricks.NotPossible:
         return JSONResponse(
-            {"problem": "There is no room for that on this invoice. Try another one."}
+            {"problem": t("There is no room for that on this invoice. Try another one.")}
         )
     WAITING[name] = (invoice, trick)
     return JSONResponse({"id": name})
@@ -211,8 +267,8 @@ def check_trick(request: Request) -> Response:
         print(f"Live check failed: {error!r}", file=sys.stderr)
         saved = tricks.SAVED[trick]
         if saved not in RESULTS:
-            return JSONResponse({"problem": "The AI server did not answer. Please try again."})
-        sentence = (
+            return JSONResponse({"problem": t("The AI server did not answer. Please try again.")})
+        sentence = t(
             "The AI server did not answer. This is the same kind of trick from our saved tests."
         )
         return JSONResponse({"id": saved, "outcome": sentence})
@@ -230,10 +286,14 @@ def waiting(request: Request) -> Response:
 
 
 @lru_cache(maxsize=200)
-def page_jpeg(invoice_id: str, page: int) -> bytes:
-    buffer = io.BytesIO()
-    image = ocr.render(results.find_pdf(invoice_id), page, 2.0)
-    Image.fromarray(image).save(buffer, "JPEG", quality=85)
+def page_jpeg(invoice_id: str, page: int, language: str = "") -> bytes:
+    """A page as it is, or with its text in another language."""
+    buffer, pdf = io.BytesIO(), results.find_pdf(invoice_id)
+    image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
+    if language:
+        original = translate.invoice_language(read_pages(pdf))
+        translate.paint(image, RESULTS[invoice_id], page_boxes(pdf, page), original, language)
+    image.save(buffer, "JPEG", quality=85)
     return buffer.getvalue()
 
 
@@ -241,8 +301,10 @@ def page_image(request: Request) -> Response:
     result, page = get_result(request), request.path_params["page"]
     if page >= ocr.page_count(results.find_pdf(result["id"])):
         raise HTTPException(404)
+    language = request.query_params.get("lang", "")
+    image = page_jpeg(result["id"], page, language if language in words.LANGUAGES else "")
     headers = {"Cache-Control": "max-age=3600"}
-    return Response(page_jpeg(result["id"], page), media_type="image/jpeg", headers=headers)
+    return Response(image, media_type="image/jpeg", headers=headers)
 
 
 def read_pages(pdf: Path) -> list[list[dict]]:
@@ -254,20 +316,35 @@ def invoice_marks(request: Request) -> Response:
     return JSONResponse(results.marks(result, read_pages(results.find_pdf(result["id"]))))
 
 
+class InTheirLanguage:
+    """Every request is answered in the language picked on the site, kept in a cookie."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            picked = HTTPConnection(scope).cookies.get("lang")
+            words.current.set(picked if picked in words.LANGUAGES else "en")
+        await self.app(scope, receive, send)
+
+
 app = Starlette(
+    middleware=[Middleware(InTheirLanguage)],
     routes=[
         Route("/", home),
         Route("/invoices", review),
         Route("/invoice/{id}", invoice),
         Route("/invoice/{id}/page/{page:int}.jpg", page_image),
         Route("/invoice/{id}/marks", invoice_marks),
+        Route("/invoice/{id}/decision", decide, methods=["POST"]),
         Route("/trick", trick_page),
         Route("/trick", send_trick, methods=["POST"]),
         Route("/trick/{id}/check", check_trick, methods=["POST"]),
         Route("/trick/{id}", waiting),
         Route("/trick/{id}/page.jpg", waiting),
         Mount("/static", StaticFiles(directory=HERE / "static")),
-    ]
+    ],
 )
 
 if __name__ == "__main__":

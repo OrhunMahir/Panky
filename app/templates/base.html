@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ language() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,5 +10,11 @@
 </head>
 <body{% if pane %} class="pane"{% endif %}>
 {% block body %}{% endblock %}
+<script>
+  document.querySelector("#language")?.addEventListener("change", (event) => {
+    document.cookie = `lang=${event.target.value}; path=/; max-age=31536000; samesite=lax`;
+    location.reload();
+  });
+</script>
 </body>
 </html>

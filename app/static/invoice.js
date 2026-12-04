@@ -71,6 +71,63 @@ Promise.all([answer, ...loaded])
 document.addEventListener("keydown", (event) => {
   const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
   if (!by || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.target.matches("input, textarea")) return;
   if (parent !== window) parent.step?.(by); // next to the list
   else document.getElementById(by > 0 ? "next" : "previous")?.click();
+});
+
+// The invoice in the worker's language, or as it was printed.
+const original = document.getElementById("original");
+original?.addEventListener("click", () => {
+  const images = pages.map((page) => page.querySelector("img"));
+  const translated = images[0].src.includes("?");
+  for (const image of images)
+    image.src = image.src.split("?")[0] + (translated ? "" : `?lang=${original.dataset.lang}`);
+  [original.textContent, original.dataset.other] = [original.dataset.other, original.textContent];
+});
+
+// The email: what the worker writes is kept until the browser tab is closed.
+const email = document.querySelector(".email");
+if (email) {
+  const shown = () => email.querySelector(".draft:not([hidden])");
+  const key = (box) => `${email.dataset.id} ${box.name}`;
+  for (const box of email.querySelectorAll("input:not([type=radio]), textarea")) {
+    box.value = sessionStorage.getItem(key(box)) ?? box.value;
+    box.addEventListener("input", () => sessionStorage.setItem(key(box), box.value));
+  }
+  email.addEventListener("submit", (event) => event.preventDefault());
+  email.addEventListener("change", (event) => {
+    if (event.target.name !== "draft") return;
+    for (const draft of email.querySelectorAll(".draft")) draft.hidden = draft.lang !== event.target.value;
+  });
+  email.querySelector("a").addEventListener("click", (event) => {
+    const [subject, text] = [shown().querySelector("input").value, shown().querySelector("textarea").value];
+    const body = encodeURIComponent(text.replace(/\r?\n/g, "\r\n"));
+    event.currentTarget.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${body}`;
+  });
+  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(shown().querySelector("textarea").value);
+    copy.textContent = copy.dataset.done;
+  });
+}
+
+// The worker has the last word. Overruling the decision asks for the reason first.
+const lastWord = document.querySelector(".last-word");
+if (parent !== window && !parent.decided) document.querySelectorAll(".email, .last-word").forEach((form) => form.remove()); // the trick page
+lastWord?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  const why = lastWord.querySelector(".why");
+  if ("ask" in button.dataset && why.hidden) {
+    why.hidden = false;
+    lastWord.elements.note.required = true;
+    lastWord.elements.note.focus();
+    return;
+  }
+  const body = JSON.stringify({ disposition: button.value, note: lastWord.elements.note.value });
+  const answer = await fetch(lastWord.dataset.action, { method: "POST", body }).catch(() => null);
+  if (!answer?.ok) lastWord.querySelector("output").textContent = lastWord.dataset.failed;
+  else if (parent !== window && parent.decided) parent.decided();
+  else location.href = lastWord.dataset.next;
 });
