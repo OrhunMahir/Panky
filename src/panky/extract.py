@@ -26,7 +26,7 @@ FIELDS = {
     "issuer_zip": "postal code of the issuer",
     "issuer_city": "city of the issuer",
     "issuer_country": "country of the issuer as ISO code, e.g. CH, DE, FR, IT",
-    "issuer_uid": "Swiss company identifier (UID, format CHE-xxx.xxx.xxx) of the issuer, not the one of Elsinore Research AG",
+    "issuer_uid": "Swiss company identifier (UID: CHE followed by 9 digits, often with MWST, TVA or IVA after it) of the issuer, not the one of Elsinore Research AG",
     "subtotal": "net total before VAT, exactly as printed",
     "total": "gross total to pay including VAT (Total, Gesamtbetrag, Totale, Montant total, Total TTC, Amount due), exactly as printed; null if no total line is printed. Never put the net subtotal here",
     "iban": "IBAN to pay to, exactly as printed (any country: CH, LI, DE, IT, FR, AT, LU, IE, NL ...); only the IBAN itself, without the word IBAN",
@@ -274,14 +274,8 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     extraction = to_extraction(raw)
     # A key field that came back empty gets one focused second question; a missing field means not_pay,
     # so a field the first pass merely overlooked must not refuse a good invoice.
-    second = {"issuer_uid": extraction.issuer.uid, "iban": extraction.payment.iban,
-              "number": extraction.number, "total": extraction.total}
-    # A total that is not printed anywhere on the pages was made up (often net + VAT when the total line
-    # is missing): it gets the second question too, and a second answer that is not on the page is dropped.
     printed = amounts_on_page(text)
-    if extraction.total is not None and extraction.total not in printed:
-        raw["_total_not_on_page"] = raw.get("total")
-        second["total"] = None
+    page = text + ("\n" + qr.as_evidence(bill) if bill else "")
     # The currency printed next to the amounts outweighs what the 8B guesses from the IBAN's country.
     printed_currency = currency_on_page(text)
     if printed_currency and extraction.currency != printed_currency:
@@ -292,20 +286,50 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
         if answer:
             raw["currency"] = answer
         extraction = to_extraction(raw)
+    second = {"issuer_uid": extraction.issuer.uid, "iban": extraction.payment.iban,
+              "number": extraction.number, "total": extraction.total}
+    # A value that is printed nowhere on the pages was made up (a total computed as net + VAT when the total
+    # line is missing, a UID copied from the prompt's example): it gets the second question too, and a second
+    # answer that is not on the page either is dropped.
+    current = {"total": extraction.total, "issuer_uid": extraction.issuer.uid, "iban": extraction.payment.iban,
+               "reference": extraction.payment.reference}
+    not_on_page = [k for k, v in current.items() if v is not None and not on_page(k, v, printed, page)]
+    for key in not_on_page:
+        raw[f"_{key}_not_on_page"] = raw.get(key)
+        second[key] = None
     asked = []
     for key, value in second.items():
         if value is None:
             answer = reask(key, prompt, model)
-            if key == "total" and parse_amount(answer) not in printed:
+            if key in current and answer and not on_page(key, answer, printed, page):
                 answer = None
-                raw["total"] = None
+            if key in not_on_page:
+                raw[key] = None
             if answer:
                 raw[key] = answer
                 asked.append(key)
-    if asked or "_total_not_on_page" in raw:
+    if asked or not_on_page:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
     return extraction, raw
+
+
+OCR_FOLD = str.maketrans("OoIlSBZG", "00115826")
+
+
+def flat(text: str) -> str:
+    """Letters and digits only, upper case, OCR look-alikes folded, for 'is this value on the page'."""
+    return re.sub(r"[^0-9A-Z]", "", text.upper()).translate(OCR_FOLD)
+
+
+def on_page(key: str, value, printed_amounts: set[float], page: str) -> bool:
+    """Whether a value Apertus gave is printed on the pages (OCR text plus the decoded QR data)."""
+    if key == "total":
+        return parse_amount(str(value)) in printed_amounts if not isinstance(value, float) else value in printed_amounts
+    if key == "issuer_uid":
+        digits = re.sub(r"\D", "", str(value))
+        return len(digits) == 9 and digits in re.sub(r"\D", "", page)
+    return flat(str(value)) in flat(page)
 
 
 def printed_currency_counts(text: str) -> tuple[int, int]:

@@ -37,3 +37,14 @@ def test_currency_on_page():
     assert currency_on_page("Total EUR 7'303.78\nIBAN: CH28 1859") == "EUR"
     assert currency_on_page("Kindly remit Fr. 20,366.04 to IE86 VOBD") == "CHF"
     assert currency_on_page("no amounts") is None
+
+
+def test_on_page():
+    from panky.extract import on_page
+    page = "MWST-Nr.: CHE-391.318.294 MWST\nIBAN CH14 3159 O351 5426 8944 5\nCausale: RF51 7011 6276 2854"
+    assert on_page("issuer_uid", "CHE-391.318.294", set(), page)
+    assert not on_page("issuer_uid", "CHE-123.456.789", set(), page)
+    assert on_page("iban", "CH1431590351542689445", set(), page)
+    assert on_page("reference", "RF51701162762854", set(), page)
+    assert not on_page("reference", "RF51701162762855", set(), page)
+    assert on_page("total", 12.5, {12.5}, page) and not on_page("total", "13.50", {12.5}, page)
