@@ -512,11 +512,6 @@ def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[
         vat_cell = extraction.total is not None and abs(net[0] - (extraction.total - read)) <= 0.011
         if not vat_cell and net[0] >= 0.1 * read:
             proposals["subtotal"] = (f"{net[0]:.2f}", raw.get("subtotal"))
-    bases = [base for _, base in rate_bases(text)]
-    one_rate = read is not None and len(bases) >= 2 and any(abs(base - read) < 0.005 for base in bases)
-    if net is None and one_rate and any(abs(amount - sum(bases)) < 0.005 for amount in amounts_on_page(text)):
-        # no labelled line, but Apertus read the net amount of one VAT rate and the page prints the sum of all
-        proposals["subtotal"] = (f"{sum(bases):.2f}", raw.get("subtotal"))
     return {key: (page, str(read) if read not in (None, "") else None) for key, (page, read) in proposals.items()}
 
 
@@ -561,7 +556,11 @@ def label_before(value: str, text: str) -> str | None:
 
 
 def candidate_facts(key: str, value: str, text: str) -> str:
-    """What code can say about a candidate: the lines that print it, its check digits, the label it stands after."""
+    """What code can say about a candidate: the lines that print it, its check digits, the label it stands after.
+
+    Never whether an amount fits the VAT or the total: on a tampered invoice the printed net total is the one
+    that does not fit, and it is still the answer.
+    """
     if key in ("total", "subtotal"):
         amount = parse_amount(value)
         lines = [line for line in text.splitlines() if amount in amounts_on_page(line)]
@@ -580,11 +579,6 @@ def candidate_facts(key: str, value: str, text: str) -> str:
             labelled = abs(net[0] - amount) < 0.005
             facts.append(f"it stands right after the label '{net[1]}'" if labelled
                          else f"it does not stand after the label '{net[1]}'")
-        rates = rate_bases(text)
-        if len(rates) >= 2 and abs(sum(base for _, base in rates) - amount) < 0.005:
-            facts.append(f"it is the sum of the net amounts of all {len(rates)} VAT rates")
-        elif len(rates) >= 2 and (one := [rate for rate, base in rates if abs(base - amount) < 0.005]):
-            facts.append(f"it is the net amount of the {one[0]} % rate alone, and the invoice has {len(rates)} VAT rates")
     return "; ".join(facts)
 
 
