@@ -30,3 +30,41 @@ test: # run the tests of utils/, and yours if you add them to tests/
 
 score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMITTED=true leaves out the invoices you did not predict
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
+
+# --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
+.PHONY: split-ids holdout eval peek errors history degrade ocr-bench test-eval
+SPLIT ?= dev
+CHANGE ?=
+RUN_SECONDS ?=
+ENGINES ?= pdftext
+LIMIT ?= 0
+DEGRADED ?=
+FIELD ?=
+
+split-ids: # print the ids of SPLIT, one per line, to run the pipeline on exactly that split
+	@uv run python -m evaluation.splits --list $(SPLIT)
+
+holdout: # once: set aside 100 training invoices (eval/holdout_ids.txt, stratified, seed 42); commit it
+	uv run python -m evaluation.splits
+
+eval: # score PREDICTIONS on SPLIT=dev|holdout, log to eval/runs.csv; CHANGE="what changed" RUN_SECONDS=<run on this split>
+	uv run python -m evaluation.run "$(PREDICTIONS)" --split $(SPLIT) --change "$(CHANGE)" $(if $(RUN_SECONDS),--seconds $(RUN_SECONDS))
+
+peek: # like eval, but print only, no row: for uncommitted work in progress
+	uv run python -m evaluation.run "$(PREDICTIONS)" --split $(SPLIT) --no-log
+
+errors: # dev only: each wrong field and decision, truth vs predicted; FIELD=total LIMIT=40
+	uv run python -m evaluation.errors "$(PREDICTIONS)" $(if $(FIELD),--field $(FIELD)) $(if $(filter-out 0,$(LIMIT)),--limit $(LIMIT))
+
+history: # the run log of SPLIT as a markdown table, oldest first; SPLIT=holdout for the report
+	uv run python -m evaluation.history --split $(SPLIT)
+
+degrade: # degraded copies of SPLIT invoices in data/degraded/ (rotated, stained, struck out); LIMIT=50
+	uv run python -m evaluation.degrade --split $(SPLIT) --limit $(LIMIT)
+
+ocr-bench: # OCR ceiling per engine, field and format; ENGINES=pdftext,docling,paddle,apertus DEGRADED=1
+	uv run python -m evaluation.ocr_bench --engines $(ENGINES) --split $(SPLIT) --limit $(LIMIT) $(if $(DEGRADED),--degraded)
+
+test-eval: # the tests of src/evaluation
+	uv run pytest tests/evaluation_test.py -q
+# --- end Elsinore evaluation ---

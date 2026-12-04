@@ -35,3 +35,6 @@ build/
 # Local scratch
 /runs/
 *.sqlite-journal
+
+# Evaluation caches (OCR text of the invoices)
+/eval/cache/

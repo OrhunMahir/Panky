@@ -8,14 +8,19 @@ requires-python = ">=3.12"
 
 # What `utils/` needs, in the versions Kaggle scores with. Add yours with `uv add <package>`.
 dependencies = [
+    "openai>=3.63.0",
     "pandas>=2.3,<3",
+    "pdfplumber>=0.11.11",
+    "pillow>=13.0.0",
     "pydantic>=2.10,<3",
+    "pypdfium2>=5.15.2",
 ]
 
 [dependency-groups]
 dev = [
     "kaggle>=2.2.5",
     "pytest>=9.2.0",
+    "reportlab>=5.1.3",
     "ruff>=0.15",
     "six>=1.17.0",
 ]
