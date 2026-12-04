@@ -24,6 +24,9 @@ from .checks import find_ibans, find_uids, format_uid, iban_valid, uid_valid
 CUSTOMER_UID = "030006295"  # Elsinore Research AG prints its own UID; it is never the vendor's
 VAT_BAND = 1.0811  # a total above net x 1.0811 exceeds the highest Swiss VAT rate (8.1%)
 VAT_RATES = (0.081, 0.026, 0.038)
+# Every true invoice number on dev has one of these shapes (296/296). A reading without one is another
+# number (customer, delivery note, amount): it is not written, but never refuses an invoice on its own.
+INVOICE_NUMBER = re.compile(r"\d{4}/\d{4}|\d{4}-\d{4}|\d{5}")
 # An amount as invoices print it: 5'549.74, 5 549.74, 5.549,74, Fr.14'906.99, 1'875.- (not dates, not rates)
 PRINTED_AMOUNT = re.compile(
     r"(?:(?<=[a-z]\.)|(?<![\w.,'’′*]))(\d{1,3}(?:(?:['’′]|\s(?=\d{3}(?!\d))|,(?=\d{3}(?!\d))|\.(?=\d{3}(?!\d)))\d{3})*|\d+)"
@@ -282,6 +285,15 @@ def decide_all(
     ]
 
 
+def invoice_number(number: str | None) -> str | None:
+    """The number when it has an invoice number's shape; a 4/4 or 4-4 shape inside it; else None."""
+    number = (number or "").strip()
+    if INVOICE_NUMBER.fullmatch(number):
+        return number
+    inside = re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number)
+    return inside.group() if inside else None
+
+
 def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields)."""
     c = checked(x, text)
@@ -292,6 +304,7 @@ def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
             "payment": x.payment.model_copy(
                 update={"iban": c.iban or (None if text else x.payment.iban)}
             ),
+            "number": invoice_number(x.number),
             "subtotal": c.subtotal,
             "total": c.total if text else x.total,
         }
