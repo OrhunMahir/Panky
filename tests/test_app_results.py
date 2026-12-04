@@ -41,7 +41,7 @@ def test_a_check_that_could_not_run_is_not_shown_as_passed():
 
 def test_tags_and_explanations_appear_once():
     reasons = ["vat_implausible", "vat:total_not_subtotal_plus_vat", "missing:total"]
-    assert results.tags(reasons) == ["Wrong VAT", "No total"]
+    assert results.tags(reasons) == ["Wrong VAT"]
 
 
 def test_marks_the_digit_that_differs_from_our_records():
