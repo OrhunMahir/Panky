@@ -43,3 +43,7 @@ submission_*.csv
 
 # Evaluation caches (OCR text of the invoices)
 /eval/cache/
+
+# Output and model weights of docker/compose.yml
+/out/
+/docker/model/

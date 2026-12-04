@@ -57,6 +57,30 @@ Keep the files and directories as shown below — don't rename or move them.
 | `Makefile` | The commands; `make help` lists them |
 | `data/` | The data of the competition, on your machine only: Git ignores it |
 
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/) and the data of the competition in `data/` (see
+[Getting started](#getting-started)). These commands work on Linux, macOS and Windows
+(on Windows, set `PYTHONUTF8=1` first).
+
+```shell
+uv sync --group demo
+cp .env.example .env        # then set LLM_API_KEY, and LLM_BASE_URL for your own server
+
+# The 200 test invoices: PDF files in, submission.csv out
+uv run --env-file .env python -m panky.run --split test --out submission.csv
+
+# The demo: works without a key and without the data, from recorded answers
+uv run --group demo streamlit run app/demo.py
+```
+
+| To do this | Run |
+| --- | --- |
+| Try it on 5 invoices first | add `--limit 5` to the first command |
+| Score the training invoices | `uv run --env-file .env python -m panky.run --split train --out train_submission.csv`, then `uv run python eval/score_tables.py train_submission.csv` |
+| Attack it with the red-team set | the three commands at the top of [eval/red_team.py](eval/red_team.py) |
+| Run everything on your own server, offline | [docker/compose.yml](docker/compose.yml) |
+
 ## Environment
 
 - Include instructions for running the project in your technical report.
