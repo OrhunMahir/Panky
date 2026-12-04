@@ -1,43 +1,78 @@
 """Re-decide a panky.run detail file with the current code, without a single model call.
 
-    uv run python -m evaluation.replay logs/<run>_detail.jsonl runs/<run>_replay.csv
+    uv run python -m evaluation.replay logs/<run>_detail.jsonl runs/<run>_replay.csv [--split train]
 
 panky.run keeps every raw model answer in logs/<run>_detail.jsonl. This rebuilds each extraction from
 its raw answer with the current panky.extract, decides the file as one batch with the current
-panky.decide and the cached OCR text, adds the run's signals as panky.run does, and writes a
+panky.decide and the cached OCR text, looks for signals again as panky.run does, and writes a
 submission-shaped CSV for `make eval` / `make peek`. A rule change is measured in seconds, on exactly
 the readings of a real run.
+
+A damaged copy has the name of its original, so the detail file says which PDF each answer was read from.
+A PDF that is missing or has changed since the run stops the replay. Detail files from before 4 Dec, 21:00
+do not say it: name the folder of data/ that was read with --split.
 """
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
 import pandas as pd
 
+from panky import guard, qr
 from panky.decide import Records, corrected, decide_all
-from panky.extract import kept, to_extraction
+from panky.extract import kept, signals, to_extraction
 from panky.ocr import document_text
 
 from .common import DATA_DIR
 
 
-def replay(detail: Path, out: Path, records: Records | None = None, text=document_text) -> int:
+def source_pdf(row: dict, split: str | None) -> Path:
+    """The PDF this answer was read from; stops when that is not known or not the same file any more."""
+    source = row.get("source") or {"split": split}
+    if source["split"] is None:
+        raise SystemExit(
+            f"{row['id']}: this detail file does not say which PDFs were read. Name their folder in "
+            f"{DATA_DIR}/: --split train, test or degraded (make replay FROM=degraded)."
+        )
+    pdf = DATA_DIR / source["split"] / f"{row['id']}.pdf"
+    if not pdf.exists():
+        raise SystemExit(f"{pdf} is missing: these answers were read from it.")
+    if "sha256" in source and hashlib.sha256(pdf.read_bytes()).hexdigest() != source["sha256"]:
+        raise SystemExit(
+            f"{pdf} is not the file these answers were read from: run panky.run again."
+        )
+    return pdf
+
+
+def page_signals(pdf: Path, page: str) -> list[str]:
+    """The signals of the current code for this PDF, found as panky.extract.extract_once finds them."""
+    bill, text = qr.find_file(pdf), guard.neutralise(page)
+    evidence = "\n" + guard.neutralise(qr.as_evidence(bill)) if bill else ""
+    return signals({}, text, text + evidence, bill)
+
+
+def replay(
+    detail: Path,
+    out: Path,
+    records: Records | None = None,
+    text=document_text,
+    split: str | None = None,
+    find_signals=page_signals,
+) -> int:
     """Write the replayed CSV; return the number of invoices."""
-    rows = [json.loads(line) for line in detail.open()]
+    rows = [json.loads(line) for line in detail.open(encoding="utf-8")]
     readings = [to_extraction(row["raw"]) if "raw" in row else None for row in rows]
-    texts = []
-    for row, reading in zip(rows, readings, strict=True):
-        pdfs = [DATA_DIR / split / f"{row['id']}.pdf" for split in ("train", "test")]
-        pdf = next((p for p in pdfs if p.exists()), None)
-        texts.append(text(pdf) if reading is not None and pdf else "")
+    pdfs = [source_pdf(row, split) if "raw" in row else None for row in rows]
+    texts = [text(pdf) if pdf else "" for pdf in pdfs]
     records = records or Records.load(DATA_DIR / "elsinore.sqlite")
     decisions = decide_all(list(zip(readings, texts, strict=True)), records)
     table = []
-    for row, reading, page, (disposition, reasons) in zip(
-        rows, readings, texts, decisions, strict=True
+    for row, reading, pdf, page, (disposition, reasons) in zip(
+        rows, readings, pdfs, texts, decisions, strict=True
     ):
-        signals = row.get("raw", {}).get("_signals", [])  # as panky.run: any signal means not_pay
+        found = find_signals(pdf, page) if pdf else []  # as panky.run: any signal means not_pay
         table.append(
             {
                 "id": row["id"],
@@ -46,11 +81,11 @@ def replay(detail: Path, out: Path, records: Records | None = None, text=documen
                 ).model_dump_json()
                 if reading
                 else "{}",
-                "disposition": "not_pay" if reasons or signals else disposition,
+                "disposition": "not_pay" if reasons or found else disposition,
             }
         )
     out.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(table).sort_values("id").to_csv(out, index=False)
+    pd.DataFrame(table).sort_values("id").to_csv(out, index=False, lineterminator="\n")
     return len(table)
 
 
@@ -60,8 +95,12 @@ def main() -> None:
         "detail", type=Path, help="a panky.run detail file, logs/<run>_detail.jsonl"
     )
     parser.add_argument("out", type=Path, help="the CSV to write")
+    parser.add_argument(
+        "--split", help="the folder of data/ that was read, for a detail file that does not say it"
+    )
     arguments = parser.parse_args()
-    print(f"{replay(arguments.detail, arguments.out)} invoices replayed -> {arguments.out}")
+    count = replay(arguments.detail, arguments.out, split=arguments.split)
+    print(f"{count} invoices replayed -> {arguments.out}")
 
 
 if __name__ == "__main__":
