@@ -206,6 +206,19 @@ def evidence(reason: str, extraction: dict) -> str:
     return ""
 
 
+def mark_wrong_digits(evidence: str, extraction: dict) -> list[tuple[str, bool]]:
+    """The evidence in characters, each with whether the invoice prints another one in its place.
+
+    Only look-alikes are marked: where most characters differ, marking them all says nothing."""
+    label, _, on_file = evidence.rpartition(": ")
+    for printed in (extraction["issuer"]["uid"], iban_groups(extraction["payment"]["iban"])):
+        if label.startswith("On file") and printed and len(printed) == len(on_file):
+            differs = [a != b for a, b in zip(on_file, printed, strict=True)]
+            if sum(differs) <= 3:
+                return [(c, False) for c in f"{label}: "] + list(zip(on_file, differs, strict=True))
+    return [(c, False) for c in evidence]
+
+
 def plain(text: str) -> str:
     return unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
 

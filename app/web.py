@@ -148,7 +148,7 @@ def invoice(request: Request) -> Response:
         {
             "text": text,
             "fields": " ".join(results.REASON_FIELDS.get(reason.split(":")[0], ())),
-            "evidence": results.evidence(reason, x) if x else "",
+            "evidence": results.mark_wrong_digits(results.evidence(reason, x), x) if x else [],
         }
         for reason, text in results.explanations(result["reasons"])
     ]
