@@ -7,12 +7,12 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 | File | What it answers | Status |
 |---|---|---|
-| [`../REPORT.md`](../REPORT.md) | Technical report (source of `Panky_Report.pdf`, 5 pages, repo root) | live, numbers at `8abee64` |
+| [`../REPORT.md`](../REPORT.md) | Technical report (source of `Panky_Report.pdf`, 5 pages, repo root) | live, final `main` 9b22ad8 |
 | [`../BUSINESS_VALUE.md`](../BUSINESS_VALUE.md) | What Panky is worth to a Swiss company (B3) | live |
 | [`../CLERKS_HANDBOOK.md`](../CLERKS_HANDBOOK.md) | The rules a clerk uses, with reason codes and examples (B2) | live, decide v11 |
 | [`../PITCH.md`](../PITCH.md) | 10-slide skeleton, 7- and 5-minute timing | live |
-| [`speaker_pack.md`](speaker_pack.md) | Batu's speaking part, ten jury questions with answers, what not to say | refreshed to `8abee64` |
-| [`pitch_script_and_business_slides.md`](pitch_script_and_business_slides.md) | 2-minute spoken script and business slides A–C | refreshed to `8abee64` |
+| [`speaker_pack.md`](speaker_pack.md) | Batu's speaking part, ten jury questions with answers, what not to say | refreshed to `9b22ad8` |
+| [`pitch_script_and_business_slides.md`](pitch_script_and_business_slides.md) | 2-minute spoken script and business slides A–C | refreshed to `9b22ad8` |
 | [`batu_next_steps_and_talking_points.md`](batu_next_steps_and_talking_points.md) | Batu's to-do list to Saturday and short Q&A | refreshed |
 | [`../reality_check.md`](../reality_check.md) | Are we overfitting? Rule specificity, vendor novelty on test, expected private range | new, Fri 13:17 |
 | [`../B7_reading_errors.md`](../B7_reading_errors.md) | Root causes of the 40 remaining dev field errors and the 5 wrong decisions | Fix 1 measured by Julien: lost |
@@ -23,6 +23,22 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | no answer yet |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 13:35 — final numbers for the report (from Julien)
+- Final = `main` 9b22ad8 = decide v11, 70B + 8B fallback: **dev 0.975, holdout 0.977**. Kaggle public **0.94656**, the
+  same as v9/v10. v11 changes exactly 1 test decision vs v10, in the private half (a printed invoice number recovered
+  from a garbled reading), so it only shows in the final ranking.
+- Red team re-checked on final `main`: 27/28, all 24 attacks caught, control rt-26 still misread.
+- v11 removed the usual-IBAN batch rule (0 of 1,000 decisions change): reason code `iban_differs_from_records:usual`
+  no longer exists. Handbook and report updated; the reality-check "Flag 1" is closed.
+- v11's new number labels (Faktura, Beleg-Nr., Re.-Nr.) and the table-layout rule were fit on dev and are neutral on
+  dev and holdout; the template-specific "number alone under a label" rule was dropped.
+- Report and `Panky_Report.pdf` refreshed.
+- **Open (Orhun), rule 7d:** the v11 file was built from Julien's LLM cache (3,580 answers, 14 MB); the 70B is not
+  bit-deterministic. (a) commit that cache so `main` + cache reproduces the file, or (b) rerun on Orhun's machine,
+  commit that cache and pick that file. Julien proposes (a).
+- **Open (team):** final picks proposed by Julien: #1 v11 (`submission_v11_70b.csv`), #2 v10; select both explicitly.
+- **Open (Ulaş):** drop `iban_differs_from_records:usual` from the demo; no other reason code changed.
 
 ### Fri 4 Dec, 13:30 — reports moved into the repo
 - For everyone: this folder replaces the WhatsApp messages. Ping "please review PR #N"; the details are here.
@@ -72,8 +88,10 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 | For | Ask | Since |
 |---|---|---|
-| Julien | Rows 19 / 19h (`8abee64`) in `eval/runs.csv` with the decide v11 PR | Fri 13:15 |
-| Julien | Measure the simpler `decide()` on dev as a 2nd final pick (reality check) | Fri 13:25 |
+| Orhun | Rule 7d: commit Julien's LLM cache (a) or rerun and commit yours (b) | Fri 13:35 |
+| Team | Select both final picks explicitly on Kaggle (#1 v11, #2 v10 proposed) | Fri 13:35 |
+| Ulaş | Remove `iban_differs_from_records:usual` from the demo | Fri 13:35 |
+| Julien | Final-run rows (9b22ad8) in `eval/runs.csv`, if not pushed yet | Fri 13:35 |
 | Orhun / Julien | Try the total-label check (B7 cause G) on real readings; keep only if the holdout doesn't drop | Fri 13:10 |
 | Ulaş / all | Demo video link for the report header | open |
 | Batu | Kaggle private score into REPORT after the deadline; rebuild `Panky_Report.pdf` | after Sat 14:30 |

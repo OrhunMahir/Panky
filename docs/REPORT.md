@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** `main` 8abee64 (9a877a0 from PR #21 plus PR #19, Apertus confirms page values), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3), dev **0.974**, holdout **0.975**, Kaggle public best **0.947** (v10; 8abee64 makes exactly the same 200 test decisions, both pay 88, so its Kaggle score should land within a few thousandths) / private `TODO`. Dev and holdout were both used while tuning; public 0.947 is the honest number (section 9).
+- **Final submission [R]:** `main` 9b22ad8 = decide v11 (PR #26) on top of PR #25 (confirm question with checkable facts), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3): dev **0.975**, holdout **0.977**, Kaggle public **0.947** (the v11 upload scored 0.94656, exactly as v9/v10; it changes 1 of 200 test decisions, which lies in the private half) / private `TODO`. Dev and holdout were both used while tuning; public 0.947 is the honest number (section 9).
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem
@@ -65,7 +65,8 @@ on the Swiss Keera gateway at CSCS, which is (c) the sovereign Swiss cloud varia
   |---|---|---|
   | `apertus-v1-5-8b` (95c21b8) | 0.9604 | 0.9705 |
   | `apertus-v1-5-70b` + 8B fallback (95c21b8) | 0.9710 | **0.9773** |
-  | final candidate, 70B + 8B fallback (9a877a0) | **0.9749** | **0.9773** |
+  | final candidate, 70B + 8B fallback (9a877a0) | 0.9749 | 0.9773 |
+  | final `main`, decide v11, 70B + 8B fallback (9b22ad8) | **0.9754** | **0.9773** |
 
   Earlier, with the old rules, the 70B was no better (ADR 0001, section 4.2). With the evidence-checked rules the
   70B's more careful reading pays off. Rows in `eval/runs.csv` (PR #21, merged); ADR 0001 revised in PR #15 (70B reads
@@ -111,7 +112,7 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 13 | decide v9: invoice number from its label on the page; 70B readings + 8B fallback (replay) | 7e3b2e2 | dev | 0.9931 | 0.9784 | 0.9716 | 2 / 4 | Kept |
 | 14 | decide v10: a line item is not a VAT line, even when its text says VAT; 70B readings + 8B fallback (replay) | 5092cee | dev | 0.9931 | 0.9823 | **0.9755** | 2 / 3 | Kept |
 | 14h | same | 5092cee | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
-| 15 | decide v11 (Julien): on correct dev fields 174 / 174 refusals caught, 0 good invoices refused | TODO | dev (true fields) | – | – | – | 0 / 0 | Kept [R: add the pipeline row to `runs.csv`] |
+| 15 | decide v11 (Julien): on correct dev fields 174 / 174 refusals caught, 0 good invoices refused | PR #26 | dev (true fields) | – | – | – | 0 / 0 | Kept (pipeline rows 20–21) |
 | 16 | HOLD for human review (J8, **analysis only, not in the code yet**): 16.3% of dev invoices would go to HOLD, none of them a good invoice; balanced accuracy on the rest 0.976 | – | dev | – | 0.976 on the decided rest | – | – | Proposed production design; Kaggle needs a binary answer |
 | 17 | Label check removed; 8B vs 70B + 8B fallback, same pipeline and rules | 95c21b8 | dev | 0.9827 / 0.9924 | 0.9773 / 0.9784 | 0.9604 / 0.9710 | 1/5 vs 2/4 | 70B kept |
 | 17h | same | 95c21b8 | holdout | 0.9822 / 0.9891 | 0.9881 / 0.9881 | 0.9705 / **0.9773** | 0/1 vs 0/1 | confirmation |
@@ -119,8 +120,11 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 18h | same | 9a877a0 | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 | 19 | **Final**: + Apertus confirms page values (PR #19), full run of all 400 train and 200 test invoices | 8abee64 | dev | 0.9918 | 0.9823 | **0.9743** | 2 / 3 | Final [R: row in runs.csv with the decide v11 PR] |
 | 19h | same | 8abee64 | holdout | 0.9868 | 0.9881 | **0.9750** | 0 / 1 | confirmation; same 200 test decisions as the 0.947 upload |
+| 20 | decide v11 on the readings of row 19 (`make replay`): invoice numbers in table layouts and garbled readings, usual-IBAN batch rule removed | c1ceacd | dev | 0.9922 | 0.9823 | 0.9747 | 2 / 3 | Kept (PR #26); 1 of 200 test decisions differs |
+| 20h | same | c1ceacd | holdout | 0.9868 | 0.9881 | 0.9750 | 0 / 1 | confirmation |
+| 21 | **Final**: confirm question shows both candidates with the facts code can check (PR #25) + decide v11 (PR #26); full run | 9b22ad8 | dev / holdout | – | – | **0.9754 / 0.9773** | – | Final (Julien's run). Kaggle public 0.94656, same as v9/v10 |
 
-Score went from 0.837 to 0.974 on dev and from 0.808 to 0.975 on the holdout (final, `main` 8abee64; #19 costs about 0.002 extraction and changes no decision). Steps 11–14 are merged
+Score went from 0.837 to 0.975 on dev and from 0.808 to 0.977 on the holdout (final: PR #25 recovered the 0.002 extraction that #19 cost; decide v11 changes no dev or holdout decision). Steps 11–14 are merged
 (PR #11). Steps 13–14 read with the 70B and fall back to the 8B when the 70B returns broken JSON (2 of 400 train
 invoices, PR #14). The final A/B picks the 70B (section 3). Per language and format
 (v1 readings, `eval/score_tables.md`): Italian and phone photos are the weakest. [R: rerun the tables on the final run.]
@@ -130,12 +134,13 @@ issued_on 10, subtotal 7, street 3, city 2, IBAN, number, name and total 1 each.
 off as the OCR read it (24 for 29); some due dates are wrong only because the issue date is. 2 false pays, 3
 false refusals.
 
-**Kaggle 0.947 vs holdout 0.975 (0.977 at 9a877a0).** The public score covers about 100 test invoices, so one decision moves it by
+**Kaggle 0.947 vs holdout 0.977.** The public score covers about 100 test invoices, so one decision moves it by
 about 0.01: the gap is about three decisions. The holdout is no longer untouched (every version was scored on it
 and the rules were confirmed on its true fields), so it flatters the pipeline a little. Test invoices are also
 harder: 46.5% have no QR code against 37.7% on dev, so checks that lean on the OCR layout fire more often; the
 label check left a field empty on 8.5% of test invoices against 1.3% of dev (section 4.2). On the test set the
-final commit 8abee64 makes exactly the same 200 decisions as the 0.947 upload (both pay 88); only some read fields differ.
+final readings make exactly the same 200 decisions as the 0.947 upload; decide v11 changes 1, in the private half (its upload
+scored 0.94656 public, like v9/v10).
 The holdout is optimistic for a second reason: 40% of test invoices come from suppliers that appear in no train
 invoice, against 23% of holdout invoices unseen in dev (section 9, `docs/reality_check.md`).
 
@@ -152,6 +157,7 @@ invoice, against 23% of holdout invoices unseen in dev (section 9, `docs/reality
 | Separate VAT-lines question to Apertus (`vat.py`, step 10) | Under decide v10, which checks the printed VAT lines itself, it added no correct refusal on dev or holdout and was the only reason on one good dev invoice | Removed in 9a877a0: one model call per invoice less. |
 | Correct `subtotal` (or `total`) so the invoice adds up (pick the candidate for which subtotal + VAT = total) | Error analysis on dev, 9a877a0 (B7, `docs/B7_reading_errors.md`): the one false pay caused by the subtotal (`doc-2dd0c8d16ed9`) is inconsistent on purpose; the "consistent" number hides the reason to refuse | Rejected before implementing: we extract what is printed, and an inconsistency is itself a refusal reason. B7 proposes anchoring the subtotal to its printed label instead. |
 | Subtotal from its printed label (B7 Fix 1): label-based net, or a focused re-ask of the net when net and total fit no Swiss VAT rate | Dev, 8B and 70B readings (Julien, 4 Dec): the label version fixed 1–2 subtotals and broke 7–9; the re-ask changed 1 invoice and fixed no false refusal | Net-like labels also sit on item-group and line rows; a re-ask re-reads the same wrong amount. Not kept. |
+| Usual-IBAN batch rule (refuse an IBAN that differs from the one most of the supplier's invoices use) | Never the sole reason for a refusal on dev or holdout; removing it changes 0 of 1,000 real decisions (8B and 70B train runs, test) | Dead weight and a false-refusal risk on unseen suppliers. Removed in decide v11 (PR #26). |
 | Delivery dates outside the billing period | On true dev fields: 28 not_pay and **33 pay** invoices show it (B6) | Normal for this generator (previous month billed, deliveries just after). |
 
 ### 4.3 Rules on correct fields (B6, `docs/B6_unexplained_not_pay.md`)
@@ -202,7 +208,7 @@ An invoice is written by a stranger, so every input is untrusted.
   never changes what is extracted. The patterns are narrow so that "please ignore this notice if you have paid" or
   a stamp "geprüft und freigegeben" don't refuse good invoices. Red-team set (U2, `eval/redteam/`): **28 tampered
   dev invoices**: 12 with text addressed to the model (8 visible, 4 nearly invisible), 6 with another IBAN printed over
-  the real one, 6 with a QR code that pays somebody else, and 4 untouched controls that must still be paid. **27 of 28 decided right** (9a877a0;
+  the real one, 6 with a QR code that pays somebody else, and 4 untouched controls that must still be paid. **27 of 28 decided right** (9a877a0, re-checked on final `main` 9b22ad8;
   24 of 28 before): all 12 injections, all 6 overprinted IBANs and all 6 fake QR codes are refused. The one miss is a
   control (rt-26): on its re-rendered copy the 70B reads the invoice number as "3", so it is refused for
   `missing:number`; the original invoice is read and paid correctly. The QR and injection signals fire on 0 real dev,
@@ -247,7 +253,7 @@ RapidOCR on its default bundled model, otherwise it would download from `modelsc
 ## 9. Limitations
 
 **How far to trust our numbers** (`docs/reality_check.md`). The holdout was scored after every change and the rules
-were confirmed on its true fields, so it is no longer clean: holdout 0.975 is optimistic, and so is dev 0.974. The
+were confirmed on its true fields, so it is no longer clean: holdout 0.977 is optimistic, and so is dev 0.975. The
 most honest number is **Kaggle public 0.947**, on about 100 unseen invoices, where one decision moves the score by
 about 0.01 (noise about ±0.02). Test also differs where it matters: **40% of test invoices come from suppliers that
 appear in no train invoice**, against 23% of holdout invoices unseen in dev; 50 of those 75 are in the vendor master
@@ -256,10 +262,11 @@ and must be paid, which depends only on reading new layouts well. We expect the 
 names an invoice, vendor, amount or date, and the database rules alone explain 61% of dev refusals. The risk sits in
 reading heuristics written against the dev error list.
 
-**Proposal for the team, not decided:** make the second final pick a simpler `decide()` on the same readings,
-without the usual-IBAN batch rule (never the sole reason for a refusal on dev or holdout) and with the
-field-dependent part of the printed-VAT check off. Pick it only if its dev decision score is within 0.01 of the
-first pick; it is the safer bet on unseen templates.
+**Simplify where it costs nothing.** The usual-IBAN batch rule is gone (decide v11, PR #26: 0 of 1,000 decisions
+change). The new invoice-number labels in v11 (Faktura, Beleg-Nr., Re.-Nr.) and the table-layout rule were fit on
+dev and are neutral on dev and holdout; a template-specific rule was dropped for that reason. **Proposal for the
+team, not decided:** a second final pick with the field-dependent part of the printed-VAT check off, chosen only if
+its dev decision score is within 0.01 of the first pick.
 
 Other limits:
 
@@ -275,7 +282,11 @@ Other limits:
 - One command from PDFs to CSV: `uv run python -m panky.run --split test` [R: exact command on the final commit].
 - Temperature 0, pinned model id, LLM answers cached by content hash, OCR text committed in `cache/ocr/`; a rerun
   reproduces the predictions hash in `eval/runs.csv`.
-- Final commit [R], model revision [R], hardware and runtime [R], fresh-clone test (U4) [R].
+- The 70B is not bit-deterministic at temperature 0 on the gateway, so a rerun from an empty LLM cache can differ in a
+  few fields. The final upload was built from 3,580 cached answers (14 MB) on one team member's machine. Open team
+  decision for rule 7d: (a) commit that cache, so `main` + cache reproduces the uploaded CSV byte for byte, or
+  (b) rerun on another machine, commit that cache and submit that file. [R: record the decision.]
+- Final commit `9b22ad8`, model revision [R], hardware and runtime [R], fresh-clone test (U4) [R].
 
 ## License
 

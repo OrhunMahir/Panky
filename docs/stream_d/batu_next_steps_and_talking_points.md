@@ -2,7 +2,7 @@
 
 > **Status (Fri 4 Dec, 13:30):** round-1 rule fixes are in decide v10/v11; B5, report skeleton and report PDF are done
 > (`Panky_Report.pdf`, 5 pages). Updates now go in `docs/stream_d/README.md`, not WhatsApp. Numbers below refreshed
-> to `8abee64`; the full Q&A is in `speaker_pack.md`.
+> to final `main` 9b22ad8 (decide v11); the full Q&A is in `speaker_pack.md`.
 
 ## Next steps (in order, with the team plan's deadlines)
 

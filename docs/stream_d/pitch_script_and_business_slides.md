@@ -3,7 +3,7 @@
 Format (TEAM_PLAN §4): the deck has at most 10 slides and the video at most 2 minutes, both shared work. Batu brings
 the business part (B2, B3). Every number below is from `eval/runs.csv` or a named source. **Re-check the scores
 before Saturday 12:00 and swap in the final run (with its commit).** Current numbers (refreshed Fri 13:30): `main`
-`8abee64`, Apertus 70B with 8B fallback; Kaggle public 0.947.
+9b22ad8 (decide v11), Apertus 70B with 8B fallback; Kaggle public 0.947.
 
 ## Spoken script (~270 words, about 2 minutes at a calm pace)
 
@@ -60,9 +60,9 @@ invalid check digit · amounts don't add up.
 
 | Claim | Value | Source |
 |---|---|---|
-| Kaggle public (most honest number) | 0.947 | Kaggle, v10; 8abee64 makes the same 200 test decisions |
-| Holdout overall score (used during tuning, optimistic) | 0.975 (0.9868 × 0.9881), 0 false pays, 1 false refusal | full run of `8abee64`, 70B + 8B fallback |
-| Dev overall score | 0.974 (0.9918 × 0.9823), 2 false pays, 3 false refusals | `8abee64` |
+| Kaggle public (most honest number) | 0.947 | Kaggle: v9, v10, v11 (final `main`) all 0.94656 |
+| Holdout overall score (used during tuning, optimistic) | 0.977 | final `main` 9b22ad8, 70B + 8B fallback |
+| Dev overall score | 0.975 | final `main` 9b22ad8 |
 | Starting point | 0.24 (8B, page images only, 40 invoices) | TEAM_PLAN §1 |
 | Rules coverage | 174 / 174 dev refusals, 0 wrong refusals, on correct fields | decide v11 (B6 re-run) |
 

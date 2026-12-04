@@ -1,7 +1,7 @@
 # Speaker pack: Batu (business story, Q&A)
 
 For: Batu. Builds on `pitch/pitch_script_and_business_slides.md` (the 2-minute script and slides A–C). It doesn't replace that script.
-Numbers refreshed Fri 4 Dec, 13:30 CET, to the full run of `main` `8abee64` (70B + 8B fallback).
+Numbers refreshed Fri 4 Dec, 13:35 CET: final `main` 9b22ad8 = decide v11, 70B + 8B fallback. Error counts are from the logged run of the same readings (`8abee64` / v11 replay).
 **[R] = refresh after the final run and quote it with its commit.**
 
 ---
@@ -10,16 +10,16 @@ Numbers refreshed Fri 4 Dec, 13:30 CET, to the full run of `main` `8abee64` (70B
 
 | What | Value | Where it comes from |
 |---|---|---|
-| Kaggle public (about 100 unseen test invoices): **the honest number** | **0.947** (one decision ≈ 0.01) | Kaggle, v10; final `8abee64` makes the same 200 test decisions |
+| Kaggle public (about 100 unseen test invoices): **the honest number** | **0.947** (one decision ≈ 0.01) | Kaggle: v9, v10 and v11 (= final `main`) all 0.94656 |
 | Expected Kaggle private | 0.93–0.96 | `docs/reality_check.md` |
-| Holdout (100 invoices; used while tuning, so optimistic) | 0.975 = extraction 0.987 × decision 0.988 | full run of `8abee64`, 70B + 8B fallback |
-| Dev (300 invoices, tuned on) | 0.974 = 0.992 × 0.982 | `8abee64` |
+| Holdout (100 invoices; used while tuning, so optimistic) | 0.977 | final `main` 9b22ad8 |
+| Dev (300 invoices, tuned on) | 0.975 | final `main` 9b22ad8 |
 | Starting point | **0.24** (8B reading page images alone, 40 invoices) | TEAM_PLAN §1 |
 | First full pipeline | 0.84 dev / 0.81 holdout | commit `a3560a3` |
 | Dev errors | **2 false pays** of 174 refusals (99% caught), **3 false refusals** of 126 pays, all reading errors | `8abee64`, B7 |
 | Holdout errors | **0 false pays** of 58 refusals, **1 false refusal** of 42 pays | `8abee64` |
 | Rules on correct fields | decide v11 explains **174/174** dev refusals with **0** wrong refusals | B6 re-run |
-| Red team | **27 of 28** tampered invoices decided right; all 24 attacks refused, one control misread | REPORT §6 |
+| Red team | **27 of 28** tampered invoices decided right; all 24 attacks refused, one control misread | REPORT §6, re-checked on final `main` |
 | HOLD (analysis, not built) | 16.3% of dev to a human, no good invoice among them, BA 0.976 on the rest | Julien, J8 |
 | Speed | about 1 s per invoice with the 70B on the gateway (1.12 s, ADR 0001) | ADR 0001 |
 | Data | 400 train (232 not_pay / 168 pay), 200 test, DB with 140 vendors, 20 blacklist, 632 paid | FINDINGS |
@@ -77,7 +77,7 @@ Artificialy's line is reliability and private AI. Their customers include Abacus
 "Honestly: our holdout got looked at too often while we tuned, so we don't lean on its 0.975. The clean number is Kaggle public, 0.947 on invoices none of us has seen, and we expect 0.93 to 0.96 on the private half. The rules themselves are general: none names an invoice, a vendor or an amount, and 61% of refusals come straight from the company's own records. Every run is logged with its commit and model."
 
 **Q6. "Can we reproduce your result?"**
-"Yes. Temperature 0, a pinned model id, every LLM answer cached by content hash, and fixed seeds. One command goes from PDFs to the CSV, and a rerun reproduces the predictions hash in `eval/runs.csv`. The report names the final commit (`8abee64`) and model (70B with 8B fallback)."
+"Yes. Temperature 0, a pinned model id, every LLM answer cached by content hash, and fixed seeds. One command goes from PDFs to the CSV, and a rerun reproduces the predictions hash in `eval/runs.csv`. The report names the final commit (`9b22ad8`) and model (70B with 8B fallback). The 70B isn't bit-deterministic, so we keep the cached answers that produced the submitted file."
 
 **Q7. "Sovereignty and licences: what exactly runs where?"**
 "At runtime it's Apertus, Apache-2.0 OCR models bundled locally, a local SQLite file and nothing else. We checked: zero closed endpoints in the code, all 47 runtime packages under permissive licences, and OCR tested with the network blocked. During the event Apertus ran on the Swiss Keera gateway at CSCS, and moving it on premise is one setting."
