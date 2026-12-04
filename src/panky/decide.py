@@ -620,17 +620,105 @@ def decide_all(
     ]
 
 
+RATE_ON_BASE = re.compile(  # 'Plus VAT 2.6% on 13'288.95', 'VAT 2,6% ON 49 017,38', 'MWST 8.1% auf 12 020.00'
+    r"(?:vat|mwst|ust|tva|iva)\.?\s+(\d{1,2}(?:[.,]\d{1,2})?)\s?%\s+(?:on|auf|sur|su|di|von)\s+"
+    r"(?:chf|eur|fr\.?)?\s*(\d{1,3}(?:(?:['\u2019]|[ .,](?=\d{3}(?!\d)))\d{3})*(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)"
+    r"(?![\d'\u2019])",
+    re.IGNORECASE,
+)
+
+
+def summed_net(subtotal: float | None, total: float | None, text: str) -> float | None:
+    """The net amount as the sum of the bases the VAT lines name ('VAT 2.6% on 13'288.95'), when the
+    model took one rate's base or the VAT amount for it. Only when those bases plus their VAT give the
+    total, their sum is printed on the page (the 'Total before VAT' line, possibly on another page),
+    and the reading is not the amount printed at the net-total label (unless it is the VAT amount,
+    which the OCR can put next to that label)."""
+    if subtotal is None or total is None or not text:
+        return subtotal
+    from .extract import amounts_on_page, labelled_net, parse_amount
+
+    bases = {
+        (float(rate.replace(",", ".")), parse_amount(base))
+        for rate, base in RATE_ON_BASE.findall(text)
+    }
+    if not bases or any(base is None for _, base in bases):
+        return subtotal
+    net = round(sum(base for _, base in bases), 2)
+    gross = sum(base * (1 + rate / 100) for rate, base in bases)
+    if abs(net - subtotal) < 0.005 or abs(gross - total) > 0.06:
+        return subtotal
+    vat = round(sum(base * rate / 100 for rate, base in bases), 2)
+    labelled = labelled_net(text)
+    if labelled and abs(labelled[0] - subtotal) < 0.005 and abs(subtotal - vat) > 0.02:
+        # the reading is the amount printed at the net-total label: it is the answer as printed, even
+        # where it does not fit the VAT lines (a tampered net, which the decision refuses)
+        return subtotal
+    return net if any(abs(a - net) < 0.005 for a in amounts_on_page(text)) else subtotal
+
+
+def term_dates(
+    issued: date | None, due: date | None, terms: str | None, text: str
+) -> tuple[date | None, date | None, bool]:
+    """(invoice date, due date, consistent): invoice date + payment days = due date, using the dates the
+    page prints. When the model's pair does not fit its own payment days, the pair that does is taken,
+    every date of it printed: the due date with its invoice date printed (a delivery date was read as
+    the invoice date), the invoice date with its due date printed (an invented due date), or the
+    model's due date as the invoice date (a tilted row). Dev: 5 of 5 such dates; none broken."""
+    days = re.search(r"\d{1,3}", str(terms or ""))
+    if not (issued and due and days and 0 < int(days.group()) <= 180 and text):
+        return issued, due, False
+    from datetime import timedelta
+
+    from .extract import dates_on_page
+
+    term = timedelta(days=int(days.group()))
+    if issued + term == due:
+        return issued, due, True
+    printed = {date.fromisoformat(day) for day in dates_on_page(text)}
+    if due in printed and due - term in printed:
+        return due - term, due, True
+    if issued in printed and issued + term in printed:
+        return issued, issued + term, True
+    if due in printed and due + term in printed:
+        return due, due + term, True
+    return issued, due, False
+
+
+def printed_city(city: str | None, postcode: str | None, text: str) -> str | None:
+    """The city as printed after its postcode, where the model wrote it more tidily than the page: the
+    canton dropped ('Ecublens VD') or a typo on the page put right ('Urdofr'; answers are copied as
+    printed, typos included). Only these two: the OCR also misreads cities ('Locamo' for Locarno)."""
+    if not city or not postcode or not text:
+        return city
+    word = r"([^\W\d_]+(?: [A-Z]{2}(?![\w]))?)"
+    printed = set(re.findall(rf"(?<![\d]){re.escape(postcode)} {word}", text))
+    if city in printed:
+        return city
+    for name in sorted(printed):
+        if re.fullmatch(re.escape(city) + " [A-Z]{2}", name) or (
+            name != city and sorted(name) == sorted(city)
+        ):
+            return name
+    return city
+
+
 def corrected(
     x: InvoiceExtraction,
     text: str,
     keep: frozenset[str] = frozenset(),
     rec: Records | None = None,
+    terms: str | None = None,
 ) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields).
 
     `keep` names the fields (uid, iban, number, subtotal, total) where the model saw the checked value
     next to its own reading and kept its own (extract.confirm_with_page): there a printed value is
     not written over the reading. A reading the page does not support is still removed.
+
+    `terms` is Apertus' payment-terms reading (raw "payment_terms_days"): the dates are checked
+    against it. The dates, the city and the net written here serve the answer only; the decision
+    was taken before, on checked(), so none of them can change a pay / not_pay.
     """
     c = checked(x, text, rec)
     uid = format_uid(c.uid) if c.uid else (None if text else x.issuer.uid)
@@ -641,10 +729,24 @@ def corrected(
     uid = uid if x.issuer.uid else None
     iban = iban if x.payment.iban else None
     total = total if x.total is not None else None
+    issued, due, consistent = term_dates(x.issued_on, x.due_on, terms, text)
+    if not consistent:  # dates that fit the payment terms are not second-guessed by their labels
+        issued = invoice_date(issued, text)
+    subtotal = (
+        None
+        if x.subtotal is None
+        else x.subtotal
+        if c.subtotal is not None and "subtotal" in keep
+        else c.subtotal
+    )
+    subtotal = summed_net(subtotal, total, text)
+    address = x.issuer.address.model_copy(
+        update={"city": printed_city(x.issuer.address.city, x.issuer.address.zip, text)}
+    )
     return x.model_copy(
         update={
             "issuer": x.issuer.model_copy(
-                update={"uid": x.issuer.uid if uid and "uid" in keep else uid}
+                update={"uid": x.issuer.uid if uid and "uid" in keep else uid, "address": address}
             ),
             "payment": x.payment.model_copy(
                 update={"iban": x.payment.iban if iban and "iban" in keep else iban}
@@ -653,12 +755,9 @@ def corrected(
             "number": x.number
             if c.number and "number" in keep and INVOICE_NUMBER.fullmatch((x.number or "").strip())
             else c.number,
-            "issued_on": invoice_date(x.issued_on, text),
-            "subtotal": None
-            if x.subtotal is None
-            else x.subtotal
-            if c.subtotal is not None and "subtotal" in keep
-            else c.subtotal,
+            "issued_on": issued,
+            "due_on": due,
+            "subtotal": subtotal,
             "total": x.total if total is not None and "total" in keep else total,
         }
     )

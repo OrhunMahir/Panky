@@ -11,6 +11,9 @@ from panky.decide import (
     iban_valid,
     invoice_date,
     invoice_number,
+    printed_city,
+    summed_net,
+    term_dates,
 )
 from utils.models import InvoiceExtraction
 
@@ -250,3 +253,44 @@ def test_a_postcode_under_the_invoice_header_is_no_invoice_number():
 
     assert not at_invoice_label("20121", "FATTURA\n20121 Milano")
     assert at_invoice_label("20121", "FATTURA\n20121")
+
+
+def test_dates_that_do_not_fit_the_payment_terms_are_taken_from_the_printed_pair_that_does():
+    d = date
+    # a delivery date read as the invoice date: the due date's invoice date is printed
+    page = "Consegnato il 09.03.26   Data 17.03.26   Scadenza 27.03.26"
+    assert term_dates(d(2026, 3, 9), d(2026, 3, 27), "10", page) == (d(2026, 3, 17), d(2026, 3, 27), True)
+    # an invented due date: the invoice date's due date is printed
+    page = "Rechnungsdatum 10.02.2026   Fällig 27.03.2026"
+    assert term_dates(d(2026, 2, 10), d(2026, 4, 25), "45 Tage", page)[:2] == (d(2026, 2, 10), d(2026, 3, 27))
+    # a tilted row: the model's due date is the invoice date
+    page = "Consegnato il 05.10.25   Scadenza 17.10.25\n27.10.25"
+    assert term_dates(d(2025, 10, 5), d(2025, 10, 17), "10", page)[:2] == (d(2025, 10, 17), d(2025, 10, 27))
+    # fitting dates, no terms, or no printed pair: unchanged
+    assert term_dates(d(2026, 3, 17), d(2026, 3, 27), "10", "x") == (d(2026, 3, 17), d(2026, 3, 27), True)
+    assert term_dates(d(2026, 3, 9), d(2026, 3, 27), None, page)[:2] == (d(2026, 3, 9), d(2026, 3, 27))
+    assert term_dates(d(2026, 3, 9), d(2026, 3, 27), "10", "nothing printed")[2] is False
+
+
+def test_the_city_is_written_as_printed_after_its_postcode():
+    assert printed_city("Ecublens", "1024", "Route du Lac 5\n1024 Ecublens VD") == "Ecublens VD"
+    assert printed_city("Urdorf", "8902", "Bahnhofstrasse 1, 8902 Urdofr") == "Urdofr"
+    # an OCR misreading is not copied over the reading, nor another postcode's city
+    assert printed_city("Locarno", "6600", "6600 Locamo") == "Locarno"
+    assert printed_city("Basel", "4052", "4052 Basel\n1024 Ecublens VD") == "Basel"
+
+
+def test_the_net_is_the_sum_of_the_bases_the_vat_lines_name():
+    page = "Total before VAT   CHF 13'412.70\nPlus VAT 2.6% on 13'288.95   345.51\nPlus VAT 8.1% on 123.75   10.02"
+    assert summed_net(13288.95, 13768.23, page) == 13412.70
+    # the VAT amount next to the net label (the OCR merged two rows)
+    page = "Total before VAT   1,526.04\nVAT 8.1% on 18,840.00   Fr. 20,366.04"
+    assert summed_net(1526.04, 20366.04, page) == 18840.0
+    # a net printed at its label stays, even when the VAT lines do not fit it (a tampered net)
+    page = "Total before VAT   7'701.30\nVAT 8.1% on 10'000.80   810.06\nTotal 10'810.86"
+    assert summed_net(7701.30, 10810.86, page) == 7701.30
+    # one rate's base printed in its VAT line is the whole net
+    assert summed_net(50.0, 108.1, "VAT 8.1% on 100.00 8.10\nTotal 108.10") == 100.0
+    # bases that do not give the total: unchanged
+    assert summed_net(100.0, 999.0, "VAT 8.1% on 100.00 8.10") == 100.0
+    assert summed_net(50.0, 113.5, "VAT 8.1% on 60.00\nVAT 2.6% on 50.00\nTotal 113.50") == 50.0
