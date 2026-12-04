@@ -222,3 +222,24 @@ def test_a_number_alone_under_a_line_ending_with_the_invoice_number_label_is_tak
     assert decide(invoice(number=None), RECORDS, page) == ("pay", [])
     page = PAGE + "Total CHF 108.10\nDate   Réf. facture\n31/12/2025   2024-0009"
     assert decide(invoice(number=None), RECORDS, page) == ("pay", [])
+
+
+def test_a_number_under_its_label_after_a_date_in_words_counts():
+    from panky.decide import at_invoice_label
+
+    page = "Issue date   Pay by   Invoice No\n1 january 2025   31 january 2025   0060/2024\n"
+    assert at_invoice_label("0060/2024", page)
+
+
+def test_numero_de_facture_and_document_no_are_invoice_number_labels():
+    from panky.decide import at_invoice_label
+
+    assert at_invoice_label("0123/2025", "Numéro de facture : 0123/2025")
+    assert at_invoice_label("44871", "Document no.   44871")
+
+
+def test_a_postcode_under_the_invoice_header_is_no_invoice_number():
+    from panky.decide import at_invoice_label
+
+    assert not at_invoice_label("20121", "FATTURA\n20121 Milano")
+    assert at_invoice_label("20121", "FATTURA\n20121")
