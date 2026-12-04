@@ -4,6 +4,7 @@ import base64
 import datetime
 import io
 import json
+import os
 import re
 from pathlib import Path
 
@@ -297,6 +298,8 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     except json.JSONDecodeError:  # cut off or malformed: ask once more, with a smaller budget for rambling
         messages[0]["content"][0]["text"] += "\nKeep every value short."
         raw = json.loads(chat(messages, model=model, schema=SCHEMA, max_tokens=800))
+    if os.environ.get("PANKY_EXAMPLE") == "1":
+        raw = with_example(pdf_path, raw, messages, text + "\n" + evidence, model)
     raw["_qr"] = bool(bill)
     extraction = to_extraction(raw)
     # A key field that came back empty gets one focused second question; a missing field means not_pay,
@@ -341,6 +344,35 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
     raw["_signals"] = signals(extraction, raw, text, page, model)
     return extraction, raw
+
+
+COPY_CHECKED = ("number", "issuer_name", "issuer_street", "issuer_house_number", "issuer_zip", "issuer_city",
+                "issuer_uid", "iban", "reference")
+
+
+def with_example(pdf_path: Path, raw: dict, messages: list[dict], page: str, model: str | None) -> dict:
+    """The main question again, with a solved invoice of probably the same supplier appended.
+
+    Copy guard: a text value that is not on this invoice's page but is in the example was copied from the
+    example; that field keeps the answer of the question without the example.
+    """
+    from . import examples
+
+    example_id = examples.find(pdf_path)
+    if example_id is None:
+        return raw
+    note, example_text = examples.note(example_id)
+    asked = [{"role": "user", "content": [{"type": "text", "text": messages[0]["content"][0]["text"] + note}]}]
+    try:
+        answer = json.loads(chat(asked, model=model, schema=SCHEMA))
+    except json.JSONDecodeError:
+        return raw
+    copied = [k for k in COPY_CHECKED
+              if answer.get(k) and flat(str(answer[k])) not in flat(page) and flat(str(answer[k])) in flat(example_text)]
+    for key in copied:
+        answer[key] = raw.get(key)
+    answer["_example"] = {"id": example_id, "copied": copied}
+    return answer
 
 
 def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, model: str | None) -> list[str]:
