@@ -120,8 +120,8 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 18h | same | 9a877a0 | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 | 19 | **Final**: + Apertus confirms page values (PR #19), full run of all 400 train and 200 test invoices | 8abee64 | dev | 0.9918 | 0.9823 | **0.9743** | 2 / 3 | Final [R: row in runs.csv with the decide v11 PR] |
 | 19h | same | 8abee64 | holdout | 0.9868 | 0.9881 | **0.9750** | 0 / 1 | confirmation; same 200 test decisions as the 0.947 upload |
-| 20 | decide v11 on the readings of row 19 (`make replay`): invoice numbers in table layouts and garbled readings, usual-IBAN batch rule removed | c1ceacd | dev | 0.9922 | 0.9823 | 0.9747 | 2 / 3 | Kept (PR #26); 1 of 200 test decisions differs |
-| 20h | same | c1ceacd | holdout | 0.9868 | 0.9881 | 0.9750 | 0 / 1 | confirmation |
+| 20 | decide v11 on the readings of row 19 (`make replay`): invoice numbers in table layouts and garbled readings, usual-IBAN batch rule removed | 9b22ad8 (decide v11 ccfc1c6, replay d707bb1) | dev | 0.9922 | 0.9823 | 0.9747 | 2 / 3 | Kept (PR #26); 1 of 200 test decisions differs |
+| 20h | same | 9b22ad8 (decide v11 ccfc1c6, replay d707bb1) | holdout | 0.9868 | 0.9881 | 0.9750 | 0 / 1 | confirmation |
 | 21 | **Final**: confirm question shows both candidates with the facts code can check (PR #25) + decide v11 (PR #26); full run | 9b22ad8 | dev / holdout | – | – | **0.9754 / 0.9773** | – | Final (Julien's run). Kaggle public 0.94656, same as v9/v10 |
 
 Score went from 0.837 to 0.975 on dev and from 0.808 to 0.977 on the holdout (final: PR #25 recovered the 0.002 extraction that #19 cost; decide v11 changes no dev or holdout decision). Steps 11–14 are merged
