@@ -22,8 +22,7 @@
   <div class="bar">
     {% for pile in piles() %}
     <section class="{{ pile.show }}" style="flex-grow: {{ pile.count }}">
-      <a class="part" href="/invoices?show={{ pile.show }}" aria-label="{{ pile.name }}: {{ pile.count }}"><b>{{ pile.count }}</b></a>
-      <h2>{{ icon(pile.show) }}{{ pile.name }}</h2>
+      <a class="part" href="/invoices?show={{ pile.show }}">{{ icon(pile.show) }}<b>{{ pile.count }}</b><span>{{ pile.name }}</span></a>
       <p>{{ pile.sums }}</p>
       {% if pile.show == "ready" %}
       <a class="go" href="/payments">{{ icon("bank") }}{{ t("Bank files") }}</a>

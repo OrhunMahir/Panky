@@ -94,13 +94,14 @@ h1, h2 { text-wrap: balance; }
 .stand .for-you { margin-bottom: 1.75rem; }
 .bar { display: flex; gap: 0.4rem; }
 .bar section { flex-basis: 0; min-width: 16rem; }
-.part { display: flex; align-items: end; height: 8.5rem; padding: 0.9rem 1.25rem; background: var(--part); color: var(--on-part); text-decoration: none; transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.part:hover { height: 9.1rem; margin-top: -0.6rem; }
-.part b { font-size: 3.6rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.part { position: relative; display: flex; flex-direction: column; justify-content: end; height: 12.5rem; padding: 1.1rem 1.4rem; background: linear-gradient(160deg, color-mix(in oklab, var(--part), #fff 38%), var(--part) 65%); color: var(--on-part); text-decoration: none; transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.part:hover { height: 13.1rem; margin-top: -0.6rem; background: linear-gradient(160deg, var(--part), color-mix(in oklab, var(--part), var(--on-part) 20%)); }
+.part b { width: fit-content; font-size: 4.4rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; transform-origin: left bottom; }
+.part span { margin-top: 0.25rem; font-size: 1.4rem; font-weight: 600; line-height: 1.15; }
+.part .icon { position: absolute; top: 1.1rem; left: 1.3rem; width: 3.4rem; height: 3.4rem; stroke-width: 1.5; }
 .bar section:first-child .part { border-radius: 1rem 0 0 1rem; }
 .bar section:last-child .part { border-radius: 0 1rem 1rem 0; }
-.bar h2 { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0 0.15rem; color: var(--on-part); font-size: 1.25rem; font-weight: 600; }
-.bar p { min-height: 1.45em; color: var(--faded); font-variant-numeric: tabular-nums; }
+.bar p { min-height: 1.45em; margin-top: 0.9rem; color: var(--faded); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .bar .go { min-width: 13rem; margin-top: 0.9rem; padding: 0.9rem 1.4rem; font-size: 1.2rem; }
 .bar .go .icon { width: 1.75rem; height: 1.75rem; }
 .also { display: block; width: fit-content; margin-top: 0.7rem; color: var(--faded); }
@@ -150,7 +151,9 @@ h1, h2 { text-wrap: balance; }
   .below { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
   .bar { flex-direction: column; gap: 1.5rem; }
   .bar section { min-width: 0; }
-  .part, .part:hover { height: 5rem; margin: 0; }
+  .part, .part:hover { height: 7.5rem; margin: 0; }
+  .part .icon { right: 1.1rem; left: auto; }
+  .part b { font-size: 3.4rem; }
   .bar section .part { border-radius: 0.8rem !important; }
   .side { inset: auto 0 0; flex-direction: row; width: auto; padding: 0.4rem; background: var(--panel); border-top: 1px solid var(--line); }
   .side a, .side a:hover { min-width: 6.5rem; min-height: 0; margin: 0; padding: 0.4rem 0.6rem; border-radius: 0.5rem !important; }
