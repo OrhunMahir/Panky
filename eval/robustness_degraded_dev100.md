@@ -1,5 +1,26 @@
 # Robustness on damaged copies of 100 dev invoices
 
+## Baseline for tonight's changes (4 Dec, 22:00)
+
+Same 100 damaged copies (seed 7), read live by the 70B from the copies' own OCR text. No invoice failed and none
+fell back to the 8B.
+
+| `main` | Reading | Decision | Score | False refusals | False pays |
+|---|---|---|---|---|---|
+| ba05cd9 (#53, #55, #56) | 0.9221 | 0.8409 | 0.7754 | 14 | 0 |
+| e0d980d (also #54, the second look) | 0.9228 | 0.8523 | 0.7865 | 13 | 0 |
+
+`make replay` of each run's detail file gives the same decision and the same fields as the live run on 100 of 100
+invoices, so a rule change can be measured on these copies without a model call.
+
+Wrong fields at e0d980d: issued_on 25, net 21, due_on 19, total 9, number 9, address 9, UID 8, IBAN 5, reference 5,
+name 3.
+
+Reasons on the 13 false refusals (an invoice can have several): printed VAT lines 5, VAT band 4, missing UID 4,
+missing IBAN 3, missing number 2.
+
+## First measurement (132d120)
+
 Final pipeline (`main` 132d120, 70B + 8B fallback) on damaged copies of the first 100 dev invoices (sorted ids),
 made with `make degrade SPLIT=dev LIMIT=100` (seed 7: rotation by 0/90/180/270 degrees plus up to 4 degrees of skew,
 1–3 stains, a line struck through, blur, JPEG quality 35–70). Dev only; holdout and test untouched.
