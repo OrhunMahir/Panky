@@ -20,8 +20,29 @@ INK = 0.001  # a page with a larger share of dark pixels is not blank
 ENGINE_LOCK = threading.Lock()
 _engine = None
 _plain_engine = None
-READER = "2"  # the way a page is read (two readings per line, see read): part of the cache key
+# The way a page is read, part of the cache key. "2": two readings per line (see read) with the PP-OCRv6 small
+# models RapidOCR ships. "m2" (PANKY_READER=m2): the same two readings with the PP-OCRv6 medium models, which
+# RapidOCR downloads on first use (sha256 det 92078b73..., rec eef44482...; about 2.5 times slower). On damaged
+# copies of dev the medium models read 0.933 of the fields against 0.919 and refuse 11 good invoices against 15.
+READER = os.environ.get("PANKY_READER", "2")
+if READER not in ("2", "m2"):
+    raise ValueError(f"PANKY_READER must be 2 or m2, not {READER!r}")
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
+
+
+def reader_params() -> dict:
+    """RapidOCR's parameters for READER: none for the small models it ships."""
+    if READER != "m2":
+        return {}
+    from rapidocr import ModelType, OCRVersion
+
+    return {
+        "Det.model_type": ModelType.MEDIUM,
+        "Rec.model_type": ModelType.MEDIUM,
+        "Det.ocr_version": OCRVersion.PPOCRV6,
+        "Rec.ocr_version": OCRVersion.PPOCRV6,
+        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+    }
 
 
 class OcrError(RuntimeError):
@@ -36,7 +57,8 @@ def engine(fresh: bool = False):
         if _engine is None or fresh:
             from rapidocr import RapidOCR
 
-            _engine = RapidOCR()
+            params = reader_params()
+            _engine = RapidOCR(params=params) if params else RapidOCR()
         return _engine
 
 
@@ -48,7 +70,7 @@ def plain_engine(fresh: bool = False):
         if _plain_engine is None or fresh:
             from rapidocr import RapidOCR
 
-            _plain_engine = RapidOCR(params={"Global.use_cls": False})
+            _plain_engine = RapidOCR(params={**reader_params(), "Global.use_cls": False})
         return _plain_engine
 
 
