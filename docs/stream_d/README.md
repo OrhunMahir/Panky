@@ -18,6 +18,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B7_reading_errors.md`](../B7_reading_errors.md) | Root causes of the 40 remaining dev field errors and the 5 wrong decisions | Fix 1 measured by Julien: lost |
 | [`../B6_unexplained_not_pay.md`](../B6_unexplained_not_pay.md) | The not_pay invoices the old rules paid, and why | done, in decide v10 |
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
+| [`rd_reading_ideas.md`](rd_reading_ideas.md) | R&D: new reading ideas for unseen invoices (line-cited answers, layout coordinates, retrieved few-shot, vendor number shape), B7 case by case, measurement plan | new, Fri 20:00, nothing measured yet |
 | [`web_research_reading.md`](web_research_reading.md) | Web research: ranked ideas to cut reading errors on unseen invoices (OCR model, disagreement re-read, QR fallback) | new, Fri 19:30, nothing measured yet |
 | [`B9_risk_report.md`](B9_risk_report.md) | Risk report on the final: number-shape rule measured, the two final picks, risk register | new, Fri 19:00 |
 | [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | Fri 18:15; second pick superseded by B9 |
@@ -26,6 +27,14 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 20:00 — R&D on reading for unseen invoices (for Orhun, Julien)
+- Dev is saturated; the gap to the top is unseen invoices (40% of test UIDs not in train). The common failure is
+  Apertus taking the wrong line, not OCR missing the value.
+- Top 3 (Apertus-only, not fit to dev cases): line-cited answers with a value-in-line and label check (LMDX),
+  x/y coordinates in the OCR text, retrieved few-shot from train (SAIL). Cheapest: per-vendor number shape from
+  `paid_invoices` (265/265 train numbers fit), replayable offline.
+- Freeze and picks in B9 stand. Ideas 1–3 need gateway runs (Orhun's machine); plan in `rd_reading_ideas.md` §5.
 
 ### Fri 4 Dec, 19:30 — web research on reading (for Orhun, Julien)
 - We run RapidOCR's default PP-OCRv6 *small*. PP-OCRv6 *medium* is a one-line change: +1.9 pt recognition and
