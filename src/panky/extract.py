@@ -362,11 +362,11 @@ def correct_by_checksum(extraction: InvoiceExtraction, raw: dict, prompt: str, p
         value = getattr(getattr(extraction, obj), name)
         if value is not None and valid(value):
             continue
-        candidates = [c for c in find(page) if c.valid]
+        candidates = find(page)  # valid ones first; an empty answer may also be a value printed invalid
+        if value is not None:  # invalid as read: only a valid look-alike reading of the same string may replace it
+            candidates = [c for c in candidates if c.valid and flat(c.value) == flat(value)]
         if not candidates:
             continue
-        if value is not None:  # invalid as read: only a look-alike reading of the same string may replace it
-            candidates = [c for c in candidates if flat(c.value) == flat(value)]
             if not candidates:
                 continue
         answer = choose(key, candidates, prompt, model)
