@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** commit `TODO`, model `TODO` (8B vs 70B comparison pending, see 4.1), Kaggle public best **0.947** so far (v9/v10, reported by Julien) / private `TODO`
+- **Final submission [R]:** commit `TODO`, model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (final A/B, section 3), Kaggle public best **0.947** so far (v9/v10, reported by Julien) / private `TODO`
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem  [0.4 page]
@@ -58,8 +58,17 @@ on the Swiss Keera gateway at CSCS, which is (c) the sovereign Swiss cloud varia
 
 ## 3. Use of Apertus  [0.4 page]
 
-- `apertus-v1-5-8b` for every question by default. 70B routing (`LLM_ROUTE=none|vat|hard|all`) was measured and
-  left off (ADR 0001, section 4).
+- **Model choice: Apertus 70B as primary reader, 8B as fallback** when the 70B returns broken JSON (2 of 400
+  train invoices, PR #14). Final A/B on the same pipeline and rules (Julien, Fri afternoon):
+
+  | Model | Dev | Holdout |
+  |---|---|---|
+  | `apertus-v1-5-8b` | 0.961 | 0.972 |
+  | `apertus-v1-5-70b` + 8B fallback | **0.972** | **0.977** |
+
+  Earlier, with the old rules, the 70B was no better (ADR 0001, section 4.2). With the evidence-checked rules the
+  70B's more careful reading pays off. [R: these rows still have to go into `eval/runs.csv` with their commit;
+  ADR 0001 to be updated by its owner.]
 - Questions per invoice: the main extraction (JSON schema from `InvoiceExtraction`), a focused re-ask for an empty
   key field or one not printed on the page, a choice among checksum-valid candidates (O4), the VAT lines.
 - Temperature 0, pinned model id, every answer cached by content hash and logged (`logs/llm_calls.jsonl`: model,
@@ -101,19 +110,20 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 14 | decide v10: a line item is not a VAT line, even when its text says VAT; 70B readings + 8B fallback (replay) | 5092cee | dev | 0.9931 | 0.9823 | **0.9755** | 2 / 3 | Kept |
 | 14h | same | 5092cee | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 | 15 | decide v11 (Julien): on correct dev fields 174 / 174 refusals caught, 0 good invoices refused | TODO | dev (true fields) | – | – | – | 0 / 0 | Kept [R: add the pipeline row to `runs.csv`] |
-| 16 | HOLD for human review (J8): 16.3% of dev invoices go to HOLD, none of them a good invoice; balanced accuracy on the rest 0.976 | TODO | dev | – | 0.976 on the decided rest | – | – | Production design; Kaggle needs a binary answer [R: row in `runs.csv`] |
-| – | **TODO: final 8B vs 70B comparison on the same rules** | – | dev + holdout | | | | | Decides the model of the final run |
+| 16 | HOLD for human review (J8, **analysis only, not in the code yet**): 16.3% of dev invoices would go to HOLD, none of them a good invoice; balanced accuracy on the rest 0.976 | – | dev | – | 0.976 on the decided rest | – | – | Proposed production design; Kaggle needs a binary answer |
+| 17 | Final A/B: 8B vs 70B + 8B fallback, same pipeline and rules | TODO | dev / holdout | – | – | 0.961 vs **0.972** / 0.972 vs **0.977** | – | 70B kept [R: rows in `runs.csv`] |
 
 Score went from 0.837 to 0.976 on dev and from 0.808 to 0.977 on the holdout [R]. Steps 11–14 are merged
 (PR #11). Steps 13–14 read with the 70B and fall back to the 8B when the 70B returns broken JSON (2 of 400 train
-invoices, PR #14). ADR 0001 still says 8B by default; the final comparison is open [R]. Per language and format
+invoices, PR #14). The final A/B picks the 70B (section 3). Per language and format
 (v1 readings, `eval/score_tables.md`): Italian and phone photos are the weakest. [R: rerun the tables on the final run.]
 
 ### 4.2 What we tried and dropped (negative results)
 
 | Idea | Measured result | Why dropped |
 |---|---|---|
-| 70B for all questions (`LLM_ROUTE=all`) | dev 0.9297 vs 0.9314 for the 8B (13 / 3 false pays / refusals vs 17 / 0); cabeae9 | Not better overall, about 1.6× slower per invoice. 8B by default (ADR 0001). |
+| 70B for all questions with the old rules (`LLM_ROUTE=all`) | dev 0.9297 vs 0.9314 for the 8B (13 / 3 false pays / refusals vs 17 / 0); cabeae9 | Not better then, about 1.6× slower. Reversed later: with decide v10+ the 70B wins (section 3). |
+| `check_labels`: re-ask when the total or invoice number is not next to its label (93b6b2b) | Holdout 0.9125 (93b6b2b); Kaggle public **0.918 with it on vs 0.936 off** | Hurt on test. Dropped. |
 | 70B for hard invoices only (`LLM_ROUTE=hard`) | dev 0.9321 (+0.0007), 2 false refusals, 1.42 s vs 0.68 s per invoice on 50 invoices | Gain within noise; costs time and false refusals. Off by default. |
 | Duplicate check with a 2% amount tolerance (same vendor, similar amount, different number) | Caught **no** unexplained not_pay; refused **8** good invoices on dev | Recurring monthly invoices have similar amounts. Duplicates stay exact: same vendor + same invoice number in `paid_invoices`. |
 | Amount just under an approval threshold | No clustering of not_pay amounts below round thresholds in the data | Not a pattern in this generator. |
@@ -151,7 +161,7 @@ dev, true fields (B5); decide v11 catches all 174 refusals and refuses none of t
 
 Not a reason to refuse: a misspelt supplier name or a different street than in `vendors` (the clerk paid 28 and
 18 such invoices). Empty columns in `vendors` mean "not on file", never "mismatch". Counts overlap.
-In production an invoice the rules can't fully clear goes to **HOLD** (J8): 16.3% of dev, no good invoice among them.
+Proposed for production (J8, analysis, not yet in the code): an invoice the rules can't fully clear goes to **HOLD**. On dev 16.3% would go there, no good invoice among them.
 [R: final precision/recall per rule from J3, trade-off chart from J8.]
 
 ## 6. Security and guardrails  [0.6 page]
@@ -212,7 +222,7 @@ RapidOCR on its default bundled model, otherwise it would download from `modelsc
 - VAT lines are outside the scored schema and read by a separate question; the 8B confuses item lines and VAT
   lines on some invoices.
 - Heavily blurred or rotated photos remain the main source of reading errors. [R: per-format numbers.]
-- Kaggle forces a binary answer; production would add HOLD for human review.
+- Kaggle forces a binary answer; production would add HOLD for human review (analysed, not built).
 
 ## 10. Reproducibility  [0.3 page]
 

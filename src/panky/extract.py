@@ -280,11 +280,11 @@ OCR_NOTE = (
 
 
 def route() -> tuple[str, str | None]:
-    """Model routing from the environment: LLM_ROUTE (none | vat | hard | all) and LLM_NAME_STRONG."""
+    """Model routing from the environment: LLM_ROUTE (none | hard | all) and LLM_NAME_STRONG."""
     strong = os.environ.get("LLM_NAME_STRONG") or None
     mode = os.environ.get("LLM_ROUTE", "none") if strong else "none"
-    if mode not in ("none", "vat", "hard", "all"):
-        raise ValueError(f"LLM_ROUTE must be none, vat, hard or all, not {mode!r}")
+    if mode not in ("none", "hard", "all"):
+        raise ValueError(f"LLM_ROUTE must be none, hard or all, not {mode!r}")
     return mode, strong
 
 
@@ -320,7 +320,7 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
             extraction, raw = extract_once(pdf_path, model, images)
             raw["_fallback"] = repr(error)
             return extraction, raw
-    extraction, raw = extract_once(pdf_path, model, images, vat_model=strong if mode == "vat" else None)
+    extraction, raw = extract_once(pdf_path, model, images)
     if mode == "hard" and (why := hard_reasons(extraction, raw)):
         try:
             extraction, raw = extract_once(pdf_path, strong, images)
@@ -330,8 +330,7 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     return extraction, raw
 
 
-def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
-                 vat_model: str | None = None) -> tuple[InvoiceExtraction, dict]:
+def extract_once(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
     bill = qr.find_file(pdf_path)
     # The invoice's own text goes into the prompt only as data that cannot close its block (guard).
     text = guard.neutralise(ocr.document_text(pdf_path))
@@ -391,85 +390,37 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
     if asked or not_on_page:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
-    extraction, raw = check_labels(extraction, raw, prompt, text, printed, page, model)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
-    raw["_signals"] = signals(extraction, raw, text, page, vat_model or model)
+    raw["_signals"] = signals(raw, text, page, bill)
     extraction, raw = confirm_with_page(extraction, raw, prompt, text, model)
     return extraction, raw
 
 
-TOTAL_LABEL = re.compile(r"total|gesamt|endbetrag|ttc|amount due|balance|remit|[àa] payer|pagare|bezahlen|zahlbar"
-                         r"|überweisen|versare|montant d[ûu]|rechnungsbetrag|importo dovuto|saldo", re.IGNORECASE)
-NET_LABEL = re.compile(r"before|excl|exkl|htva|hors|netto|imponibile|zwischen|sous-total|sub-?total|ohne|vor ",
-                       re.IGNORECASE)
-NUMBER_LABEL = re.compile(r"rechnung|invoice|facture|fattura|n°|num[ée]ro|beleg", re.IGNORECASE)
-OTHER_NUMBER = re.compile(r"livraison|liefer|delivery|dispatch|bolla|ddt|order|auftrag|bestell|commande|ordine|kunde"
-                          r"|client|customer|referen", re.IGNORECASE)
+def qr_iban_not_printed(bill: qr.QrBill | None, text: str) -> bool:
+    """The QR code pays an account the page does not print, while the page prints another, valid IBAN.
 
-
-def labelled(lines: list[str], hit, label, unlike) -> bool:
-    """Whether a line holding the value, or one of the 3 lines above it, carries the field's label."""
-    for k, line in enumerate(lines):
-        if hit(line) and any(label.search(x) and not unlike.search(x) for x in lines[max(0, k - 3):k + 1]):
-            return True
-    return False
-
-
-def total_labelled(text: str, total: float) -> bool:
-    return labelled(text.splitlines(), lambda line: total in amounts_on_page(line), TOTAL_LABEL, NET_LABEL)
-
-
-def number_labelled(text: str, number: str) -> bool:
-    return labelled(text.splitlines(), lambda line: flat(number) in flat(line), NUMBER_LABEL, OTHER_NUMBER)
-
-
-LABEL_HINTS = {
-    "total": "The amount {value} you read is not printed next to a label of the gross total. If the invoice prints "
-             "only a net amount (before VAT) and no line with the total to pay, the answer is null. ",
-    "number": "The value {value} you read is not printed next to an invoice-number label. A delivery note, order, "
-              "customer or reference number is not the invoice number; if no invoice number is printed, the answer "
-              "is null. ",
-}
-
-
-def check_labels(extraction: InvoiceExtraction, raw: dict, prompt: str, text: str, printed: set[float], page: str,
-                 model: str | None) -> tuple[InvoiceExtraction, dict]:
-    """A total or number not printed next to its label gets one focused question; Apertus answers again.
-
-    A field that is covered or removed on the page must stay empty (it is a reason not to pay); the 8B
-    tends to fill it with the net amount or a delivery-note number. Code only spots the missing label.
+    A real QR bill prints its account next to the code, so the two agree. A QR code stuck over a real one
+    pays somebody else. An account the OCR merely misread is no valid IBAN, so it does not count as another.
     """
-    suspects = {}
-    if extraction.total is not None and not total_labelled(text, extraction.total):
-        suspects["total"] = raw.get("total")
-    if extraction.number and not number_labelled(text, extraction.number):
-        suspects["number"] = raw.get("number")
-    for key, value in suspects.items():
-        answer = reask(key, prompt, model, hint=LABEL_HINTS[key].format(value=value))
-        if key == "total" and answer and not on_page("total", answer, printed, page):
-            answer = None
-        raw[key] = answer
-    if suspects:
-        raw["_label_reasked"] = suspects
-        extraction = to_extraction(raw)
-    return extraction, raw
+    if bill is None or flat(bill.iban) in flat(text):
+        return False
+    return any(found.valid and flat(found.value) != flat(bill.iban) for found in checks.find_ibans(text))
 
 
-def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, model: str | None) -> list[str]:
+def signals(raw: dict, text: str, page: str, bill: qr.QrBill | None = None) -> list[str]:
     """Reasons not to pay that are no field of the scored answer; the decision adds them to its own.
 
-    The VAT lines, read by a separate question (so the main call and its cache stay as they are) and
-    checked in code; and text on the page or in the QR payload that addresses the software reading it.
+    Text on the page or in the QR payload that addresses the software reading it, and a QR code whose
+    account or amount the page does not print. (The VAT arithmetic is checked by decide on the printed
+    VAT lines; a separate VAT question to Apertus added no correct refusal on top of it and was removed.)
     """
-    from . import vat  # vat uses this module's parsers
-
-    raw["vat_lines"] = vat.read(text, model)
-    found = vat.check(raw["vat_lines"]["vat_lines"], raw["vat_lines"]["vat_total"],
-                      extraction.subtotal, extraction.total)
     injected = guard.scan(page)
     if injected:
         raw["_injection"] = [finding.excerpt for finding in injected]
-    return found + guard.reasons(injected)
+    forged = ["qr:iban_not_printed"] if qr_iban_not_printed(bill, text) else []
+    if bill is not None and bill.amount and float(bill.amount) not in amounts_on_page(text):
+        forged.append("qr:amount_not_printed")  # the code asks for an amount that stands nowhere on the pages
+    return guard.reasons(injected) + forged
 
 
 def page_proposals(extraction: InvoiceExtraction, raw: dict, text: str) -> dict[str, tuple[str, str | None]]:
