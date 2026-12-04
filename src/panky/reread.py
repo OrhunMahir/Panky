@@ -45,7 +45,7 @@ from .extract import (
     route,
     to_extraction,
 )
-from .llm import chat
+from .llm import chat, unanswered
 
 READING = {  # reason: fields of the answer that are read again
     "missing:number": ("number",),
@@ -170,6 +170,7 @@ def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: li
             answer, error = parsed(chat([{"role": "user", "content": retry}], model=model, schema=SCHEMA,
                                         max_tokens=300))
         if error:  # no answer: this field is not read again, so the refusal stands (redecided)
+            unanswered(f"the second look at {key}")
             answers[key] = {"unparsed": error}
             continue
         value, evidence = answer["value"], answer["evidence"]

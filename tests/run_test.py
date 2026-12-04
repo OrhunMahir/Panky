@@ -101,7 +101,7 @@ def test_a_good_submission_is_written(submission):
     (lambda model: reply(""), "JSONDecodeError"),
     (lambda model: reply("{}"), "every field is empty"),
     # only the strong model is down: the base model must not take its place unnoticed
-    (lambda model: reply(status=429) if model == "strong" else reply(), "strong model was not reached"),
+    (lambda model: reply(status=429) if model == "strong" else reply(), "429"),
 ])
 def test_a_submission_with_failures_is_not_written(submission, capsys, answer, problem):
     message, csv = submission(answer)
@@ -141,3 +141,15 @@ def test_errors_can_be_allowed_on_purpose(submission, capsys):
     message, csv = submission(timeout, "--allow-errors")
     assert message is None and csv.count("{}") == 2
     assert "PROBLEM" in capsys.readouterr().err
+
+
+def test_the_base_model_never_reads_in_place_of_an_unreachable_strong_one(submission, capsys):
+    asked = []
+
+    def strong_down(model):
+        asked.append(model)
+        return reply(status=503) if model == "strong" else reply()
+
+    message, csv = submission(strong_down)
+    assert "NOT written" in message and csv is None
+    assert "base" not in asked
