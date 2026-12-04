@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** candidate commit `9a877a0` (PR #21, pending merge [R]), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3), dev **0.975**, holdout **0.977**, Kaggle public best **0.947** (v10; 9a877a0 makes the same test decisions except 2, see 4.1) / private `TODO`
+- **Final submission [R]:** candidate commit `9a877a0` (PR #21, merged; PR #19, Apertus confirms page values, costs about 0.001 on dev and changes no decision), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3), dev **0.975**, holdout **0.977**, Kaggle public best **0.947** (v10; 9a877a0 makes the same test decisions except 2, see 4.1) / private `TODO`
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem  [0.4 page]
@@ -68,7 +68,7 @@ on the Swiss Keera gateway at CSCS, which is (c) the sovereign Swiss cloud varia
   | final candidate, 70B + 8B fallback (9a877a0) | **0.9749** | **0.9773** |
 
   Earlier, with the old rules, the 70B was no better (ADR 0001, section 4.2). With the evidence-checked rules the
-  70B's more careful reading pays off. Rows in `eval/runs.csv` on PR #21; ADR 0001 revised in PR #15 (70B reads
+  70B's more careful reading pays off. Rows in `eval/runs.csv` (PR #21, merged); ADR 0001 revised in PR #15 (70B reads
   every invoice). The 8B steps in on 4 of 300 dev invoices.
 - Questions per invoice: the main extraction (JSON schema from `InvoiceExtraction`), a focused re-ask for an empty
   key field or one not printed on the page, a choice among checksum-valid candidates (O4). The separate VAT-lines question was removed in the
@@ -115,7 +115,7 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 16 | HOLD for human review (J8, **analysis only, not in the code yet**): 16.3% of dev invoices would go to HOLD, none of them a good invoice; balanced accuracy on the rest 0.976 | – | dev | – | 0.976 on the decided rest | – | – | Proposed production design; Kaggle needs a binary answer |
 | 17 | Label check removed; 8B vs 70B + 8B fallback, same pipeline and rules | 95c21b8 | dev | 0.9827 / 0.9924 | 0.9773 / 0.9784 | 0.9604 / 0.9710 | 1/5 vs 2/4 | 70B kept |
 | 17h | same | 95c21b8 | holdout | 0.9822 / 0.9891 | 0.9881 / 0.9881 | 0.9705 / **0.9773** | 0/1 vs 0/1 | confirmation |
-| 18 | **Final candidate**: fake-QR signals, injection scan reads OCR's "Al"/"Kl" as AI/KI, separate VAT question removed; 70B + 8B fallback | 9a877a0 | dev | 0.9924 | 0.9823 | **0.9749** | 2 / 3 | Candidate (PR #21) |
+| 18 | **Final candidate**: fake-QR signals, injection scan reads OCR's "Al"/"Kl" as AI/KI, separate VAT question removed; 70B + 8B fallback | 9a877a0 | dev | 0.9924 | 0.9823 | **0.9749** | 2 / 3 | Final (PR #21, merged) |
 | 18h | same | 9a877a0 | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 
 Score went from 0.837 to 0.975 on dev and from 0.808 to 0.977 on the holdout (final candidate 9a877a0). Steps 11–14 are merged
@@ -148,6 +148,7 @@ alone) and writes the same fields.
 | Stricter VAT rules: amount != rate × base, bases != subtotal, rate not Swiss | Each refused good invoices through misread VAT lines (`vat.py` docstring) | Only "total != subtotal + VAT" kept. |
 | Separate VAT-lines question to Apertus (`vat.py`, step 10) | Under decide v10, which checks the printed VAT lines itself, it added no correct refusal on dev or holdout and was the only reason on one good dev invoice | Removed in 9a877a0: one model call per invoice less. |
 | Correct `subtotal` (or `total`) so the invoice adds up (pick the candidate for which subtotal + VAT = total) | Error analysis on dev, 9a877a0 (B7, `docs/B7_reading_errors.md`): the one false pay caused by the subtotal (`doc-2dd0c8d16ed9`) is inconsistent on purpose; the "consistent" number hides the reason to refuse | Rejected before implementing: we extract what is printed, and an inconsistency is itself a refusal reason. B7 proposes anchoring the subtotal to its printed label instead. |
+| Subtotal from its printed label (B7 Fix 1): label-based net, or a focused re-ask of the net when net and total fit no Swiss VAT rate | Dev, 8B and 70B readings (Julien, 4 Dec): the label version fixed 1–2 subtotals and broke 7–9; the re-ask changed 1 invoice and fixed no false refusal | Net-like labels also sit on item-group and line rows; a re-ask re-reads the same wrong amount. Not kept. |
 | Delivery dates outside the billing period | On true dev fields: 28 not_pay and **33 pay** invoices show it (B6) | Normal for this generator (previous month billed, deliveries just after). |
 
 ### 4.3 Rules on correct fields (B6, `docs/B6_unexplained_not_pay.md`)

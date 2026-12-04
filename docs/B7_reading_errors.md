@@ -61,8 +61,13 @@ and readable by eye.
   as O4 for check digits).
 - **Do not** choose the candidate that makes subtotal + VAT = total. `doc-2dd0c8d16ed9` is a deliberately
   inconsistent invoice (refuse): picking the "consistent" number is exactly what turned it into a false pay.
-- **Expected on dev:** 7 subtotal fields right; false refusals 3 → 0, false pays 2 → 1; decision 0.9823 → 0.9971.
-  Risk: low. The label always exists on these templates; if the finder finds none, nothing changes.
+- **Expected on dev (from true fields, optimistic):** 7 subtotal fields right; false refusals 3 → 0, false pays 2 → 1;
+  decision 0.9823 → 0.9971.
+- **Measured by Julien on dev (4 Dec), both versions lost:** a label-based net (amount after Netto / Subtotal /
+  Total HT / Imponibile / exkl. MWST) fixed 1–2 subtotals and broke 7–9 on the 8B and 70B readings, because
+  net-like labels also sit on item-group and line-item rows. A focused re-ask of the net when net and total fit no
+  Swiss VAT rate changed 1 invoice and fixed no false refusal: the model re-reads the same wrong amount. Any new
+  version must be measured on the real readings (`make replay`) and kept only if the holdout does not drop.
 
 ### Fix 2: date consistency with the payment terms (causes B and C, part of A): up to +13 fields, 0 decisions
 
@@ -99,7 +104,7 @@ and readable by eye.
 | Change | Fields fixed | False pays | False refusals | Decision |
 |---|---|---|---|---|
 | Now (`9a877a0`) | | 2 | 3 | 0.9823 |
-| + Fix 1 (subtotal label) | 7 | 1 | 0 | 0.9971 |
+| + Fix 1 (subtotal label), estimate; two measured versions lost (section 3) | 7 | 1 | 0 | 0.9971 |
 | + total-label check | 1 | 0 | 0 | 1.0 |
 | + Fix 2 (dates vs terms) | up to 13 | 0 | 0 | 1.0 |
 | + Fix 3 (garbled header re-read) | up to 11 | 0 | 0 | 1.0 |
