@@ -2,7 +2,7 @@
 
 Draft by Batu, based on `docs/REPORT.md`, `docs/BUSINESS_VALUE.md` and `docs/B6_unexplained_not_pay.md`.
 Every number comes from `eval/runs.csv` with its commit. [R] = refresh with the final run before Sat 12:00.
-Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 8B fallback, branch `decide-v2`), Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final model (8B vs 70B) still open.
+Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 8B fallback), Kaggle public best **0.947** (v9/v10; v1 0.796, v2 0.890). Final A/B: 70B + 8B fallback beats 8B (dev 0.972 vs 0.961, holdout 0.977 vs 0.972). Do not quote `check_labels` (Kaggle 0.918 on vs 0.936 off).
 
 ## Slides
 
@@ -17,7 +17,7 @@ Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 
 | 7 | **How we know it works** | Tuned on 300 invoices, confirmed on 100 we never tuned on. · Every change logged with commit and model. · Kaggle public: 0.796 → 0.890 → **0.947**. | Score chart: **0.24** (Apertus alone) → 0.837 (v1) → 0.931 (VAT signal) → **0.976** dev / **0.977** holdout [R]; extraction **0.99**. Also say what didn't help: 70B, duplicate tolerance | |
 | 8 | **Safe by design** | Apertus only reads; code decides, so invoice text can't order a payment. · QR parsed strictly; injection text is a fraud signal; CSV formulas neutralised. · Runs on premise or air-gapped, no closed API. | Red-team set of **28** tampered invoices (injections, overprinted IBANs, fake QR codes, controls): **[R] decisions changed: 0 of 28** | |
 | 9 | **What it's worth** | 20,000 invoices a year (assumption on the slide). · A human reads 1 invoice in 11. | **CHF 130,000–148,000** and 2,150–2,450 clerk hours a year; **58 of 58** bad holdout invoices stopped with a reason [R] | |
-| 10 | **Panky** | Apertus reads, the rules decide, and every decision comes with its reason. · Unsure → HOLD for a human (16.3% of dev, no good invoice among them). · Next: onboarding flow for new suppliers. | Repo link, QR code to the repo | |
+| 10 | **Panky** | Apertus reads, the rules decide, and every decision comes with its reason. · Next: HOLD for a human when unsure (analysed: 16.3% of dev, no good invoice among them). · Next: onboarding flow for new suppliers. | Repo link, QR code to the repo | |
 
 ## 7-minute version (all 10 slides)
 
@@ -52,9 +52,9 @@ Current numbers: dev 0.976 / holdout 0.977 (decide v10, 5092cee, 70B readings + 
 ## Questions the jury will ask (short answers in `pitch/speaker_pack.md`)
 
 - "What do you still get wrong?" [R] On dev 2 false pays and 3 false refusals, all reading errors; on correct fields the
-  rules make no mistake. HOLD sends 16.3% of dev invoices to a human, none of them a good invoice, and the rest is decided with balanced accuracy 0.976.
+  rules make no mistake. A HOLD queue is the next step: our analysis sends 16.3% of dev to a human, none of them a good invoice, and decides the rest at balanced accuracy 0.976.
 - "Is that Apertus or regex?" Apertus extracts every field; QR, regex and the database only check.
 - "Why not let Apertus decide?" An auditor needs "IBAN differs from file", not a model's feeling, and code can't
   be talked into paying.
-- "8B or 70B?" [R] ADR 0001 found the 70B no better with the old rules; decide v10 is measured on 70B readings with 8B
-  fallback. Settle the final model and quote its run.
+- "8B or 70B?" Measured on the same pipeline: 70B with 8B fallback 0.972 dev / 0.977 holdout vs 8B 0.961 / 0.972. The
+  70B is slower, so the 8B steps in only when the 70B's answer is broken.
