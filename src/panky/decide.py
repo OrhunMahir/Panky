@@ -265,25 +265,28 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
         nets = {a for a in printed if a < total and any(abs(total - a - v) <= 0.011 for v in vats)}
         subtotal = nets.pop() if len(nets) == 1 else subtotal
     rows_net = None
-    if total is not None and subtotal is not None and abs(total - subtotal) < 0.005:
-        # still the total: no VAT line the checks recognise (a "Tax" label, a summary row merged
-        # with the total). The one printed amount whose printed VAT, at a Swiss rate printed on
-        # the page, completes the total
-        rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
-        nets = {
-            a
-            for a in printed
-            if 0 < a < total
-            and any(abs(p - (total - a)) <= 0.011 for p in printed)
-            and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
-        }
-        rows_net = nets.pop() if len(nets) == 1 else None
+    if total is not None:
+        if subtotal is not None and abs(total - subtotal) < 0.005:
+            # still the total: no VAT line the checks recognise (a "Tax" label, a summary row merged
+            # with the total). The one printed amount whose printed VAT, at a Swiss rate printed on
+            # the page, completes the total
+            rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
+            nets = {
+                a
+                for a in printed
+                if 0 < a < total
+                and any(abs(p - (total - a)) <= 0.011 for p in printed)
+                and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
+            }
+            rows_net = nets.pop() if len(nets) == 1 else None
+        if (mixed := net_over_rates(total, page, printed)) is not None:
+            rows_net = mixed
     net_as_total = total is not None and net_read_as_total(total, page, printed)
     return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total)
 
 
 def rate_rows(page: str, printed: list[float]) -> tuple[float, float, int] | None:
-    """(sum of bases, sum of VAT, number of rows): for each Swiss rate on the page, the one printed
+    """(sum of bases, sum of VAT, rates with a row): for each Swiss rate on the page, the one printed
     base whose printed VAT is that rate of it. None when a rate has more than one such pair."""
     bases, vat, found = 0.0, 0.0, 0
     for rate in {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}:
@@ -312,6 +315,17 @@ def net_read_as_total(total: float, page: str, printed: list[float]) -> bool:
         and abs(bases - total) <= 0.02
         and not any(abs(a - total - vat) <= 0.05 for a in printed)
     )
+
+
+def net_over_rates(total: float, page: str, printed: list[float]) -> float | None:
+    """The net of an invoice with two or more VAT rates: the rate rows' bases, when bases plus VAT
+    make the total and their sum is printed. The model tends to read one rate's base as the net."""
+    if (rows := rate_rows(page, printed)) is None:
+        return None
+    bases, vat, found = rows
+    if found < 2 or abs(bases + vat - total) > 0.02:
+        return None
+    return next((a for a in printed if abs(a - bases) <= 0.011), None)
 
 
 @dataclass
