@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 
-from evaluation.ocr_bench import passes  # whether the OCR text prints a value, in Swiss formats
+from evaluation.ocr_bench import passes
 from utils.models import InvoiceExtraction
 
 from .checks import find_ibans, find_uids, format_uid, iban_valid, uid_valid
@@ -32,6 +32,7 @@ PRINTED_AMOUNT = re.compile(
     r"(?:(?<=[a-z]\.)|(?<![\w.,'’′*]))(\d{1,3}(?:(?:['’′]|\s(?=\d{3}(?!\d))|,(?=\d{3}(?!\d))|\.(?=\d{3}(?!\d)))\d{3})*|\d+)"
     r"(?:[.,](\d{2})(?![\d])(?![.,]\d)|\.[-–])(?!\s?%)"
 )
+ANY_AMOUNT = re.compile(PRINTED_AMOUNT.pattern.removesuffix(r"(?!\s?%)"))
 RATE = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?) ?%")
 SWISS_RATE = re.compile(r"(?<![\d.,])(8[.,]10?|2[.,]60?|3[.,]80?|7[.,]70?|2[.,]50?|3[.,]70?) ?%")
 VAT_WORD = re.compile(r"mwst|mehrwertsteuer|\btva\b|\biva\b|\bvat\b|\bust\b|imposta|taxe")
@@ -57,10 +58,10 @@ def fold(name: str | None) -> str:
     return re.sub(r"[^0-9a-z]+", " ", plain.casefold()).strip()
 
 
-def amounts(text: str) -> list[float]:
-    return [
-        float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "00")) for m in PRINTED_AMOUNT.finditer(text)
-    ]
+def amounts(text: str, before_percent: bool = False) -> list[float]:
+    """The amounts printed in the text; before_percent also keeps one the OCR put before a '%'."""
+    pattern = ANY_AMOUNT if before_percent else PRINTED_AMOUNT
+    return [float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "00")) for m in pattern.finditer(text)]
 
 
 def page_view(text: str) -> str:
@@ -69,8 +70,9 @@ def page_view(text: str) -> str:
     return re.sub(r"[ \t]+", " ", "".join(c for c in plain if not unicodedata.combining(c)).lower())
 
 
-def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[float]]:
-    """The VAT lines, the (base, rate) pairs printed on them, and the VAT amounts they end with."""
+def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[list[float]]]:
+    """The VAT lines, the (base, rate) pairs printed on them, and per line its small amounts (VAT
+    candidates: the OCR may merge a rounding or shipping cell onto the row), the VAT amount last."""
     lines = [line for line in page.split("\n") if VAT_WORD.search(line) and "%" in line]
     pairs, printed_vats = [], []
     for line in lines:
@@ -78,25 +80,23 @@ def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[flo
         if len(rates) != 1 or rates[0] == 0 or not found:
             continue
         pairs += [(base, rates[0]) for base in found]
-        if (
-            len(found) >= 2
-            and not re.search(r"total|endbetrag|gesamt", line)
-            and 0 < found[-1] <= 0.1 * max(found[:-1])
-        ):
-            printed_vats.append(found[-1])  # a VAT line ends with its VAT amount
+        small = [a for a in found if 0 < a <= 0.1 * max(found)]
+        if len(found) >= 2 and small and not re.search(r"total|endbetrag|gesamt", line):
+            printed_vats.append(small)
     return lines, pairs, printed_vats
 
 
 def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) -> bool:
-    """The VAT lines on the page do not add up. Dev: 17 of 174 refusals, 0 of 126 invoices to pay.
+    """The VAT lines on the page do not add up. Dev, correct fields: 17 of 174 refusals, 0 of 126 to pay.
 
-    A VAT amount that equals no base x rate printed on the VAT lines, or net + VAT != total. The second
-    check runs only when the net and the total are both printed, so a misread amount cannot fire it.
+    A VAT line none of whose small amounts is a base x rate printed on the VAT lines, or net + VAT !=
+    total. The second check runs only when the net and the total are both printed, so an amount the
+    page does not print cannot fire it; a printed but wrong net (one rate's base) is let through below.
     """
     page = page_view(text)
     lines, pairs, printed_vats = vat_lines(page)
     explained = {round(base * rate / 100, 2) for base, rate in pairs}
-    if any(all(abs(vat - e) > 0.02 for e in explained) for vat in printed_vats):
+    if any(all(abs(v - e) > 0.02 for v in small for e in explained) for small in printed_vats):
         return True
     on_page = amounts(page)
     if not all(
@@ -106,16 +106,23 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     vat = round(total - subtotal, 2)
     if abs(vat) < 0.005:  # nothing added: wrong when the page prints a Swiss VAT rate
         return bool(SWISS_RATE.search(page))
-    if any(abs(a - vat) <= 0.011 for a in on_page):
+    if any(abs(a - vat) <= 0.011 for a in amounts(page, before_percent=True)):
         return False
-    computed = 0.0
+    bases, computed = [], 0.0
     for line in lines:
         rates, found = RATE.findall(line), amounts(line)
         if len(rates) == 1 and found:
+            bases.append(max(found))
             computed += round(max(found) * float(rates[0].replace(",", ".")) / 100, 2)
     if abs(computed - vat) <= 0.05:
         return False
+    # mixed rates, the model took one rate's base for the net: the lines themselves add up to the total
+    one_base = any(abs(subtotal - b) <= 0.005 for b in bases)
+    if len(bases) >= 2 and one_base and abs(sum(bases) + computed - total) <= 0.05:
+        return False
     candidates = sorted({a for line in lines for a in amounts(line)})
+    if len(candidates) > 60:  # combinations grow as n**3; a page this long is not a VAT summary
+        return False
     return not any(abs(sum(c) - vat) <= 0.011 for k in (2, 3) for c in combinations(candidates, k))
 
 
@@ -157,30 +164,34 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
     uids = printed_uids(text)
     if len(uids) == 1:
         uid = next(iter(uids))
-    elif not uids and not (
-        uid and uid_valid(format_uid(uid))
-    ):  # invented, e.g. the format example CHE-123.456.789 (13/14 dev)
-        uid = ""  # a valid UID the OCR did not find is kept: the OCR can miss a part of a page
+    elif not uids and not (uid and uid_valid(format_uid(uid))):
+        # invented, e.g. the format example CHE-123.456.789 (13 of 14 dev UID errors); a valid UID
+        # the OCR did not find is kept, since the OCR can miss a part of a page
+        uid = ""
     ibans = printed_ibans(text)
     if iban not in ibans:
         valid = {i for i in ibans if iban_valid(i)}
-        if not iban_valid(iban) and len(valid) == 1:  # the model misread it; the page has it right
-            iban = next(iter(valid))
-        elif (
-            not iban and len(ibans) == 1
-        ):  # the model missed it; keep the printed one, valid or not
-            iban = next(iter(ibans))
-        elif not ibans and not iban_valid(
-            iban
-        ):  # an invented or partial IBAN, none printed (6/7 dev)
-            iban = ""
-    # an invented total: 12/14 dev invoices that print none got one, while 126/126 to pay print theirs
-    total = x.total if x.total is not None and passes("total", x.total, text) else None
+        if not iban_valid(iban) and len(valid) == 1:
+            iban = next(iter(valid))  # the model misread it; the page has it right
+        elif not iban and len(ibans) == 1:
+            iban = next(iter(ibans))  # the model missed it; keep the printed one, valid or not
+        elif not ibans and not iban_valid(iban):
+            iban = ""  # an invented or partial IBAN, and the page prints none (6 of 7 dev)
     page = page_view(text)
-    on_page = set(amounts(page))
-    if total is None and x.total is not None:  # a dropped digit (13123.3 for 13123.34) is a misread
-        near = {a for a in on_page if abs(a - x.total) <= 0.05}
+    printed = amounts(page, before_percent=True)
+    # an invented total: 12 of 14 dev invoices that print none got one; 126 of 126 to pay print theirs
+    total = x.total
+    if total is not None and not passes("total", total, text):
+        near = {
+            a for a in printed if abs(a - total) <= 0.05
+        }  # a dropped digit: 13123.3 for 13123.34
         total = near.pop() if len(near) == 1 else None
+    if subtotal is not None and total is not None and abs(total - subtotal) < 0.005:
+        # the model may have copied the total into the net: take the one printed amount that a VAT
+        # amount printed at the end of a VAT line completes to the total
+        vats = [small[-1] for small in vat_lines(page)[2]]
+        nets = {a for a in printed if a < total and any(abs(total - a - v) <= 0.011 for v in vats)}
+        subtotal = nets.pop() if len(nets) == 1 else subtotal
     return Checked(uid, iban, total, subtotal)
 
 
@@ -216,7 +227,7 @@ def usual_ibans(identities: Sequence[Checked | None], rec: Records) -> dict[str,
     """Per vendor UID, the IBAN most of its invoices in the batch use; the record counts twice."""
     votes: dict[str, Counter] = {}
     for ident in identities:
-        if ident and ident.uid and ident.iban:
+        if ident and ident.uid and iban_valid(ident.iban):  # a misread IBAN does not vote
             votes.setdefault(ident.uid, Counter())[ident.iban] += 1
     usual = {}
     for uid, counter in votes.items():
@@ -252,7 +263,7 @@ def _reasons(
     if vendor:
         if vendor["iban"] and ident.iban and compact(vendor["iban"]) != ident.iban:
             reasons.append("iban_differs_from_records")
-        elif ident.iban and usual.get(ident.uid, ident.iban) != ident.iban:
+        elif not vendor["iban"] and ident.iban and usual.get(ident.uid, ident.iban) != ident.iban:
             reasons.append("iban_differs_from_records:usual")
         if x.number and (vendor["vendor_key"], number_key(x.number)) in rec.paid:
             reasons.append("already_paid")
