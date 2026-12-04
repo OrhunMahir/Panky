@@ -12,6 +12,13 @@ PRINTED = np.full((100, 100, 3), 255, dtype=np.uint8)
 PRINTED[40:60, 10:90] = 0  # a black bar: the page is not blank
 BLANK = np.full((100, 100, 3), 255, dtype=np.uint8)
 BOX = [[0, 0], [10, 0], [10, 5], [0, 5]]
+LOWER = [[0, 20], [10, 20], [10, 25], [0, 25]]
+NOTHING = SimpleNamespace(boxes=None, txts=None, scores=None)
+
+
+def reading(*lines):
+    """An OCR answer: (box, text, confidence) per line."""
+    return SimpleNamespace(boxes=[b for b, _, _ in lines], txts=[t for _, t, _ in lines], scores=[c for _, _, c in lines])
 
 
 @pytest.fixture
@@ -32,10 +39,11 @@ def answers(monkeypatch, *texts):
     def engine(fresh=False):
         calls.append(fresh)
         text = left.pop(0)
-        found = SimpleNamespace(boxes=None, txts=None) if text is None else SimpleNamespace(boxes=[BOX], txts=[text])
+        found = NOTHING if text is None else SimpleNamespace(boxes=[BOX], txts=[text], scores=[0.99])
         return lambda image: found
 
     monkeypatch.setattr(ocr, "engine", engine)
+    monkeypatch.setattr(ocr, "plain_engine", lambda fresh=False: lambda image: NOTHING)  # the second reading
     return calls
 
 
@@ -81,6 +89,25 @@ def test_an_empty_cache_entry_from_an_earlier_run_is_read_again(invoice, monkeyp
     entry.write_text('{"text": ""}')  # as a failed run of the old code left it
     answers(monkeypatch, "Rechnung 2024-0007")
     assert ocr.page_text(invoice, 0) == "Rechnung 2024-0007"
+
+
+def test_a_line_the_ocr_turned_upside_down_is_taken_from_the_reading_without_that_step(monkeypatch):
+    garbled = reading((BOX, "IN 20 0 250000 02 000 002025.", 0.62), (LOWER, "Total CHF 10.00", 0.99))
+    plain = reading((BOX, "INVOICE DATE 01.04.2025 · PAY BY 11.04.2025", 0.98), (LOWER, "Total CHF 10.00", 0.99))
+    monkeypatch.setattr(ocr, "engine", lambda fresh=False: lambda image: garbled)
+    monkeypatch.setattr(ocr, "plain_engine", lambda fresh=False: lambda image: plain)
+    assert ocr.read(PRINTED) == "INVOICE DATE 01.04.2025 · PAY BY 11.04.2025\nTotal CHF 10.00"
+
+
+def test_the_first_reading_stays_unless_the_other_is_clearly_more_confident():
+    first = reading((BOX, "Rechnung 2024-0007", 0.93))
+    assert ocr.better_lines(first, reading((BOX, "L000-4202 gnunhceR", 0.55))) == ([BOX], ["Rechnung 2024-0007"])
+    assert ocr.better_lines(first, reading((BOX, "Rechnung 2024-0001", 0.95)))[1] == ["Rechnung 2024-0007"]  # within the margin
+    assert ocr.better_lines(first, NOTHING) == ([BOX], ["Rechnung 2024-0007"])
+    # a line only one reading could read at all is kept, whichever reading it is
+    assert ocr.better_lines(first, reading((LOWER, "Total CHF 10.00", 0.9))) == ([BOX, LOWER], ["Rechnung 2024-0007", "Total CHF 10.00"])
+    assert ocr.better_lines(NOTHING, first) == ([BOX], ["Rechnung 2024-0007"])
+    assert ocr.better_lines(NOTHING, NOTHING) == ([], [])
 
 
 def test_the_engine_is_built_once(monkeypatch):

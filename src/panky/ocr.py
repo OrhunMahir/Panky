@@ -19,6 +19,9 @@ MAX_PIXELS = 40_000_000  # refuse absurd page sizes (decompression-bomb guard)
 INK = 0.001  # a page with a larger share of dark pixels is not blank
 ENGINE_LOCK = threading.Lock()
 _engine = None
+_plain_engine = None
+READER = "2"  # the way a page is read (two readings per line, see read): part of the cache key
+MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
 
 
 class OcrError(RuntimeError):
@@ -35,6 +38,44 @@ def engine(fresh: bool = False):
 
             _engine = RapidOCR()
         return _engine
+
+
+def plain_engine(fresh: bool = False):
+    """The same OCR without its guess whether a line stands on its head (see read). Same models, nothing to load
+    from the network."""
+    global _plain_engine
+    with ENGINE_LOCK:
+        if _plain_engine is None or fresh:
+            from rapidocr import RapidOCR
+
+            _plain_engine = RapidOCR(params={"Global.use_cls": False})
+        return _plain_engine
+
+
+def corners(box) -> tuple[int, ...]:
+    return tuple(round(float(value)) for point in box for value in point)
+
+
+def better_lines(first, second) -> tuple[list, list[str]]:
+    """Per detected line, the reading the OCR is clearly more confident of; (boxes, texts) for lines_from_boxes.
+
+    Both readings find the same boxes. They differ where the first one turned a line by 180 degrees before
+    reading it; a line that only one of them could read at all is kept.
+    """
+    if first.boxes is None:
+        return (list(second.boxes), list(second.txts)) if second.boxes is not None else ([], [])
+    boxes, texts, scores = list(first.boxes), list(first.txts), list(first.scores)
+    if second.boxes is None:
+        return boxes, texts
+    place = {corners(box): at for at, box in enumerate(boxes)}
+    for box, text, score in zip(second.boxes, second.txts, second.scores, strict=True):
+        at = place.get(corners(box))
+        if at is None:
+            boxes.append(box)
+            texts.append(text)
+        elif score > scores[at] + MARGIN:
+            texts[at] = text
+    return boxes, texts
 
 
 def lines_from_boxes(boxes, texts) -> list[str]:
@@ -77,8 +118,15 @@ def has_ink(image: np.ndarray) -> bool:
 
 
 def read(image: np.ndarray, fresh: bool = False) -> str:
-    result = engine(fresh)(image)
-    return "\n".join(lines_from_boxes(result.boxes, result.txts)) if result.boxes is not None else ""
+    """The text of a page. Every line is read twice and the reading the OCR is more confident of is kept.
+
+    The OCR guesses for each line whether it stands on its head and turns it before reading. On an upright page
+    that guess is sometimes wrong, mostly for long lines, and the line is then read as noise: the line
+    'INVOICE DATE 01.04.2025 · PAY BY 11.04.2025 · INVOICE NO 0001/2025' came out as 'IN 20 0 250000 02 000
+    002025.'. The second reading skips the guess; on a page that really is upside down the first one wins.
+    """
+    boxes, texts = better_lines(engine(fresh)(image), plain_engine(fresh)(image))
+    return "\n".join(lines_from_boxes(boxes, texts))
 
 
 def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str, bool]:
@@ -88,7 +136,8 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
     empty it is not relied on and never written to the cache, so a failed run cannot leave blank pages behind
     for the next one.
     """
-    key = hashlib.sha256(f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}".encode()).hexdigest()
+    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}"
+    key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / f"{key}.json"
     if cached.exists():
         text = json.loads(cached.read_text())["text"]

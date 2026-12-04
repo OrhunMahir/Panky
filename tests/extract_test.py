@@ -423,3 +423,10 @@ def test_a_total_read_equal_to_the_net_is_dropped_when_no_total_line_is_printed(
     raw = _raw(subtotal="100.00", total="108.10")
     x, _ = extract.confirm_gross_total(extract.to_extraction(raw), raw, page, None)
     assert x.total == 108.1
+
+
+def test_an_empty_due_date_is_asked_again_and_kept_only_when_printed():
+    page = "Rechnung 2025-0074\nRechnungsdatum 12.12.2025\nPAY BY 10.02.26\nTotal CHF 4161.85"
+    assert extract.dates_on_page(page) == {"2025-12-12", "2026-02-10"}
+    assert extract.parse_date("10.02.26") in extract.dates_on_page(page)
+    assert "2026-02-11" not in extract.dates_on_page(page)  # a computed date is not printed

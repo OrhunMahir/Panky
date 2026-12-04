@@ -215,6 +215,15 @@ def parse_date(text: str | None) -> str | None:
         return None
 
 
+DATE_TOKEN = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}"
+                        r"|\d{1,2}\.?\s*[a-zéûä]+\.?\s*\d{4}|[a-zéûä]+\.?\s*\d{1,2},?\s*\d{4}", re.IGNORECASE)
+
+
+def dates_on_page(text: str) -> set[str]:
+    """Every date the page prints, as YYYY-MM-DD (the forms parse_date reads)."""
+    return {date for token in DATE_TOKEN.findall(text) if (date := parse_date(token))}
+
+
 def due_from_terms(issued_on: str | None, days: str | None) -> str | None:
     """No due date printed but terms like '30 days net': the due date is the invoice date plus those days."""
     match = re.search(r"\d{1,3}", str(days or ""))
@@ -399,6 +408,14 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
     if asked or not_on_page:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
+    # A due date the first pass left empty (no date, no payment terms) gets the focused question too. The answer
+    # counts only when that date is printed on the page ('PAY BY 19.02.2026', 'entro il 27.02.2025').
+    if extraction.due_on is None:
+        answer = parse_date(reask("due_on", prompt, model))
+        raw["_due_reasked"] = answer
+        if answer in dates_on_page(text) and not (extraction.issued_on and answer < extraction.issued_on.isoformat()):
+            raw["due_on"] = answer
+            extraction = to_extraction(raw)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
     raw["_signals"] = signals(raw, text, page, bill)
     extraction, raw = confirm_with_page(extraction, raw, prompt, text, model)
