@@ -21,3 +21,12 @@ def test_amounts_on_page():
     text = "ZWISCHENSUMME   12'933.60\nMWST 8.10% VON 12'933.60   1'047.62\nTotal CHF 22'731.-"
     assert amounts_on_page(text) >= {12933.6, 1047.62, 22731.0}
     assert 13981.22 not in amounts_on_page(text)
+
+
+def test_due_from_terms():
+    from panky.extract import due_from_terms
+    assert due_from_terms("2025-12-21", "30") == "2026-01-20"
+    assert due_from_terms("2024-04-29", "60 giorni") == "2024-06-28"
+    assert due_from_terms(None, "30") is None
+    assert due_from_terms("2024-04-29", None) is None
+    assert due_from_terms("2024-04-29", "0") is None

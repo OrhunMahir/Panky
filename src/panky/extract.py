@@ -18,6 +18,7 @@ FIELDS = {
     "number": "invoice number only (without words like Invoice, Rechnung, Facture, Fattura), exactly as printed",
     "issued_on": "invoice date as YYYY-MM-DD",
     "due_on": "due date as YYYY-MM-DD, only if a date is printed",
+    "payment_terms_days": "number of days of the payment terms, if printed (e.g. '30 days net', 'Net 60 days', '60 giorni netto', 'zahlbar innert 30 Tagen', '30 jours net' -> 30); null otherwise",
     "currency": "CHF or EUR, the currency printed next to the amounts and the total (CHF, Fr., SFr. mean CHF; EUR, € mean EUR); never guess it from the IBAN or the country",
     "issuer_name": "legal name of the company that issued the invoice, with its legal form (AG, SA, GmbH, Sàrl, Sagl, S.r.l., Ltd ...), exactly as printed, typos included",
     "issuer_street": "street of the issuer, without the house number",
@@ -179,6 +180,14 @@ def parse_date(text: str | None) -> str | None:
         return None
 
 
+def due_from_terms(issued_on: str | None, days: str | None) -> str | None:
+    """No due date printed but terms like '30 days net': the due date is the invoice date plus those days."""
+    match = re.search(r"\d{1,3}", str(days or ""))
+    if not issued_on or not match or not 0 < int(match.group()) <= 180:
+        return None
+    return (datetime.date.fromisoformat(issued_on) + datetime.timedelta(days=int(match.group()))).isoformat()
+
+
 CUSTOMER_UID_DIGITS = "030006295"  # Elsinore Research AG, the customer: never the issuer
 
 
@@ -203,10 +212,11 @@ def to_extraction(raw: dict) -> InvoiceExtraction:
     """The flat answer of the model, as the scored model; a value that does not fit becomes null."""
     currency = (raw.get("currency") or "").upper().strip()
     country = (raw.get("issuer_country") or "").upper().strip()
+    issued_on = parse_date(raw.get("issued_on"))
     data = {
         "number": normalize_number(raw.get("number")),
-        "issued_on": parse_date(raw.get("issued_on")),
-        "due_on": parse_date(raw.get("due_on")),
+        "issued_on": issued_on,
+        "due_on": parse_date(raw.get("due_on")) or due_from_terms(issued_on, raw.get("payment_terms_days")),
         "currency": currency if currency in ("CHF", "EUR") else None,
         "issuer": {
             "name": clean(raw.get("issuer_name")),
