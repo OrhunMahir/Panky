@@ -148,14 +148,73 @@ WORDS = {
         "Pas envoyé à la banque? Alors annuler",
         "Non caricato in banca? Allora annulla",
     ),
-    "Drop new invoices here": (
+    "Ask Apertus about the invoices": (
+        "Apertus zu den Rechnungen fragen",
+        "Interroger Apertus sur les factures",
+        "Chiedere ad Apertus delle fatture",
+    ),
+    "Ask Apertus: who changed their IBAN?": (
+        "Apertus fragen: Wer hat eine neue IBAN?",
+        "Demandez à Apertus: qui a changé d’IBAN?",
+        "Chieda ad Apertus: chi ha cambiato IBAN?",
+    ),
+    "Ask": ("Fragen", "Demander", "Chiedi"),
+    "Apertus is thinking…": ("Apertus denkt nach…", "Apertus réfléchit…", "Apertus sta pensando…"),
+    "I can only answer questions about the invoices and past payments.": (
+        "Ich kann nur Fragen zu den Rechnungen und früheren Zahlungen beantworten.",
+        "Je ne peux répondre qu’aux questions sur les factures et les paiements passés.",
+        "Posso rispondere solo a domande sulle fatture e sui pagamenti passati.",
+    ),
+    "Nothing was paid before.": (
+        "Bisher wurde nichts bezahlt.",
+        "Rien n’a été payé jusqu’ici.",
+        "Finora non è stato pagato nulla.",
+    ),
+    "Paid {count} times": ("{count}-mal bezahlt", "Payé {count} fois", "Pagato {count} volte"),
+    "Paid once": ("Einmal bezahlt", "Payé une fois", "Pagato una volta"),
+    "No invoice fits.": (
+        "Keine passende Rechnung.",
+        "Aucune facture ne correspond.",
+        "Nessuna fattura corrisponde.",
+    ),
+    "1 invoice": ("1 Rechnung", "1 facture", "1 fattura"),
+    "More than": ("Mehr als", "Plus de", "Più di"),
+    "Less than": ("Weniger als", "Moins de", "Meno di"),
+    "Overdue": ("Überfällig", "En retard", "Scadute"),
+    "Due today": ("Heute fällig", "À payer aujourd’hui", "In scadenza oggi"),
+    "Due this week": (
+        "Diese Woche fällig",
+        "À payer cette semaine",
+        "In scadenza questa settimana",
+    ),
+    "Due next week": (
+        "Nächste Woche fällig",
+        "À payer la semaine prochaine",
+        "In scadenza la prossima settimana",
+    ),
+    "Due this month": ("Diesen Monat fällig", "À payer ce mois", "In scadenza questo mese"),
+    "Due next month": (
+        "Nächsten Monat fällig",
+        "À payer le mois prochain",
+        "In scadenza il prossimo mese",
+    ),
+    "About {hours} hours of work saved": (
+        "Rund {hours} Stunden Arbeit gespart",
+        "Environ {hours} heures de travail gagnées",
+        "Circa {hours} ore di lavoro risparmiate",
+    ),
+    "CHF {francs}. By hand, an invoice takes 9 minutes; here, 2.": (
+        "CHF {francs}. Von Hand dauert eine Rechnung 9 Minuten, hier 2.",
+        "CHF {francs}. À la main, une facture prend 9 minutes; ici, 2.",
+        "CHF {francs}. A mano una fattura richiede 9 minuti, qui 2.",
+    ),
+    "Drop new invoices here": (  # files or a folder
         "Neue Rechnungen hier ablegen",
         "Déposez les nouvelles factures ici",
         "Trascini qui le nuove fatture",
     ),
     "or choose files": ("oder Dateien wählen", "ou choisissez des fichiers", "o scelga dei file"),
     "PDF, JPG or PNG": ("PDF, JPG oder PNG", "PDF, JPG ou PNG", "PDF, JPG o PNG"),
-    "Waiting…": ("Wartet…", "En attente…", "In attesa…"),
     "This file is too large.": (
         "Diese Datei ist zu gross.",
         "Ce fichier est trop volumineux.",
@@ -182,10 +241,15 @@ WORDS = {
         "La stessa fattura è già in pagamento.",
     ),
     "Duplicate": ("Doppelt", "En double", "Doppia"),
-    "Added an invoice": (
-        "Hat eine Rechnung hinzugefügt",
-        "A ajouté une facture",
-        "Ha aggiunto una fattura",
+    "{read} of {count} read": (
+        "{read} von {count} gelesen",
+        "{read} sur {count} lues",
+        "{read} di {count} lette",
+    ),
+    "Added new invoices": (
+        "Hat neue Rechnungen hinzugefügt",
+        "A ajouté de nouvelles factures",
+        "Ha aggiunto nuove fatture",
     ),
     "That did not work. Please try again.": (
         "Das hat nicht geklappt. Bitte nochmals versuchen.",

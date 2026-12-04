@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
+import ask
 import drafts
 import payments
 import people
@@ -61,7 +62,7 @@ def test_every_text_of_the_site_is_there_in_all_languages():
     )
     used = {text for _, text in re.findall(r"""\bt\(\s*(["'])(.+?)\1\s*[,)]""", code)}
     used |= {*results.EXPLANATIONS.values(), *results.TAGS.values(), *results.CHECKS}
-    used |= set(tricks.TRICKS.values())
+    used |= set(tricks.TRICKS.values()) | set(ask.DUE.values()) | {p[1] for p in ask.PILES.values()}
     used |= {*drafts.PROBLEMS.values(), *people.ACTIONS.values(), *people.ROLES.values()}
     assert len(used) > 80
     assert used - set(words.WORDS) == set()

@@ -10,13 +10,16 @@ import io
 import json
 import os
 import sys
+import time
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import arrivals
+import ask
 import drafts
 import payments
 import people
@@ -47,6 +50,7 @@ templates = Jinja2Templates(HERE / "templates")
 templates.env.filters |= {
     "money": results.money,
     "short": results.short_money,
+    "short_whole": lambda amount: results.money(amount, 0),
     "day": results.long_date,
     "iban": results.iban_groups,
     "tags": results.tags,
@@ -59,6 +63,9 @@ templates.env.globals["started"] = int(datetime.now().timestamp())
 templates.env.tests["paid"] = lambda result: is_paid(result)
 RESULTS = results.load_results()
 ARTISTS = ThreadPoolExecutor(3)  # they draw the translated pages
+READERS = ThreadPoolExecutor(6)  # they read the new invoices
+ARRIVING = Lock()
+NEW: dict = {"batch": "", "files": {}}  # the invoices that were dropped last, by id
 WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
 TITLES = {
     "stopped": "Invoices not paid",
@@ -148,6 +155,13 @@ def stopped_by_reason(stopped: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda row: row["francs"], reverse=True)
 
 
+def time_saved(paid: list[dict]) -> dict | None:
+    """Only for invoices that nobody had to decide on, as in docs/BUSINESS_VALUE.md: 9 minutes by hand,
+    2 for a quick look here, at CHF 60 an hour."""
+    minutes = (9 - 2) * sum(r["id"] not in DECISIONS for r in paid)
+    return {"hours": round(minutes / 60), "francs": minutes} if minutes >= 60 else None
+
+
 def home(request: Request) -> Response:
     stopped, unsure, ready = invoices("stopped"), invoices("unsure"), invoices("ready")
     context = {
@@ -163,6 +177,7 @@ def home(request: Request) -> Response:
         "ready": len(ready),
         "ready_sum": sums(ready),
         "largest": ready[:8],
+        "saved": time_saved(ready + invoices("sent")),
     }
     return templates.TemplateResponse(request, "home.html", context)
 
@@ -409,48 +424,140 @@ def payment_file(request: Request) -> Response:
 
 
 async def add_invoice(request: Request) -> Response:
-    """Read a new invoice and decide on it. The answer says what was decided and where it is now."""
+    """Take a new invoice. It is read in the background, so that hundreds can be added at once."""
     content = bytearray()
     async for part in request.stream():
         content += part
         if len(content) > arrivals.LARGEST:
             break
-    return await run_in_threadpool(read_new, bytes(content))
+    query = request.query_params
+    await run_in_threadpool(
+        take, bytes(content), query.get("name", "")[:120], query.get("batch", "")
+    )
+    return Response(status_code=204)
 
 
-def read_new(content: bytes) -> Response:
+def take(content: bytes, file: str, batch: str) -> None:
     try:
-        name = arrivals.save(content, [r["id"] for r in invoices("all")])
-    except arrivals.NotPossible as problem:
-        return JSONResponse({"problem": str(problem)})
-    if name not in SENT:
+        name, problem = arrivals.save(content, [r["id"] for r in invoices("all")]), ""
+    except arrivals.NotPossible as error:
+        name, problem = f"problem-{time.time_ns()}", str(error)
+    with ARRIVING:
+        if batch != NEW["batch"]:
+            if not any(entry["state"] == "waiting" for entry in NEW["files"].values()):
+                NEW["files"].clear()
+            NEW["batch"] = batch
+            people.log("new")
+        if NEW["files"].get(name, {}).get("state") == "waiting":
+            return  # the same file twice
+        state = "problem" if problem else "done" if name in SENT else "waiting"
+        NEW["files"][name] = {"file": file, "state": state, "problem": problem}
+    if state == "waiting":
+        READERS.submit(read_new, name)
+
+
+def read_new(name: str) -> None:
+    """Read a new invoice and decide on it, as `panky.run` does: a busy AI server is asked again."""
+    for pause in (0, 10, 30):
+        time.sleep(pause)
         try:
-            with ThreadPoolExecutor(1) as pool:  # the highlights are found while Apertus reads
-                highlights = pool.submit(read_pages, results.find_pdf(name))
-                result = tricks.check(name)
-                highlights.result()
-        except Exception as error:  # noqa: BLE001 - the AI server may be down; nothing is decided then
-            print(f"New invoice not read: {error!r}", file=sys.stderr)
-            return JSONResponse({"problem": t("That did not work. Please try again.")})
+            result = tricks.check(name)
+            break
+        except Exception as error:  # noqa: BLE001 - the next invoices are read all the same
+            print(f"{name} not read: {error!r}", file=sys.stderr)
+    else:
+        NEW["files"][name]["state"] = "failed"
+        return
+    with ARRIVING:  # one after the other, so that two scans of an invoice are not both paid
         others = [r for r in with_fields() if r["id"] != name and not r["id"].startswith("rt-")]
         arrivals.refuse_if_twice(result, [r for r in others if pile(r) in ("ready", "sent")])
         RESULTS[name] = result
         arrivals.remember(result)
-        people.log("new", name)
-    result = RESULTS[name]
-    x, waits = result["extraction"], pile(result)
+        NEW["files"][name]["state"] = "done"
+
+
+def new_invoices(request: Request) -> Response:
+    """How far the reading is, and what was decided."""
     verdicts = {"ready": t("Pay"), "unsure": t("Not sure"), "sent": t("In a bank file")}
-    verdict = verdicts.get(waits, t("Don’t pay"))
-    if waits in ("stopped", "unsure"):
-        verdict += f": {', '.join(t(tag) for tag in results.tags(result['reasons']))}"
-    return JSONResponse(
-        {
-            "href": f"/invoices?show={waits}#{name}",
-            "vendor": x["issuer"]["name"] or t("Unknown vendor"),
-            "verdict": verdict,
-            "pile": waits,
-        }
-    )
+    rows = []
+    for name, entry in list(NEW["files"].items()):
+        row = {"file": entry["file"], "state": entry["state"], "verdict": entry["problem"]}
+        if entry["state"] == "failed":
+            row["verdict"] = t("That did not work. Please try again.")
+        elif entry["state"] == "done":
+            result = RESULTS[name]
+            waits = pile(result)
+            row["verdict"] = verdicts.get(waits, t("Don’t pay"))
+            if waits in ("stopped", "unsure"):
+                row["verdict"] += (
+                    f": {', '.join(t(tag) for tag in results.tags(result['reasons']))}"
+                )
+            row["vendor"] = result["extraction"]["issuer"]["name"] or t("Unknown vendor")
+            row["href"], row["pile"] = f"/invoices?show={waits}#{name}", waits
+        rows.append(row)
+    read = sum(row["state"] != "waiting" for row in rows)
+    sent = request.query_params.get("sent", "")  # some are still on their way
+    count = max(len(rows), int(sent) if sent.isdecimal() else 0)
+    text = t("{read} of {count} read", read=read, count=count)
+    return JSONResponse({"rows": rows, "read": read, "count": count, "text": text})
+
+
+async def question(request: Request) -> Response:
+    asked = (await request.body())[:2000].decode(errors="replace").strip()
+    return JSONResponse(await run_in_threadpool(answer, asked) if asked else {})
+
+
+def answer(asked: str) -> dict:
+    """What was asked for, looked up and added up by code."""
+    try:
+        search = ask.understand(asked)
+    except Exception as error:  # noqa: BLE001 - the AI server may be down
+        print(f"Question not understood: {error!r}", file=sys.stderr)
+        return {"text": t("That did not work. Please try again."), "labels": [], "rows": []}
+    if search["about"] == "something_else":
+        text = t("I can only answer questions about the invoices and past payments.")
+        return {"text": text, "labels": [], "rows": []}
+    known = invoices("all")
+    if search["about"] == "past_payments":
+        paid = ask.past_payments(search["vendor"], known)
+        text = t("Nothing was paid before.")
+        if paid:
+            text = t("Paid {count} times", count=len(paid)) if len(paid) > 1 else t("Paid once")
+            text += f": {ask.sums([p[1:3] for p in paid])}"
+        rows = [
+            {
+                "name": p[0],
+                "amount": f"{p[1]} {results.money(p[2])}",
+                "note": results.long_date(p[3]),
+            }
+            for p in paid[:100]
+        ]
+        return {"text": text, "labels": ask.labels(search), "rows": rows}
+    piles = [(r, pile(r)) for r in known]
+    found = ask.find(search, piles, date.today())
+    if not found and search["status"] != "any":
+        search["status"] = "any"
+        found = ask.find(search, piles, date.today())
+    text = t("No invoice fits.")
+    if found:
+        text = t("{count} invoices", count=len(found)) if len(found) > 1 else t("1 invoice")
+        fields = [r["extraction"] for r, _ in found]
+        if total := ask.sums([(x["currency"], x["total"]) for x in fields]):
+            text += f": {total}"
+    rows = []
+    for result, waits in found[:100]:
+        x = result["extraction"]
+        note = ", ".join(t(tag) for tag in results.tags(result["reasons"]))
+        rows.append(
+            {
+                "name": x["issuer"]["name"] or t("Unknown vendor"),
+                "amount": f"{x['currency'] or ''} {results.money(x['total'])}".strip(),
+                "note": note or t("Pay"),
+                "pile": waits,
+                "href": f"/invoices?show={waits}#{result['id']}",
+            }
+        )
+    return {"text": text, "labels": ask.labels(search), "rows": rows}
 
 
 def trick_page(request: Request) -> Response:
@@ -606,6 +713,8 @@ app = Starlette(
         Route("/payments", pay),
         Route("/payments", make_payments, methods=["POST"]),
         Route("/payments/{name}.{kind}", payment_file),
+        Route("/ask", question, methods=["POST"]),
+        Route("/new", new_invoices),
         Route("/new", add_invoice, methods=["POST"]),
         Route("/trick", trick_page),
         Route("/trick", send_trick, methods=["POST"]),
@@ -630,6 +739,10 @@ def full_speed() -> None:
 
 if __name__ == "__main__":
     full_speed()
+    for left in arrivals.FOLDER.glob("*.pdf"):  # not read yet when the site was stopped
+        if left.stem not in RESULTS:
+            NEW["files"][left.stem] = {"file": left.name, "state": "waiting", "problem": ""}
+            READERS.submit(read_new, left.stem)
     if not RESULTS:
         sys.exit("No results yet. Run: uv run python -m panky.run --split train --limit 20")
     uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=8000, log_level="warning")

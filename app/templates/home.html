@@ -11,10 +11,20 @@
   </form>
   {{ picker(languages, language(), t('Language')) }}
 </header>
-<section class="new" data-reading="{{ t('Apertus is reading it…') }}" data-waiting="{{ t('Waiting…') }}" data-failed="{{ t('That did not work. Please try again.') }}">
-  <label><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png"><strong>{{ t("Drop new invoices here") }}</strong> <span>{{ t("or choose files") }}</span><small>{{ t("PDF, JPG or PNG") }}</small></label>
-  <ul aria-live="polite"></ul>
+<div class="top">
+<section class="ask">
+  <form data-thinking="{{ t('Apertus is thinking…') }}" data-failed="{{ t('That did not work. Please try again.') }}">
+    <input name="question" required maxlength="300" autocomplete="off" aria-label="{{ t('Ask Apertus about the invoices') }}" placeholder="{{ t('Ask Apertus: who changed their IBAN?') }}">
+    <button>{{ t("Ask") }}</button>
+  </form>
 </section>
+<section class="new" data-failed="{{ t('That did not work. Please try again.') }}">
+  <label><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png"><strong>{{ t("Drop new invoices here") }}</strong> <span>{{ t("or choose files") }}</span><small>{{ t("PDF, JPG or PNG") }}</small></label>
+  <div class="progress" hidden><progress></progress><span role="status"></span></div>
+  <ul></ul>
+</section>
+<section class="answer" aria-live="polite" hidden></section>
+</div>
 <main class="home" data-live>
   {% if role() == "accountant" and (asked or to_approve) %}
   <div class="for-you">
@@ -44,6 +54,7 @@
   <section>
     <a class="door ready" href="/invoices?show=ready"><strong>{{ t('{count} ready to pay', count=ready) }}</strong><span>{{ ready_sum }}</span></a>
     <a class="next-door pay" href="/payments">{{ t("Pay them with one bank file") if ready and role() == "worker" else t("Bank files") }}</a>
+    {% if saved %}<p class="saved"><strong>{{ t("About {hours} hours of work saved", hours=saved.hours) }}</strong> {{ t("CHF {francs}. By hand, an invoice takes 9 minutes; here, 2.", francs=saved.francs | short_whole) }}</p>{% endif %}
     {% if sent %}<a class="done" href="/invoices?show=sent">{{ t('{count} in a bank file', count=sent) }}</a>{% endif %}
     <div class="largest">
       <h2>{{ t('The largest payments') }}</h2>
@@ -58,4 +69,5 @@
 </main>
 <script src="/static/home.js?v={{ started }}"></script>
 <script src="/static/new.js?v={{ started }}"></script>
+<script type="module" src="/static/ask.js?v={{ started }}"></script>
 {% endblock %}

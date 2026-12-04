@@ -25,6 +25,8 @@ async function update() {
   if (page) main.replaceChildren(...page.querySelector("main").childNodes);
 }
 
+document.addEventListener("new-invoices", update);
+
 async function look() {
   const answer = await fetch(`/news/${seen}`).catch(() => null);
   if (answer?.ok) {
