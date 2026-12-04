@@ -15,7 +15,7 @@ from . import ocr, qr
 from .llm import chat
 
 FIELDS = {
-    "number": "invoice number, exactly as printed",
+    "number": "invoice number only (without words like Invoice, Rechnung, Facture, Fattura), exactly as printed",
     "issued_on": "invoice date as YYYY-MM-DD",
     "due_on": "due date as YYYY-MM-DD, only if a date is printed",
     "currency": "CHF or EUR",
@@ -25,11 +25,11 @@ FIELDS = {
     "issuer_zip": "postal code of the issuer",
     "issuer_city": "city of the issuer",
     "issuer_country": "country of the issuer as ISO code, e.g. CH, DE, FR, IT",
-    "issuer_uid": "company identifier of the issuer, e.g. CHE-123.456.789",
+    "issuer_uid": "Swiss company identifier (UID) of the issuer, starting with CHE, exactly as printed",
     "subtotal": "net total before VAT, exactly as printed",
     "total": "gross total to pay, exactly as printed",
     "iban": "IBAN to pay to, exactly as printed",
-    "reference": "payment reference printed in the payment details (QR reference or RF creditor reference)",
+    "reference": "structured payment reference only: a 27-digit QR reference or an RF creditor reference; null for anything else",
 }
 SCHEMA = {
     "type": "object",
@@ -59,8 +59,53 @@ def page_images(pdf: pdfium.PdfDocument, scale: float = 1.5, max_side: int = 140
     return urls
 
 
+NULLS = {"", "null", "none", "(none)", "n/a", "-", "(empty)"}
+NUMBER_PREFIX = re.compile(
+    r"^(tax\s+invoice|invoice|rechnung|faktura|facture|fattura|nr\.?|no\.?|n°|n\.)\s*[:#]?\s*", re.I)
+
+
+def clean(text: str | None) -> str | None:
+    if text is None or text.strip().lower() in NULLS:
+        return None
+    return text.strip()
+
+
 def compact(text: str | None) -> str | None:
-    return re.sub(r"\s+", "", text) or None if text else None
+    text = clean(text)
+    return re.sub(r"\s+", "", text) if text else None
+
+
+def qr_reference_valid(ref: str) -> bool:
+    """27-digit QR reference, recursive mod-10 check digit."""
+    if not re.fullmatch(r"\d{27}", ref):
+        return False
+    table, carry = [0, 9, 4, 6, 8, 2, 7, 1, 3, 5], 0
+    for ch in ref[:-1]:
+        carry = table[(carry + int(ch)) % 10]
+    return (10 - carry) % 10 == int(ref[-1])
+
+
+def rf_reference_valid(ref: str) -> bool:
+    """ISO 11649 creditor reference, mod-97."""
+    ref = ref.upper()
+    if not re.fullmatch(r"RF\d{2}[A-Z0-9]{1,21}", ref):
+        return False
+    return int("".join(str(int(c, 36)) for c in ref[4:] + ref[:4])) % 97 == 1
+
+
+def normalize_reference(text: str | None) -> str | None:
+    """Keep only a well-formed QR or RF reference; descriptions and delivery notes are not references."""
+    ref = compact(text)
+    if not ref:
+        return None
+    if re.fullmatch(r"\d{27}", ref) or re.fullmatch(r"(?i)RF\d{2}[A-Z0-9]{1,21}", ref):
+        return ref.upper()
+    return None
+
+
+def normalize_number(text: str | None) -> str | None:
+    text = clean(text)
+    return NUMBER_PREFIX.sub("", text).strip() or None if text else None
 
 
 def parse_amount(text: str | None) -> float | None:
@@ -115,7 +160,8 @@ def parse_date(text: str | None) -> str | None:
 
 def normalize_uid(text: str | None) -> str | None:
     """Every UID in the answers is written CHE-123.456.789; keep the 9 digits, drop MWST/TVA/IVA."""
-    if not text:
+    text = clean(text)
+    if not text or "CHE" not in text.upper().replace(" ", ""):
         return None
     digits = re.sub(r"\D", "", text)
     return f"CHE-{digits[:3]}.{digits[3:6]}.{digits[6:]}" if len(digits) == 9 else text
@@ -126,24 +172,24 @@ def to_extraction(raw: dict) -> InvoiceExtraction:
     currency = (raw.get("currency") or "").upper().strip()
     country = (raw.get("issuer_country") or "").upper().strip()
     data = {
-        "number": raw.get("number"),
+        "number": normalize_number(raw.get("number")),
         "issued_on": parse_date(raw.get("issued_on")),
         "due_on": parse_date(raw.get("due_on")),
         "currency": currency if currency in ("CHF", "EUR") else None,
         "issuer": {
-            "name": raw.get("issuer_name"),
+            "name": clean(raw.get("issuer_name")),
             "uid": normalize_uid(raw.get("issuer_uid")),
             "address": {
-                "street": raw.get("issuer_street"),
-                "house_number": raw.get("issuer_house_number"),
-                "zip": raw.get("issuer_zip"),
-                "city": raw.get("issuer_city"),
+                "street": clean(raw.get("issuer_street")),
+                "house_number": clean(raw.get("issuer_house_number")),
+                "zip": clean(raw.get("issuer_zip")),
+                "city": clean(raw.get("issuer_city")),
                 "country": country or None,
             },
         },
         "subtotal": parse_amount(raw.get("subtotal")),
         "total": parse_amount(raw.get("total")),
-        "payment": {"iban": compact(raw.get("iban")), "reference": compact(raw.get("reference"))},
+        "payment": {"iban": compact(raw.get("iban")), "reference": normalize_reference(raw.get("reference"))},
     }
     try:
         return InvoiceExtraction.model_validate(data)
