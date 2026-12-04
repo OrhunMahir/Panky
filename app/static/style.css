@@ -51,6 +51,9 @@ button, input { font: inherit; color: inherit; }
 }
 .band input::placeholder { color: var(--navy-soft); }
 .band input:focus { background: #fff; color: var(--ink); outline: 0; }
+.band [role="search"] { position: relative; }
+.found { position: absolute; z-index: 3; top: calc(100% + 0.4rem); right: 0; left: 0; max-height: 26rem; overflow-y: auto; border-radius: 6px; background: #fff; color: var(--ink); box-shadow: 0 8px 28px rgb(16 28 64 / 0.28); }
+.found:empty, form:not(:focus-within) > .found { display: none; }
 
 .languages { display: flex; gap: 0.15rem; }
 .languages button { padding: 0.35rem 0.55rem; border: 0; border-radius: 6px; background: none; color: #8f9fd0; font-weight: 500; cursor: pointer; }

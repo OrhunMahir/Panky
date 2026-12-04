@@ -22,7 +22,7 @@
         {% for tag, count in reasons %}<option value="{{ tag }}" {{ "selected" if tag == why }}>{{ t(tag) }} ({{ count }})</option>{% endfor %}
       </select>
       {% endif %}
-      <input type="search" name="find" value="{{ find }}" placeholder="{{ t('Find a vendor or invoice number') }}" aria-label="{{ t('Find a vendor or invoice number') }}">
+      <input type="search" name="find" value="{{ find }}" placeholder="{{ t('Find a vendor or invoice number') }}" aria-label="{{ t('Find a vendor or invoice number') }}" autocomplete="off">
     </form>
     <ol class="rows">
     {% for r in invoices %}

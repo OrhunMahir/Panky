@@ -1,12 +1,16 @@
 // Opens the chosen invoice next to the list. On a small screen the links open the invoice itself.
 const preview = document.querySelector(".preview");
-const rows = [...document.querySelectorAll(".rows a")];
+const filter = document.querySelector(".filter");
+const findRows = () => [...document.querySelectorAll(".rows a")];
+let rows = findRows();
 const [previous, next] = ["previous", "next"].map((id) => document.getElementById(id));
 let current = -1;
+let opened = ""; // the invoice in the preview
+let searches = 0;
+let soonShown;
 
-function show(place) {
+function select(place) {
   const row = rows[place];
-  if (!row) return;
   rows[current]?.removeAttribute("aria-current");
   row.setAttribute("aria-current", "true");
   row.scrollIntoView({ block: "nearest" });
@@ -14,9 +18,17 @@ function show(place) {
   document.getElementById("place").textContent = `${place + 1} / ${rows.length}`;
   previous.disabled = place === 0;
   next.disabled = place === rows.length - 1;
+  history.replaceState(null, "", `#${row.id}`);
+}
+
+function show(place) {
+  const row = rows[place];
+  if (!row) return;
+  clearTimeout(soonShown);
+  select(place);
+  opened = row.id;
   // replace() keeps every invoice looked at out of the browser's history: Back leaves the list.
   preview.contentWindow.location.replace(`${row.href}?pane`);
-  history.replaceState(null, "", `#${row.id}`);
   // The server starts to draw an invoice when it is asked for it: the next two are ready in time.
   for (const soon of rows.slice(place + 1, place + 3)) fetch(`${soon.href}?pane`, { priority: "low" });
 }
@@ -31,13 +43,42 @@ window.decided = () => {
   location.reload();
 };
 
-rows.forEach((row, place) =>
-  row.addEventListener("click", (event) => {
-    if (!preview.offsetWidth || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    show(place);
-  }),
-);
+document.querySelector(".list").addEventListener("click", (event) => {
+  const place = rows.indexOf(event.target.closest(".rows a"));
+  if (place < 0 || !preview.offsetWidth || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  show(place);
+});
+
+// The list follows every letter that is typed.
+filter.addEventListener("input", async (event) => {
+  if (event.target.name !== "find") return;
+  clearTimeout(soonShown);
+  const search = ++searches;
+  const address = `${location.pathname}?${new URLSearchParams(new FormData(filter))}`;
+  const answer = await fetch(address).catch(() => null);
+  const page = answer?.ok && (await answer.text());
+  if (!page || search !== searches) return; // another letter was typed since
+  const found = new DOMParser().parseFromString(page, "text/html").querySelector(".filter");
+  while (filter.nextSibling) filter.nextSibling.remove();
+  while (found.nextSibling) filter.parentNode.append(found.nextSibling);
+  rows = findRows();
+  current = -1;
+  history.replaceState(null, "", address);
+  document.getElementById("place").textContent = rows.length;
+  previous.disabled = next.disabled = true;
+  if (!preview.offsetWidth) return;
+  const still = rows.findIndex((row) => row.id === opened);
+  if (still >= 0) return select(still);
+  // The first invoice found is opened once the typing stops.
+  if (rows.length) soonShown = setTimeout(show, 400, 0);
+  else {
+    opened = "";
+    preview.contentWindow.location.replace("about:blank");
+  }
+});
+filter.addEventListener("submit", (event) => event.preventDefault());
+
 previous.addEventListener("click", () => step(-1));
 next.addEventListener("click", () => step(1));
 document.addEventListener("keydown", (event) => {

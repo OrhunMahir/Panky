@@ -100,13 +100,13 @@ def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
     if why:
         chosen = [r for r in chosen if why in results.tags(r["reasons"])]
     if find:
-        chosen = [r for r in chosen if find.lower() in search_text(r)]
+        chosen = [r for r in chosen if find.lower() in search_text(r) or find == r["id"]]
     return sorted(chosen, key=amount, reverse=True)
 
 
 def search_text(result: dict) -> str:
     x = result.get("extraction")
-    return f"{result['id']} {x['issuer']['name']} {x['number']}".lower() if x else result["id"]
+    return f"{x['issuer']['name'] or ''} {x['number'] or ''}".lower() if x else ""
 
 
 def sums(chosen: list[dict]) -> str:
