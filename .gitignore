@@ -35,7 +35,9 @@ build/
 # Local scratch
 /runs/
 *.sqlite-journal
-/cache/
+# LLM answers stay local; the OCR text of the 600 invoices is committed so nobody reruns OCR
+/cache/*
+!/cache/ocr/
 *_submission.csv
 submission_*.csv
 
