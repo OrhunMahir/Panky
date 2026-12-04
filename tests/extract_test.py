@@ -1,5 +1,6 @@
 """Normalisers of the Apertus answer: no network, no model."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -223,3 +224,46 @@ def test_a_failing_strong_model_falls_back_to_the_base_model(monkeypatch):
     assert reading == "reading"
     assert asked == ["strong", "base"]
     assert raw["_fallback"] == "ValueError('no valid JSON')"
+
+
+CONFIRM_PAGE = "Lieferschein-Nr. 20417-3\nRechnung Nr. 2024-0007\nIBAN CH14 3159 0351 5426 8944 5\nTotal CHF 10.00"
+
+
+def _confirm(monkeypatch, answer):
+    asked = []
+
+    def chat(messages, model=None, schema=None, max_tokens=0):
+        asked.append((messages[0]["content"], schema["properties"]["value"]["enum"]))
+        return json.dumps({"value": answer})
+
+    monkeypatch.setattr(extract, "chat", chat)
+    raw = _raw(number="20417-3")  # the delivery note's number, read as the invoice number
+    x, raw = extract.confirm_with_page(extract.to_extraction(raw), raw, PAGE_PROMPT, CONFIRM_PAGE, None)
+    return x, raw, asked
+
+
+def test_a_value_from_the_page_is_written_when_apertus_chooses_it(monkeypatch):
+    x, raw, asked = _confirm(monkeypatch, "2024-0007")
+    (question, options), = asked
+    assert options == ["2024-0007", "20417-3", None]
+    assert "you read: 20417-3" in question and "Rechnung Nr. 2024-0007" in question
+    assert x.number == "2024-0007"
+    assert raw["_page_choice"] == {"number": {"read": "20417-3", "page": "2024-0007", "chosen": "page"}}
+    assert extract.kept(raw) == frozenset()
+    assert extract.page_proposals(x, raw, CONFIRM_PAGE) == {}  # the check has nothing left to write
+
+
+def test_apertus_keeps_its_reading_against_the_page_value(monkeypatch):
+    from panky import decide
+    x, raw, _ = _confirm(monkeypatch, "20417-3")
+    assert x.number == "20417-3" and raw["_page_choice"]["number"]["chosen"] == "read"
+    assert extract.kept(raw) == frozenset({"number"})
+    assert decide.corrected(x, CONFIRM_PAGE).number == "2024-0007"  # code alone would write the page value
+    assert decide.corrected(x, CONFIRM_PAGE, keep=extract.kept(raw)).number == "20417-3"
+
+
+def test_no_question_when_the_page_check_agrees_with_the_reading(monkeypatch):
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: pytest.fail("no question expected"))
+    raw = _raw(number="2024-0007")
+    x, raw = extract.confirm_with_page(extract.to_extraction(raw), raw, PAGE_PROMPT, CONFIRM_PAGE, None)
+    assert x.number == "2024-0007" and "_page_choice" not in raw
