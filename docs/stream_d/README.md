@@ -19,6 +19,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B6_unexplained_not_pay.md`](../B6_unexplained_not_pay.md) | The not_pay invoices the old rules paid, and why | done, in decide v10 |
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
 | [`rd_reading_ideas.md`](rd_reading_ideas.md) | R&D: new reading ideas for unseen invoices (line-cited answers, layout coordinates, retrieved few-shot, vendor number shape), B7 case by case, measurement plan | new, Fri 20:00, nothing measured yet |
+| [`B10_reading_ideas.md`](B10_reading_ideas.md) | How to read better in a way that holds on the private half: ranked ideas, OCR ceiling on damaged copies, the 16 false refusals | new, Fri 20:05 |
 | [`web_research_reading.md`](web_research_reading.md) | Web research: ranked ideas to cut reading errors on unseen invoices (OCR model, disagreement re-read, QR fallback) | new, Fri 19:30, nothing measured yet |
 | [`B11_vendor_shape_and_labels.md`](B11_vendor_shape_and_labels.md) | Tonight's plan, Batu: vendor number shape + forbidden labels in `decide.py`, measured offline | new, Fri 21:15, PR for Julien |
 | [`B9_risk_report.md`](B9_risk_report.md) | Risk report on the final: number-shape rule measured, the two final picks, risk register | new, Fri 19:00 |
@@ -39,6 +40,19 @@ top of the **Updates for the team** log below, with the date, who it is for, and
   362 -> 393 (hidden duplicates found). **Test file byte-identical** to the 0.95990 file (0 cache misses).
 - **Julien:** review and merge into the combined run. **Whoever has the final dev detail log:** `make replay` it
   (commands in the doc). Details: [`B11_vendor_shape_and_labels.md`](B11_vendor_shape_and_labels.md).
+
+### Fri 4 Dec, 20:05 — B10, reading ideas that hold on the private half (for Orhun and Julien)
+- Dev is saturated: the final replays dev offline at 0.9986 with 0 wrong decisions. More dev tuning only widens the
+  dev-to-public gap. Judge reading changes on clean dev (must not drop) plus damaged copies (must rise).
+- Make the damaged copies look like test: real train and test pages are all portrait (0 quarter turns), so drop
+  the 90°/270° turns from `degrade`. With them in, a quarter-turn guard lifts the OCR ceiling 0.924 → 0.985, but
+  straightening alone is +0.004: most of that gain would not show on the private half.
+- Of 16 false refusals on the copies, 8 had every needed value in the OCR text already (Apertus chose the wrong
+  line), 5 are fixed by a straightened page, 3 need a better OCR. So the top lever is **re-read before refusing**,
+  then two readings that must agree, then straightening.
+- Asks: Orhun, run #1 and #2 of section 4 on your machine (the gateway is not reachable from Batu's side). Julien,
+  the re-read hook sits next to `decide_all` in `run.py`.
+- Full text and commands: [`B10_reading_ideas.md`](B10_reading_ideas.md).
 
 ### Fri 4 Dec, 20:00 — R&D on reading for unseen invoices (for Orhun, Julien)
 - Dev is saturated; the gap to the top is unseen invoices (40% of test UIDs not in train). The common failure is
