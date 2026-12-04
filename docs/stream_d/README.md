@@ -18,11 +18,24 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B7_reading_errors.md`](../B7_reading_errors.md) | Root causes of the 40 remaining dev field errors and the 5 wrong decisions | Fix 1 measured by Julien: lost |
 | [`../B6_unexplained_not_pay.md`](../B6_unexplained_not_pay.md) | The not_pay invoices the old rules paid, and why | done, in decide v10 |
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
+| [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | new, Fri 18:15 |
 | [`rule_review_round1.md`](rule_review_round1.md) | First rule review (16 rule gaps at `5c90244`) | superseded by v10/v11 |
 | [`B6_license_audit.md`](B6_license_audit.md) | Licence and sovereignty audit of every dependency and model | done at `8962efa`, redo grep on final commit |
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 18:15 — B8, loop round 3 on the final (for everyone)
+- Dev: 300/300 decisions right, 11 field errors left (already root-caused by Ulaş in `docs/FAILING_INVOICES.md`).
+- **Freeze PR #42 as final #1.** Another dev round is more likely to cost than gain: dev rose +0.023, Kaggle public +0.013.
+- **Main new risk: the invoice-number shape filter.** On our own test CSV (aggregate only) `number` is empty on
+  4.5% of invoices, against 1.3% (dev truth) and 1.7% (dev predictions). An empty number refuses the invoice
+  (`missing:number`). Not proven: the not_pay share (55% vs 58%) shows no surge.
+- **Proposed #2:** #42 with that refusal relaxed (refuse on a missing number only when Apertus read none at all),
+  if it can be produced and scored in time; fallback the previous final `final_test_526d15f.csv` (public 0.94729).
+- Skip the date/terms and city patches (fit on the last dev cases, about +0.001). Tilt straightening and the
+  subtotal sum are the only fixes worth merging, and only with a full `make score` before the freeze.
+- Full text: [`B8_round3.md`](B8_round3.md).
 
 ### Fri 4 Dec, 18:10 — docs synced to the final (PR #42) and PR #44
 - Final file (PR #42): **Kaggle public 0.95990**; dev 0.998, holdout 0.995, 0 wrong decisions on both. PR #44
