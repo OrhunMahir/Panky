@@ -387,9 +387,9 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
 
 TOTAL_LABEL = re.compile(r"total|gesamt|endbetrag|ttc|amount due|balance|remit|[àa] payer|pagare|bezahlen|zahlbar"
                          r"|überweisen|versare|montant d[ûu]|rechnungsbetrag|importo dovuto|saldo", re.IGNORECASE)
-NET_LABEL = re.compile(r"before|excl|exkl|htva|hors|netto|imponibile|zwischen|sous-total|sub-?total|ohne|vor ",
+NET_LABEL = re.compile(r"before|excl|exkl|htva|hors|\bnet\b|netto|imponibile|zwischen|sous-total|sub-?total|ohne|vor ",
                        re.IGNORECASE)
-NUMBER_LABEL = re.compile(r"rechnung|invoice|facture|fattura|n°|num[ée]ro|beleg", re.IGNORECASE)
+NUMBER_LABEL = re.compile(r"rechnung|invoice|facture|fattura|\bnr\b|\bno\b|\bn\.|n°|num[ée]ro|beleg", re.IGNORECASE)
 OTHER_NUMBER = re.compile(r"livraison|liefer|delivery|dispatch|bolla|ddt|order|auftrag|bestell|commande|ordine|kunde"
                           r"|client|customer|referen", re.IGNORECASE)
 
