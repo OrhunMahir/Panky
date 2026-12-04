@@ -24,6 +24,7 @@ from panky import guard, qr
 from panky.decide import Records, corrected, decide_all
 from panky.extract import kept, signals, to_extraction
 from panky.ocr import document_text
+from panky.reread import redecided
 
 from .common import DATA_DIR
 
@@ -69,16 +70,18 @@ def replay(
     records = records or Records.load(DATA_DIR / "elsinore.sqlite")
     decisions = decide_all(list(zip(readings, texts, strict=True)), records)
     table = []
-    for row, reading, pdf, page, (disposition, reasons) in zip(
+    for row, reading, pdf, page, decision in zip(
         rows, readings, pdfs, texts, decisions, strict=True
     ):
         found = find_signals(pdf, page) if pdf else []  # as panky.run: any signal means not_pay
+        keep = kept(row["raw"]) if reading else frozenset()
+        if reading:  # the second reading before a refusal, as panky.run (panky.reread)
+            reading, page, decision, keep = redecided(row["raw"], reading, page, decision, records)
+        disposition, reasons = decision
         table.append(
             {
                 "id": row["id"],
-                "extraction": corrected(
-                    reading, page, keep=kept(row["raw"]), rec=records
-                ).model_dump_json()
+                "extraction": corrected(reading, page, keep=keep, rec=records).model_dump_json()
                 if reading
                 else "{}",
                 "disposition": "not_pay" if reasons or found else disposition,

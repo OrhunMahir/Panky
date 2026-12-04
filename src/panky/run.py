@@ -25,6 +25,7 @@ from utils.models import InvalidSubmission
 from .decide import Records, corrected, decide_all
 from .extract import extract, kept, to_extraction
 from .ocr import document_text, page_count, read_page
+from .reread import ask, redecided, triggered
 
 DATA = Path("data")
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -143,13 +144,36 @@ def main() -> None:
     # Decide once every invoice is read: the rules check the fields against the OCR text.
     texts = [document_text(f) if "extraction" in r else "" for f, r in zip(files, results, strict=True)]
     decisions = decide_all([(r.get("extraction"), t) for r, t in zip(results, texts, strict=True)], rec)
-    for r, t, (disposition, reasons) in zip(results, texts, decisions, strict=True):
+
+    # Read again before refusing for a reading problem only (panky.reread); recorded in raw["_reread"].
+    def second_look(i: int) -> None:
+        r, (_, reasons) = results[i], decisions[i]
+        if "extraction" in r and triggered(reasons, r["raw"]):
+            try:
+                r["raw"]["_reread"] = ask(files[i], r["extraction"], r["raw"], texts[i], reasons, model=args.model)
+            except Exception as error:  # noqa: BLE001 - no second look: the refusal stands
+                r["raw"]["_reread"] = {"error": repr(error)}
+
+    with ThreadPoolExecutor(args.workers) as pool:
+        list(pool.map(second_look, range(len(results))))
+    failed = [i for i, r in enumerate(results) if "error" in r.get("raw", {}).get("_reread", {})]
+    for i in failed:  # once more, slower (gateway timeouts, 429s)
+        del results[i]["raw"]["_reread"]
+        second_look(i)
+    if still := [results[i]["id"] for i in failed if "error" in results[i]["raw"]["_reread"]]:
+        # a refusal that stands only because Apertus could not be asked is no decision: no CSV is written
+        raise SystemExit(f"the second look failed on {len(still)} invoice(s): {', '.join(still)}")
+    for r, t, decision in zip(results, texts, decisions, strict=True):
+        keep = kept(r["raw"]) if "extraction" in r else frozenset()
+        if "extraction" in r:
+            r["extraction"], t, decision, keep = redecided(r["raw"], r["extraction"], t, decision, rec)
+        disposition, reasons = decision
         # reasons that are no scored field: VAT arithmetic, text addressed to the reader (extract.signals)
         reasons = reasons + r.get("raw", {}).get("_signals", [])
         r["disposition"], r["reasons"] = ("not_pay" if reasons else disposition), reasons
         if "extraction" in r:
             # a printed value is written over the reading only where Apertus chose it (extract.confirm_with_page)
-            r["extraction"] = corrected(r["extraction"], t, keep=kept(r["raw"]), rec=rec)
+            r["extraction"] = corrected(r["extraction"], t, keep=keep, rec=rec)
 
     errors = [r for r in results if "error" in r]
     for r in errors:
