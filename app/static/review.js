@@ -17,6 +17,8 @@ function show(place) {
   // replace() keeps every invoice looked at out of the browser's history: Back leaves the list.
   preview.contentWindow.location.replace(`${row.href}?pane`);
   history.replaceState(null, "", `#${row.id}`);
+  // The server starts to draw an invoice when it is asked for it: the next two are ready in time.
+  for (const soon of rows.slice(place + 1, place + 3)) fetch(`${soon.href}?pane`, { priority: "low" });
 }
 
 // Also called from inside the invoice, when an arrow key is pressed there.

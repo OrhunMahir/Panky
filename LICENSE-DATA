@@ -11,6 +11,7 @@ This repository shares, unchanged or derived from that data:
 - eval/redteam/*.pdf and expected.csv: 28 training invoices with text, an IBAN or a QR code added (red-team set)
 - cache/ocr/: the OCR text of the 400 training and 200 test invoices
 - cache/llm/: Apertus's answers, which quote fields of those invoices
+- docs/failing_invoices/*.jpg: parts of ten training invoices, as pictures
 - submissions/, eval/ and docs/: our predictions, and field values of training invoices quoted in error lists
 
 The rest of data/ (the PDFs, train.csv, elsinore.sqlite) is not in the repository; get it from Kaggle.

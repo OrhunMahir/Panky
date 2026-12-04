@@ -36,6 +36,12 @@ VALUES = (
     r"[\w.+-]+@[\w.-]*\w",
     r"(?:https?://|www\.)[\w./-]*\w",
     r"[\w-]+\.(?:ch|com|de|fr|it|at|lu|ie|nl|be|net)\b",
+    # The BIC of a bank, after its label: BIC/SWIFT Code: LWDSFRIQ
+    *(
+        rf"(?<=(?i:{label}){colon})[A-Z]{{6}}[A-Z0-9]{{2}}(?:[A-Z0-9]{{3}})?\b"
+        for label in ("BIC", "SWIFT", "Code")
+        for colon in (":", ": ", " ")
+    ),
     # Numbers, with the letters of a code such as CHE-123.456.789, RF88 or WEB-417
     r"(?:(?<![^\W\d_])(?!TVA|IVA|VAT|MWST|CHF|EUR)[A-Z]{1,5}-?|\+)?\(?\d(?:[\d'’.,:/()-]*\d)?",
 )
@@ -125,7 +131,7 @@ def translated(line: str, names: tuple[str, ...], source: str, target: str) -> s
         return None
     if target == "de":
         text = re.sub(r"\b(?:MwSt|USt)\b\.?", "MWST", text)
-    text = re.sub(r"(?<=[^\W\d_])(?=\{)|(?<=\})(?=[^\W\d_])", " ", text)  # 12pcs -> 12 pcs
+    text = re.sub(r"(?<=[^\W\d_]|:)(?=\{)|(?<=\})(?=[^\W\d_])", " ", text)  # 12pcs -> 12 pcs
     return text.upper() if key.isupper() and len(key) > 3 else text
 
 

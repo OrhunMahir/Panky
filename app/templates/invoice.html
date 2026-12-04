@@ -9,6 +9,7 @@
 {% set verdict = t("Pay") if pay else t("Don’t pay") %}
 {% block title %}{{ verdict }}: {{ (x and x.issuer.name) or result.id }}{% endblock %}
 {% block body %}
+{% if next and not pane %}<link rel="prefetch" href="/invoice/{{ next }}">{% endif %}
 {% if not pane %}
 <header class="band stays">
   {{ back("/invoices?show=" ~ show, t("Back to the list")) }}

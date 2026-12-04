@@ -10,7 +10,7 @@ import json
 import os
 import sys
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -50,6 +50,7 @@ templates.env.filters |= {
 templates.env.globals |= {"t": t, "languages": words.LANGUAGES, "language": words.current.get}
 templates.env.tests["paid"] = lambda result: is_paid(result)
 RESULTS = results.load_results()
+ARTISTS = ThreadPoolExecutor(3)  # they draw the translated pages
 WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
 TITLES = {
     "stopped": "Invoices not paid",
@@ -174,6 +175,10 @@ def invoice(request: Request) -> Response:
     pages = read_pages(results.find_pdf(result["id"]))
     original = translate.invoice_language(pages)
     mine = words.current.get()
+    translated = mine if f"{original}-{mine}" in translate.translations() else ""
+    if translated:  # drawn from now on, also when the browser only asks for the next invoice early
+        for page in range(len(pages)):
+            drawing(result["id"], page, mine)
     ids = [r["id"] for r in invoices(show)]
     place = ids.index(result["id"]) if result["id"] in ids else -1
     x = result.get("extraction")
@@ -197,7 +202,7 @@ def invoice(request: Request) -> Response:
             "decided": decided,
             "can_decide": not result["id"].startswith("rt-"),
             "original": t(words.NAMES.get(original, "")),
-            "translated": mine if f"{original}-{mine}" in translate.translations() else "",
+            "translated": translated,
             "email": drafts.email(result, original) if result["reasons"] and x else None,
             "reasons": reasons,
             "checks": results.check_rows(result["reasons"]),
@@ -291,9 +296,22 @@ def page_jpeg(invoice_id: str, page: int) -> bytes:
     return jpeg(Image.fromarray(ocr.render(results.find_pdf(invoice_id), page, 2.0)))
 
 
-@lru_cache(maxsize=200)
 def translated_page(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
     """The page with its text in another language, and where its lines are now."""
+    try:
+        return drawing(invoice_id, page, language).result()
+    except Exception:
+        drawing.cache_clear()  # so that the next request tries again
+        raise
+
+
+@lru_cache(maxsize=200)
+def drawing(invoice_id: str, page: int, language: str) -> Future:
+    """Starts to draw the page, once for all who need it."""
+    return ARTISTS.submit(draw, invoice_id, page, language)
+
+
+def draw(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
     pdf = results.find_pdf(invoice_id)
     image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
     original = translate.invoice_language(read_pages(pdf))
