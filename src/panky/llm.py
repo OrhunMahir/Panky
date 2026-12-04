@@ -26,6 +26,10 @@ def load_dotenv(path: Path = Path(".env")) -> None:
 
 
 load_dotenv()
+# Without a .env, the committed non-secret settings still apply (model names, routing). They are part of
+# the key of every cached answer: with them a fresh clone finds the committed answers and reproduces the
+# final file; without them every invoice fails on a missing LLM_NAME. A .env and the environment win.
+load_dotenv(Path(".env.example"))
 
 
 def chat(messages: list[dict], model: str | None = None, schema: dict | None = None,

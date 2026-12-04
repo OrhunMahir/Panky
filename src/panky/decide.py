@@ -206,6 +206,15 @@ class Checked:
     total: float | None  # None when missing, or when the page does not print it
     subtotal: float | None
     number: str | None = None  # checked by invoice_number()
+    # The two below serve the decision only. They are never written into the answer and never proposed
+    # to Apertus (extract.page_proposals reads subtotal and total), so the readings and the answer
+    # cache stay as they are.
+    rows_net: float | None = (
+        None  # the net the page's own VAT rows give, when it is not the subtotal
+    )
+    net_as_total: bool = (
+        False  # the total line is not printed and the model read the net as the total
+    )
 
 
 def net_amount(subtotal: float | None, total: float | None) -> float | None:
@@ -255,7 +264,54 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
         vats = [small[-1] for small in vat_lines(page)[2]]
         nets = {a for a in printed if a < total and any(abs(total - a - v) <= 0.011 for v in vats)}
         subtotal = nets.pop() if len(nets) == 1 else subtotal
-    return Checked(uid, iban, total, subtotal, number)
+    rows_net = None
+    if total is not None and subtotal is not None and abs(total - subtotal) < 0.005:
+        # still the total: no VAT line the checks recognise (a "Tax" label, a summary row merged
+        # with the total). The one printed amount whose printed VAT, at a Swiss rate printed on
+        # the page, completes the total
+        rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
+        nets = {
+            a
+            for a in printed
+            if 0 < a < total
+            and any(abs(p - (total - a)) <= 0.011 for p in printed)
+            and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
+        }
+        rows_net = nets.pop() if len(nets) == 1 else None
+    net_as_total = total is not None and net_read_as_total(total, page, printed)
+    return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total)
+
+
+def rate_rows(page: str, printed: list[float]) -> tuple[float, float, int] | None:
+    """(sum of bases, sum of VAT, number of rows): for each Swiss rate on the page, the one printed
+    base whose printed VAT is that rate of it. None when a rate has more than one such pair."""
+    bases, vat, found = 0.0, 0.0, 0
+    for rate in {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}:
+        rows = {
+            (a, v)
+            for a in printed
+            for v in printed
+            if 0 < v < a and abs(a * rate / 100 - v) <= 0.011
+        }
+        if len(rows) > 1:
+            return None  # ambiguous: leave the reading alone
+        for a, v in rows:
+            bases, vat, found = bases + a, vat + v, found + 1
+    return bases, vat, found
+
+
+def net_read_as_total(total: float, page: str, printed: list[float]) -> bool:
+    """The reading is the net, not the total: the rate rows' bases add up to the reading, and the
+    reading plus their VAT is printed nowhere. A good invoice prints its total, which is the bases
+    plus VAT, so this never fires on it."""
+    if (rows := rate_rows(page, printed)) is None:
+        return False
+    bases, vat, _ = rows
+    return (
+        vat > 0.02
+        and abs(bases - total) <= 0.02
+        and not any(abs(a - total - vat) <= 0.05 for a in printed)
+    )
 
 
 @dataclass
@@ -309,12 +365,15 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, text: str = "")
             reasons.append("iban_differs_from_records")
         if ident.number and (vendor["vendor_key"], number_key(ident.number)) in rec.paid:
             reasons.append("already_paid")
-    net, total = ident.subtotal, ident.total
+    net = ident.subtotal if ident.rows_net is None else ident.rows_net
+    total = ident.total
     in_band = net is None or total is None or net - 0.005 <= total <= net * VAT_BAND + 0.01
     if not in_band:
         reasons.append("vat_implausible")
     elif text and printed_vat_wrong(net, total, text):
         reasons.append("vat_implausible:printed_vat")
+    elif ident.net_as_total:
+        reasons.append("vat_implausible:net_as_total")
     return reasons
 
 

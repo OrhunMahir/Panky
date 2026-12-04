@@ -97,7 +97,9 @@ def test_a_total_one_digit_short_of_a_printed_amount_is_a_misread():
 
 def test_the_invoice_number_comes_from_its_label_not_from_any_printed_number():
     # a customer code, an amount or a delivery note in the reading never beats the labelled number
-    assert invoice_number("K 66285", "Kundennummer   K 66285\nRechnung Nr. 2024-0007") == "2024-0007"
+    assert (
+        invoice_number("K 66285", "Kundennummer   K 66285\nRechnung Nr. 2024-0007") == "2024-0007"
+    )
     assert invoice_number("12345.00", "Rechnung Nr. 2024-0007\nTotal CHF 12345.00") == "2024-0007"
     assert invoice_number("LS 23753", "Lieferschein LS 23753\nRechnung Nr. 00041") == "00041"
     # a header line, then the value in its column on the next line; a title line counts as column 0
@@ -122,3 +124,11 @@ def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
         "pay",
         [],
     )  # a shaped reading stays
+
+
+def test_the_net_read_as_a_total_the_page_does_not_print_refuses():
+    page = PAGE + "Number 2024-0002\nNet 100.00\nVAT 8.1% 100.00 8.10\nTotal"
+    assert decide(invoice(subtotal=None, total=100.0), RECORDS, page) == (
+        "not_pay",
+        ["vat_implausible:net_as_total"],
+    )

@@ -253,7 +253,9 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
 - Rules come from 400 decisions of one synthetic generator; a real AP department has more reasons.
 - The vendor master is partial: a legitimate but unknown supplier is refused by design (onboarding first).
 - Dates are the weakest fields; heavily blurred or rotated photos remain the main source of reading errors.
-- Invoice numbers in shapes the train set never shows are not recognised; such an invoice is refused.
+- Invoice numbers in shapes the train set never shows are not recognised; such an invoice is refused. All 392
+  true numbers in train have one of the three shapes (learnt on dev, 96/96 on the holdout), and reading unshaped
+  numbers anyway (hedge A) lowered Kaggle public from 0.947 to 0.907 (`docs/stream_d/B9_risk_report.md`).
 - Kaggle forces a binary answer; production would add HOLD for human review (analysed, not built).
 
 ## 10. Reproducibility

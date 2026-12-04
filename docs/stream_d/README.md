@@ -19,9 +19,10 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B6_unexplained_not_pay.md`](../B6_unexplained_not_pay.md) | The not_pay invoices the old rules paid, and why | done, in decide v10 |
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
 | [`web_research_reading.md`](web_research_reading.md) | Web research: ranked ideas to cut reading errors on unseen invoices (OCR model, disagreement re-read, QR fallback) | new, Fri 19:30, nothing measured yet |
-| [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | new, Fri 18:15 |
+| [`B9_risk_report.md`](B9_risk_report.md) | Risk report on the final: number-shape rule measured, the two final picks, risk register | new, Fri 19:00 |
+| [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | Fri 18:15; second pick superseded by B9 |
 | [`rule_review_round1.md`](rule_review_round1.md) | First rule review (16 rule gaps at `5c90244`) | superseded by v10/v11 |
-| [`B6_license_audit.md`](B6_license_audit.md) | Licence and sovereignty audit of every dependency and model | done at `8962efa`, redo grep on final commit |
+| [`B6_license_audit.md`](B6_license_audit.md) | Licence and sovereignty audit of every dependency and model | done at `8962efa`, rechecked on b1c1b0d (Fri 19:00) |
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
@@ -30,7 +31,23 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 - We run RapidOCR's default PP-OCRv6 *small*. PP-OCRv6 *medium* is a one-line change: +1.9 pt recognition and
   +2.1 pt detection on the vendor benchmark, more diacritics, about 2.5x CPU time. It is the most general candidate.
 - Second: two different Apertus readings, re-read only where they disagree (arXiv 2606.24420). Skip logprob gating.
-- Only as measured candidates for final #2 (dev, then one holdout run). Details: `web_research_reading.md`.
+- Nothing measured yet. The picks in B9 stand; try these only if there is time for a dev run plus one holdout run
+  before 14:30. Details: `web_research_reading.md`.
+
+### Fri 4 Dec, 19:00 — B9, risk report on the final (for everyone; asks for Julien and Orhun)
+- **The number-shape rule holds.** All 392 true invoice numbers in train have one of the three shapes (dev 296/296,
+  holdout 96/96, and the shapes were learnt on dev only). All 8 train invoices with no number are not_pay. Test's
+  4.5% empty numbers is close to the holdout's 4.0% (probability 0.41 at that rate), so it is not a signal.
+- **B8's proposed second pick is withdrawn.** "Refuse a missing number only when Apertus read none" is hedge A
+  (3da2728), already measured: dev 0.982, holdout 0.951 (4 false pays each), **Kaggle public 0.907 vs 0.947**.
+- **Recommended final picks (team decides): #1 PR #42 (0.95990), #2 `final_test_526d15f.csv` (0.94729).** #2 hedges the OCR second reading,
+  not the number rule (its 11 empty numbers include all 9 of #42's).
+- One wrong decision on test costs about 0.005 of the final score (false refusal 0.0055, false pay 0.0045).
+- Report §9 now gives the shape evidence; `Panky_Report.pdf` rebuilt.
+- **Julien:** the comment above `INVOICE_NUMBER` in `decide.py` says an unshaped reading "never refuses an invoice on
+  its own"; the no-label branch does refuse (`missing:number`). Comment only. Please also mark the two picks in
+  `submissions/MANIFEST.md`.
+- Full text and risk register (R1–R8): [`B9_risk_report.md`](B9_risk_report.md).
 
 ### Fri 4 Dec, 18:15 — B8, loop round 3 on the final (for everyone)
 - Dev: 300/300 decisions right, 11 field errors left (already root-caused by Ulaş in `docs/FAILING_INVOICES.md`).
@@ -140,6 +157,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 |---|---|---|
 | Orhun | Check `QR_NOTE` / `on_page` against Artificialy's Q2 answer (printed fields win) on the 3 QR-amount mismatches; `QR_NOTE` is unchanged on main | Fri 14:51 |
 | Ulaş / all | Demo video link for the report header | open |
+| Julien | Fix the `INVOICE_NUMBER` comment in `decide.py` (B9 R8); mark the two final picks in `submissions/MANIFEST.md` | Fri 19:00 |
 | Batu | Kaggle private score into `technical_report.md` after the deadline; rebuild `Panky_Report.pdf` | after Sat 14:30 |
 
 Closed since 13:35: rule 7d cache (committed, PR #34), final-run rows in `eval/runs.csv`, the total check (gross-total

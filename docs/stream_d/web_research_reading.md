@@ -19,8 +19,9 @@ Filters used: Apertus is the only LLM; OCR and QR helpers must be open weights; 
   worst decision error, Apertus filling in a field that isn't printed, and it uses Apertus only.
 - **Don't spend time on logprob confidence, VLM-OCR or LLM post-correction of OCR text.** The sources say
   they don't separate right from wrong readings, or they "correct" typos we must keep.
-- Given B8 (freeze #42), run these only as measured candidates for **final #2**: a dev score with `make score`,
-  then one holdout check. If a candidate doesn't help on dev, don't ship it.
+- The final picks in B9 stand (#42 and `final_test_526d15f.csv`). Treat these ideas as post-freeze candidates: run
+  one only if there is time for a dev score (`make score`) and one holdout check before 14:30, and drop any that
+  doesn't help on dev.
 
 ## Ranked shortlist
 
