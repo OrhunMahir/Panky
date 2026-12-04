@@ -13,6 +13,7 @@ import getpass
 import hashlib
 import json
 import os
+import random
 import subprocess
 from collections import defaultdict
 from datetime import datetime
@@ -76,13 +77,18 @@ def score(predictions_path: Path, split: str) -> dict:
     field_totals: dict[str, float] = defaultdict(float)
     by_format: dict[str, list] = defaultdict(list)
     false_pays = false_refusals = 0
+    samples: list[tuple[float, Disposition, bool]] = []
     for truth in truths:
         prediction = by_id.get(truth.id)
-        field_scores = Scorer.score_extraction(
+        extraction_score = Scorer.score_extraction(
             truth.extraction, prediction.extraction if prediction else None
-        ).field_scores
-        for field, value in field_scores.items():
+        )
+        for field, value in extraction_score.field_scores.items():
             field_totals[field.value] += value
+        # as Kaggle counts it: a row without a readable extraction also loses its decision
+        right = bool(prediction and prediction.extraction is not None)
+        right = right and prediction.disposition is truth.disposition
+        samples.append((extraction_score.weighted_mean, truth.disposition, right))
         decided = prediction.disposition if prediction else None
         false_pays += truth.disposition is Disposition.NOT_PAY and decided is Disposition.PAY
         false_refusals += truth.disposition is Disposition.PAY and decided is not Disposition.PAY
@@ -111,7 +117,25 @@ def score(predictions_path: Path, split: str) -> dict:
             {field: round(total / len(truths), 4) for field, total in field_totals.items()}
         ),
         "per_format_json": json.dumps(per_format),
+        "interval": interval(samples),
     }
+
+
+def interval(samples: list[tuple[float, Disposition, bool]], draws: int = 2000) -> tuple[float, float]:
+    """The 95% bootstrap interval of the product over the invoices: a smaller difference is noise."""
+
+    def product(sample: list[tuple[float, Disposition, bool]]) -> float:
+        extraction = sum(s[0] for s in sample) / len(sample)
+        accuracies = [
+            sum(s[2] for s in group) / len(group)
+            for disposition in Disposition
+            if (group := [s for s in sample if s[1] is disposition])
+        ]
+        return extraction * sum(accuracies) / len(accuracies)
+
+    rng = random.Random(42)
+    products = sorted(product(rng.choices(samples, k=len(samples))) for _ in range(draws))
+    return round(products[int(0.025 * draws)], 4), round(products[int(0.975 * draws) - 1], 4)
 
 
 def previous_best(split: str) -> dict | None:
@@ -134,9 +158,12 @@ def append(row: dict) -> None:
 
 def table(row: dict, best: dict | None) -> str:
     """The results table of the skill: previous best, this run, delta, then the biggest movement."""
-    keys = ["extraction", "decision", "product", "false_pays", "sec_per_invoice"]
-    header = "| Run | Commit | Model | Split | Extraction | Decision | Product | False pays | s/invoice |"
-    lines = [header, "|" + "---|" * 9]
+    keys = ["extraction", "decision", "product", "false_pays", "false_refusals", "sec_per_invoice"]
+    header = (
+        "| Run | Commit | Model | Split | Extraction | Decision | Product | False pays "
+        "| False refusals | s/invoice |"
+    )
+    lines = [header, "|" + "---|" * 10]
 
     def line(name: str, r: dict) -> str:
         cells = [str(r.get(key, "")) for key in keys]
@@ -149,8 +176,10 @@ def table(row: dict, best: dict | None) -> str:
     if best:
         lines.append(line("previous best", best))
     lines.append(line("this run", row))
+    low, high = row["interval"]
+    noise = f"\n\nProduct 95% interval (bootstrap over the {row['n']} invoices): {low:.4f}-{high:.4f}."
     if not best:
-        return "\n".join(lines) + "\n\nFirst run on this split: it is the baseline."
+        return "\n".join(lines) + noise + "\nFirst run on this split: it is the baseline."
 
     def delta(key: str) -> str:
         try:
@@ -161,7 +190,7 @@ def table(row: dict, best: dict | None) -> str:
     lines.append("| delta | | | | " + " | ".join(delta(key) for key in keys) + " |")
     old, new = json.loads(best["per_field_json"]), json.loads(row["per_field_json"])
     field, change = max(((f, new[f] - old.get(f, 0.0)) for f in new), key=lambda fc: abs(fc[1]))
-    return "\n".join(lines) + f"\n\nBiggest per-field movement: {field} {change:+.4f}."
+    return "\n".join(lines) + noise + f"\nBiggest per-field movement: {field} {change:+.4f}."
 
 
 def main() -> None:
@@ -171,6 +200,7 @@ def main() -> None:
     parser.add_argument("--change", default="", help="one line, in plain words")
     parser.add_argument("--seconds", type=float, help="wall-clock seconds of the run on this split")
     parser.add_argument("--no-log", action="store_true", help="print the table, write no row")
+    parser.add_argument("--model", help="the model that made the predictions; default: env LLM_NAME")
     arguments = parser.parse_args()
     if not arguments.no_log and not arguments.change.strip():
         raise SystemExit('Say what changed: CHANGE="..."')
@@ -181,7 +211,7 @@ def main() -> None:
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "who": _git("config", "user.name") or getpass.getuser(),
         "commit": _commit(),
-        "llm_name": os.environ.get("LLM_NAME", ""),
+        "llm_name": arguments.model or os.environ.get("LLM_NAME", ""),
         "change": arguments.change.strip() or "(peek)",
         "sec_per_invoice": round(arguments.seconds / row["n"], 2) if arguments.seconds else "",
     }

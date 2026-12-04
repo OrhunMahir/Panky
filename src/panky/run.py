@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from .decide import Records, decide
+from .decide import Records, corrected, decide_all
 from .extract import extract
+from .ocr import document_text
 
 DATA = Path("data")
 
@@ -42,11 +43,7 @@ def main() -> None:
             x, raw = extract(path, model=args.model, images=args.images)
         except Exception as error:  # noqa: BLE001 - one bad invoice must not stop the run; it is reported below
             return {"id": path.stem, "error": repr(error)}
-        disposition, reasons = decide(x, rec)
-        # reasons that are no scored field: VAT arithmetic, text addressed to the reader (extract.signals)
-        reasons = reasons + raw.get("_signals", [])
-        return {"id": path.stem, "extraction": x, "raw": raw,
-                "disposition": "not_pay" if reasons else disposition, "reasons": reasons}
+        return {"id": path.stem, "extraction": x, "raw": raw}
 
     with ThreadPoolExecutor(args.workers) as pool:
         results = list(pool.map(one, files))
@@ -58,6 +55,17 @@ def main() -> None:
         with ThreadPoolExecutor(max(1, args.workers // 2)) as pool:
             for i, r in zip(failed, pool.map(one, [files[i] for i in failed]), strict=True):
                 results[i] = r
+
+    # Decide once every invoice is read: the rules check the fields against the OCR text, and one
+    # rule compares each vendor's IBAN with the one its other invoices in the batch use.
+    texts = [document_text(f) if "extraction" in r else "" for f, r in zip(files, results, strict=True)]
+    decisions = decide_all([(r.get("extraction"), t) for r, t in zip(results, texts, strict=True)], rec)
+    for r, t, (disposition, reasons) in zip(results, texts, decisions, strict=True):
+        # reasons that are no scored field: VAT arithmetic, text addressed to the reader (extract.signals)
+        reasons = reasons + r.get("raw", {}).get("_signals", [])
+        r["disposition"], r["reasons"] = ("not_pay" if reasons else disposition), reasons
+        if "extraction" in r:
+            r["extraction"] = corrected(r["extraction"], t)
 
     errors = [r for r in results if "error" in r]
     for r in errors:
