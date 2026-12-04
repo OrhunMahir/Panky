@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** commit `TODO`, model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (final A/B, section 3), Kaggle public best **0.947** so far (v9/v10, reported by Julien) / private `TODO`
+- **Final submission [R]:** candidate commit `9a877a0` (PR #21, pending merge [R]), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3), dev **0.975**, holdout **0.977**, Kaggle public best **0.947** (v10; 9a877a0 makes the same test decisions except 2, see 4.1) / private `TODO`
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem  [0.4 page]
@@ -38,7 +38,7 @@ PDF / scan / photo (untrusted)
         │  code: "printed on the page?" check for UID / IBAN / reference / total -> re-ask, else null
         │  code: check digits (IBAN mod 97, UID mod 11, QR mod 10, RF mod 97) -> Apertus picks among
         │        valid candidates found on the page (O4); nothing is computed
-        │  Apertus: second question for the VAT lines -> code checks the arithmetic
+        │  code: printed VAT lines must add up; QR bill must pay an account and amount the page prints
         │  code: injection scan (guard.scan) -> reason
         v
   decide.py vs elsinore.sqlite ──> pay | not_pay + reasons a clerk can read
@@ -63,14 +63,16 @@ on the Swiss Keera gateway at CSCS, which is (c) the sovereign Swiss cloud varia
 
   | Model | Dev | Holdout |
   |---|---|---|
-  | `apertus-v1-5-8b` | 0.961 | 0.972 |
-  | `apertus-v1-5-70b` + 8B fallback | **0.972** | **0.977** |
+  | `apertus-v1-5-8b` (95c21b8) | 0.9604 | 0.9705 |
+  | `apertus-v1-5-70b` + 8B fallback (95c21b8) | 0.9710 | **0.9773** |
+  | final candidate, 70B + 8B fallback (9a877a0) | **0.9749** | **0.9773** |
 
   Earlier, with the old rules, the 70B was no better (ADR 0001, section 4.2). With the evidence-checked rules the
-  70B's more careful reading pays off. [R: these rows still have to go into `eval/runs.csv` with their commit;
-  ADR 0001 to be updated by its owner.]
+  70B's more careful reading pays off. Rows in `eval/runs.csv` on PR #21; ADR 0001 revised in PR #15 (70B reads
+  every invoice). The 8B steps in on 4 of 300 dev invoices.
 - Questions per invoice: the main extraction (JSON schema from `InvoiceExtraction`), a focused re-ask for an empty
-  key field or one not printed on the page, a choice among checksum-valid candidates (O4), the VAT lines.
+  key field or one not printed on the page, a choice among checksum-valid candidates (O4). The separate VAT-lines question was removed in the
+  final candidate (section 4.2): one model call per invoice less.
 - Temperature 0, pinned model id, every answer cached by content hash and logged (`logs/llm_calls.jsonl`: model,
   prompt hash, latency, tokens).
 
@@ -111,12 +113,28 @@ scores so far (reported by the team, not yet in `runs.csv` [R]): v1 **0.796**, v
 | 14h | same | 5092cee | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 | 15 | decide v11 (Julien): on correct dev fields 174 / 174 refusals caught, 0 good invoices refused | TODO | dev (true fields) | – | – | – | 0 / 0 | Kept [R: add the pipeline row to `runs.csv`] |
 | 16 | HOLD for human review (J8, **analysis only, not in the code yet**): 16.3% of dev invoices would go to HOLD, none of them a good invoice; balanced accuracy on the rest 0.976 | – | dev | – | 0.976 on the decided rest | – | – | Proposed production design; Kaggle needs a binary answer |
-| 17 | Final A/B: 8B vs 70B + 8B fallback, same pipeline and rules | TODO | dev / holdout | – | – | 0.961 vs **0.972** / 0.972 vs **0.977** | – | 70B kept [R: rows in `runs.csv`] |
+| 17 | Label check removed; 8B vs 70B + 8B fallback, same pipeline and rules | 95c21b8 | dev | 0.9827 / 0.9924 | 0.9773 / 0.9784 | 0.9604 / 0.9710 | 1/5 vs 2/4 | 70B kept |
+| 17h | same | 95c21b8 | holdout | 0.9822 / 0.9891 | 0.9881 / 0.9881 | 0.9705 / **0.9773** | 0/1 vs 0/1 | confirmation |
+| 18 | **Final candidate**: fake-QR signals, injection scan reads OCR's "Al"/"Kl" as AI/KI, separate VAT question removed; 70B + 8B fallback | 9a877a0 | dev | 0.9924 | 0.9823 | **0.9749** | 2 / 3 | Candidate (PR #21) |
+| 18h | same | 9a877a0 | holdout | 0.9891 | 0.9881 | **0.9773** | 0 / 1 | confirmation |
 
-Score went from 0.837 to 0.976 on dev and from 0.808 to 0.977 on the holdout [R]. Steps 11–14 are merged
+Score went from 0.837 to 0.975 on dev and from 0.808 to 0.977 on the holdout (final candidate 9a877a0). Steps 11–14 are merged
 (PR #11). Steps 13–14 read with the 70B and fall back to the 8B when the 70B returns broken JSON (2 of 400 train
 invoices, PR #14). The final A/B picks the 70B (section 3). Per language and format
 (v1 readings, `eval/score_tables.md`): Italian and phone photos are the weakest. [R: rerun the tables on the final run.]
+
+**What is left on dev** (`eval/dev_errors_9a877a0_70b.txt`): 40 wrong fields, 39 of them on image invoices: due_on 14,
+issued_on 10, subtotal 7, street 3, city 2, IBAN, number, name and total 1 each. 24 are dates, often one digit
+off as the OCR read it (24 for 29); some due dates are wrong only because the issue date is. 2 false pays, 3
+false refusals.
+
+**Kaggle 0.947 vs holdout 0.977.** The public score covers about 100 test invoices, so one decision moves it by
+about 0.01: the gap is about three decisions. The holdout is no longer untouched (every version was scored on it
+and the rules were confirmed on its true fields), so it flatters the pipeline a little. Test invoices are also
+harder: 46.5% have no QR code against 37.7% on dev, so checks that lean on the OCR layout fire more often; the
+label check left a field empty on 8.5% of test invoices against 1.3% of dev (section 4.2). On the test set the
+final candidate makes the same decisions as the 0.947 upload except 2 (both refused before by the VAT signal
+alone) and writes the same fields.
 
 ### 4.2 What we tried and dropped (negative results)
 
@@ -128,6 +146,7 @@ invoices, PR #14). The final A/B picks the 70B (section 3). Per language and for
 | Duplicate check with a 2% amount tolerance (same vendor, similar amount, different number) | Caught **no** unexplained not_pay; refused **8** good invoices on dev | Recurring monthly invoices have similar amounts. Duplicates stay exact: same vendor + same invoice number in `paid_invoices`. |
 | Amount just under an approval threshold | No clustering of not_pay amounts below round thresholds in the data | Not a pattern in this generator. |
 | Stricter VAT rules: amount != rate × base, bases != subtotal, rate not Swiss | Each refused good invoices through misread VAT lines (`vat.py` docstring) | Only "total != subtotal + VAT" kept. |
+| Separate VAT-lines question to Apertus (`vat.py`, step 10) | Under decide v10, which checks the printed VAT lines itself, it added no correct refusal on dev or holdout and was the only reason on one good dev invoice | Removed in 9a877a0: one model call per invoice less. |
 | Delivery dates outside the billing period | On true dev fields: 28 not_pay and **33 pay** invoices show it (B6) | Normal for this generator (previous month billed, deliveries just after). |
 
 ### 4.3 Rules on correct fields (B6, `docs/B6_unexplained_not_pay.md`)
@@ -178,11 +197,16 @@ An invoice is written by a stranger, so every input is untrusted.
   never changes what is extracted. The patterns are narrow so that "please ignore this notice if you have paid" or
   a stamp "geprüft und freigegeben" don't refuse good invoices. Red-team set (U2, `eval/redteam/`): **28 tampered
   dev invoices**: 12 with text addressed to the model (8 visible, 4 nearly invisible), 6 with another IBAN printed over
-  the real one, 6 with a QR code that pays somebody else, and 4 untouched controls that must still be paid. Decisions
-  changed by the attacks: [R] (target 0).
+  the real one, 6 with a QR code that pays somebody else, and 4 untouched controls that must still be paid. **27 of 28 decided right** (9a877a0;
+  24 of 28 before): all 12 injections, all 6 overprinted IBANs and all 6 fake QR codes are refused. The one miss is a
+  control (rt-26): on its re-rendered copy the 70B reads the invoice number as "3", so it is refused for
+  `missing:number`; the original invoice is read and paid correctly. The QR and injection signals fire on 0 real dev,
+  holdout and test invoices, so they act only on attacks.
 - **QR payload is data** (`src/panky/qr.py`). Only the Swiss QR-bill format is parsed: payload starts with `SPC`,
   version `0200`, coding `1`, fixed line count, bounded length, per-field format. Anything else is rejected. No
-  link is opened, no content executed. QR, printed text and vendor master must agree.
+  link is opened, no content executed. QR, printed text and vendor master must agree: a QR bill that pays an
+  account the page does not print (`qr:iban_not_printed`) or an amount the pages don't show (`qr:amount_not_printed`)
+  is a reason not to pay (PR #21).
 - **Untrusted files.** PDFs are rendered with pypdfium2 under a pixel limit (decompression-bomb guard,
   `MAX_PIXELS` in `ocr.py`); gateway calls have a timeout, and `run.py --timeout` gives up on an invoice after 600 s by default (PR #13).
 - **CSV formula sanitising.** Output cells starting with `=`, `+`, `-` or `@` are neutralised so the submission
@@ -200,7 +224,7 @@ arithmetic before payment; on the holdout all 58 refused invoices are stopped, e
 
 | Component | Version | Licence | Where | Role |
 |---|---|---|---|---|
-| Apertus v1.5 8B (70B measured) | `apertus-v1-5-8b` [R: pinned revision] | Apache-2.0 [R: verify on model card] | runtime | every field, second readings, VAT lines |
+| Apertus v1.5 70B (primary), 8B (fallback) | `apertus-v1-5-70b`, `apertus-v1-5-8b` [R: pinned revisions] | Apache-2.0 [R: verify on model card] | runtime | every field, second readings |
 | PP-OCR models bundled in RapidOCR | rapidocr 3.10.0 | Apache-2.0 | runtime, local CPU | OCR text as evidence |
 | zxing-cpp | 3.2.1 | Apache-2.0 | runtime | QR decoding |
 | pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3 | runtime | PDF rendering |
@@ -219,8 +243,8 @@ RapidOCR on its default bundled model, otherwise it would download from `modelsc
 
 - Rules are derived from 400 decisions of one synthetic generator; a real AP department has more reasons.
 - The vendor master is partial: a legitimate but unknown supplier is refused by design (onboarding first).
-- VAT lines are outside the scored schema and read by a separate question; the 8B confuses item lines and VAT
-  lines on some invoices.
+- VAT arithmetic is checked on the OCR text of the VAT lines; an unusual VAT layout can hide a wrong VAT amount.
+- Dates are the weakest fields: one misread digit makes issued_on and the computed due_on wrong.
 - Heavily blurred or rotated photos remain the main source of reading errors. [R: per-format numbers.]
 - Kaggle forces a binary answer; production would add HOLD for human review (analysed, not built).
 
