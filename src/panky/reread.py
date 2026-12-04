@@ -22,7 +22,7 @@ from utils.models import InvoiceExtraction
 
 from . import guard, ocr
 from .checks import iban_valid, uid_valid
-from .decide import INVOICE_NUMBER, Records, checked, decide_all
+from .decide import INVOICE_NUMBER, Records, checked, decide_all, denied_number
 from .extract import (
     FIELDS,
     IBAN_LENGTHS,
@@ -85,9 +85,12 @@ def shaped(key: str, value: str) -> bool:
 
 
 def supported(key: str, value: str, evidence: str, second: str) -> bool:
-    """The value has the field's form, its span is in the second reading, and the value is in its span."""
+    """The value has the field's form, its span is in the second reading, and the value is in its span; an
+    invoice number is not printed only after a label whose value is no invoice number."""
     if not value or not evidence or not shaped(key, value) or flat(evidence) not in flat(second):
         return False
+    if key == "number" and denied_number(normalize_number(value) or "", second):
+        return False  # printed only after a customer, order or delivery-note label (decide.denied_number)
     if key in ("subtotal", "total"):
         amount = parse_amount(value)
         return amount is not None and amount in amounts_on_page(evidence)

@@ -87,3 +87,9 @@ def test_the_total_line_read_again_as_the_net_does_not_pay():
     assert decision[0] == "not_pay"
     answer["_reread"] = {"text": page, "fields": {"subtotal": "CHF 108.10"}}
     assert reread.redecided(answer, reading, page, decision, RECORDS)[2] == decision
+
+
+def test_a_delivery_note_number_is_not_taken_for_the_invoice_number():
+    page = HEAD + "Lieferschein-Nr.   2024-0007\nTotal CHF 108.10\n"
+    assert not reread.supported("number", "2024-0007", "Lieferschein-Nr.   2024-0007", page)
+    assert reread.supported("number", "2024-0007", "Rechnung Nr. 2024-0007", "Rechnung Nr. 2024-0007")

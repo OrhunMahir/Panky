@@ -53,6 +53,8 @@ def main() -> None:
     found = sum(bool(rows[i]["raw"]["_reread"].get("fields")) for i in todo)
     errors = sum("error" in rows[i]["raw"]["_reread"] for i in todo)
     print(f"{len(rows)} invoices, {len(todo)} read again, {found} with a new printed value, {errors} errors -> {args.out}")
+    if errors:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
