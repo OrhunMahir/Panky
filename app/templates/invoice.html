@@ -36,7 +36,7 @@
     {% if reasons %}
     <ul class="reasons">
       {% for reason in reasons %}
-      <li><button type="button" data-fields="{{ reason.fields }}" data-reason>{{ reason.text }}{% if reason.evidence %}<small>{{ reason.evidence }}</small>{% endif %}</button></li>
+      <li><button type="button" data-fields="{{ reason.fields }}" data-reason>{{ reason.text }}{% if reason.evidence %}<small>{% for text, wrong in reason.evidence %}{% if wrong %}<em>{{ text }}</em>{% else %}{{ text }}{% endif %}{% endfor %}</small>{% endif %}</button></li>
       {% endfor %}
     </ul>
     {% endif %}

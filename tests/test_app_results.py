@@ -31,3 +31,12 @@ def test_a_check_that_could_not_run_is_not_shown_as_passed():
 def test_tags_and_explanations_appear_once():
     reasons = ["vat_implausible", "vat:total_not_subtotal_plus_vat", "missing:total"]
     assert results.tags(reasons) == ["Wrong VAT", "No total"]
+
+
+def test_marks_the_digit_that_differs_from_our_records():
+    extraction = {"issuer": {"uid": "CHE-261.595.751"}, "payment": {"iban": None}}
+    marked = results.mark_wrong_digits("On file for this name: CHE-261.535.751", extraction)
+    assert "".join(text for text, _ in marked) == "On file for this name: CHE-261.535.751"
+    assert [text for text, wrong in marked if wrong] == ["3"]
+    other = results.mark_wrong_digits("On file for this name: CHE-795.122.289", extraction)
+    assert not any(wrong for _, wrong in other)

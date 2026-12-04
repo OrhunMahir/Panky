@@ -670,9 +670,12 @@ def confirm_with_page(extraction: InvoiceExtraction, raw: dict, prompt: str, tex
 
 
 def kept(raw: dict) -> frozenset[str]:
-    """The fields where Apertus saw the page's value and kept its own reading (names as decide.corrected takes them)."""
-    return frozenset({"issuer_uid": "uid"}.get(key, key) for key, choice in raw.get("_page_choice", {}).items()
-                     if choice["chosen"] != "page")
+    """The fields Apertus decided with the page's value in front of it (names as decide.corrected takes them).
+
+    Whether it kept its own reading or took the printed value, code does not correct its choice again: a second
+    correction could turn a confirmed printed net of 8.10 into 100.00 (decide.net_amount).
+    """
+    return frozenset({"issuer_uid": "uid"}.get(key, key) for key in raw.get("_page_choice", {}))
 
 
 CHECKED = {  # field of the answer: (raw key, check digits, finder on the page text)
