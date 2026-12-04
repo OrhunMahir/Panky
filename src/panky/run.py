@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,6 +18,35 @@ from .extract import extract
 from .ocr import document_text
 
 DATA = Path("data")
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_cell(value: str) -> str:
+    """Neutralise a CSV cell a spreadsheet would run as a formula (CSV/formula injection)."""
+    return "'" + value if value.startswith(FORMULA_START) else value
+
+
+def with_timeout(fn, seconds: float):
+    """Run fn() in a daemon thread; raise TimeoutError if it takes longer.
+
+    A daemon thread cannot block the end of the run, so one hostile or broken PDF costs one row, not the run.
+    """
+    box: dict = {}
+
+    def target() -> None:
+        try:
+            box["value"] = fn()
+        except BaseException as error:  # noqa: BLE001 - handed back to the caller below
+            box["error"] = error
+
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise TimeoutError(f"no answer within {seconds:.0f} s")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
 
 
 def main() -> None:
@@ -28,6 +58,7 @@ def main() -> None:
     ap.add_argument("--out", default=None)
     ap.add_argument("--images", action="store_true", help="also send the page images to Apertus")
     ap.add_argument("--ids", default=None, help="file with one invoice id per line (e.g. make split-ids SPLIT=dev)")
+    ap.add_argument("--timeout", type=float, default=600, help="seconds one invoice may take before it is given up")
     args = ap.parse_args()
 
     files = sorted((DATA / args.split).glob("*.pdf"))
@@ -40,7 +71,7 @@ def main() -> None:
 
     def one(path: Path) -> dict:
         try:
-            x, raw = extract(path, model=args.model, images=args.images)
+            x, raw = with_timeout(lambda: extract(path, model=args.model, images=args.images), args.timeout)
         except Exception as error:  # noqa: BLE001 - one bad invoice must not stop the run; it is reported below
             return {"id": path.stem, "error": repr(error)}
         return {"id": path.stem, "extraction": x, "raw": raw}
@@ -70,10 +101,10 @@ def main() -> None:
     errors = [r for r in results if "error" in r]
     for r in errors:
         print("ERROR", r["id"], r["error"])
-    rows = [{"id": r["id"],
+    rows = [{"id": safe_cell(r["id"]),
              # "{}" keeps the row readable, so its not_pay decision is still scored
-             "extraction": r["extraction"].model_dump_json() if "extraction" in r else "{}",
-             "disposition": r.get("disposition", "not_pay")} for r in results]
+             "extraction": safe_cell(r["extraction"].model_dump_json() if "extraction" in r else "{}"),
+             "disposition": safe_cell(r.get("disposition", "not_pay"))} for r in results]
     out = Path(args.out or f"{args.split}_submission.csv")
     pd.DataFrame(rows).to_csv(out, index=False)
     detail = Path("logs") / f"{out.stem}_detail.jsonl"
