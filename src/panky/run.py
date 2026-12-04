@@ -1,0 +1,64 @@
+"""Read and decide a set of invoices; write a submission CSV and a detail file for the viewer.
+
+    uv run python -m panky.run --split train --limit 40 --out train_submission.csv
+    uv run python -m panky.run --split test --out submission.csv
+"""
+
+import argparse
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pandas as pd
+
+from .decide import Records, decide
+from .extract import extract
+
+DATA = Path("data")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--split", default="train")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--images", action="store_true", help="also send the page images to Apertus")
+    args = ap.parse_args()
+
+    files = sorted((DATA / args.split).glob("*.pdf"))
+    if args.limit:
+        files = files[: args.limit]
+    rec = Records.load(DATA / "elsinore.sqlite")
+
+    def one(path: Path) -> dict:
+        try:
+            x, raw = extract(path, model=args.model, images=args.images)
+        except Exception as error:  # one bad invoice must not stop the run; it is reported below
+            return {"id": path.stem, "error": repr(error)}
+        disposition, reasons = decide(x, rec)
+        return {"id": path.stem, "extraction": x, "raw": raw, "disposition": disposition, "reasons": reasons}
+
+    with ThreadPoolExecutor(args.workers) as pool:
+        results = list(pool.map(one, files))
+
+    errors = [r for r in results if "error" in r]
+    for r in errors:
+        print("ERROR", r["id"], r["error"])
+    rows = [{"id": r["id"],
+             "extraction": r["extraction"].model_dump_json() if "extraction" in r else "",
+             "disposition": r.get("disposition", "not_pay")} for r in results]
+    out = Path(args.out or f"{args.split}_submission.csv")
+    pd.DataFrame(rows).to_csv(out, index=False)
+    detail = Path("logs") / f"{out.stem}_detail.jsonl"
+    detail.parent.mkdir(exist_ok=True)
+    with detail.open("w") as f:
+        for r in results:
+            f.write(json.dumps({k: (v.model_dump(mode="json") if k == "extraction" else v)
+                                for k, v in r.items()}, ensure_ascii=False) + "\n")
+    print(f"{len(rows)} invoices -> {out} ({len(errors)} errors), detail in {detail}")
+
+
+if __name__ == "__main__":
+    main()
