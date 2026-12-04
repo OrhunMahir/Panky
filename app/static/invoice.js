@@ -1,7 +1,6 @@
 // Highlights on the invoice what a reason or a field is about, and pins the reason next to it.
 const pages = [...document.querySelectorAll(".page")];
 const buttons = [...document.querySelectorAll("[data-fields]")];
-const pane = document.body.classList.contains("pane"); // next to the inbox, under a fixed decision
 let marks = {};
 
 function pin(reason, places) {
@@ -44,7 +43,7 @@ function press(button, scroll = true) {
     const box = pages[places[0].page].getBoundingClientRect();
     const top = box.top + places[0].corners[0][1] * box.height;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const covered = document.querySelector(pane ? ".decision" : ".band").offsetHeight;
+    const covered = document.querySelector(".band")?.offsetHeight ?? 0;
     if (top < covered + 40 || top > innerHeight - 160)
       scrollTo({
         top: scrollY + top - covered - (innerHeight - covered) / 3,
@@ -66,11 +65,12 @@ Promise.all([answer, ...loaded])
       button.addEventListener("click", () => press(button));
     }
     const first = buttons.find((button) => "reason" in button.dataset);
-    if (first) press(first, pane || innerWidth > 900);
+    if (first) press(first, innerWidth > 900);
   });
 
 document.addEventListener("keydown", (event) => {
-  if (event.altKey || event.metaKey || event.ctrlKey) return;
-  if (event.key === "ArrowRight") document.getElementById("next")?.click();
-  if (event.key === "ArrowLeft") document.getElementById("previous")?.click();
+  const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!by || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (parent !== window) parent.step?.(by); // next to the list
+  else document.getElementById(by > 0 ? "next" : "previous")?.click();
 });

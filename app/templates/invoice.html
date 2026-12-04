@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "icons.html" import mark %}
+{% from "icons.html" import mark, back %}
 {% macro field(key, name, value) %}
 <div{% if key in ("iban", "reference") %} class="wide"{% endif %}>
   <dt>{{ name }}</dt>
@@ -11,16 +11,15 @@
 {% block body %}
 {% if not pane %}
 <header class="band stays">
-  <nav class="bar" aria-label="Invoices">
-    <a href="/?show={{ show }}">All {{ "invoices ready to pay" if pay else "stopped invoices" }}</a>
-    {% if place %}
-    <span class="steps">
-      {% if previous %}<a href="/invoice/{{ previous }}" id="previous">Previous</a>{% endif %}
-      <span>{{ place }} of {{ count }}</span>
-      {% if next %}<a href="/invoice/{{ next }}" id="next">Next</a>{% endif %}
-    </span>
-    {% endif %}
+  {{ back("/invoices?show=" ~ show, "Back to the list") }}
+  <p class="title">{{ "Invoices ready to pay" if pay else "Invoices not paid" }}</p>
+  {% if place %}
+  <nav class="steps" aria-label="Invoices">
+    {% if previous %}<a href="/invoice/{{ previous }}" id="previous">Previous</a>{% endif %}
+    <span>{{ place }} of {{ count }}</span>
+    {% if next %}<a href="/invoice/{{ next }}" id="next">Next</a>{% endif %}
   </nav>
+  {% endif %}
 </header>
 {% endif %}
 <main class="desk">
@@ -30,7 +29,7 @@
     {% endfor %}
   </section>
   <aside class="decision">
-    <div class="verdict {{ show }}"><h1>{{ "Pay" if pay else "Don’t pay" }}</h1>{% if pane %}<a href="/invoice/{{ result.id }}" target="_top">See all details</a>{% endif %}</div>
+    <h1 class="verdict {{ show }}">{{ "Pay" if pay else "Don’t pay" }}</h1>
     {% if x %}
     <p class="payee">{{ x.issuer.name or "Unknown vendor" }}<strong>{% if x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}No total{% endif %}</strong></p>
     {% endif %}
@@ -41,7 +40,7 @@
       {% endfor %}
     </ul>
     {% endif %}
-    {% if x and not pane %}
+    {% if x %}
     <dl class="details">
       {{ field("number", "Invoice number", x.number) }}
       {{ field("uid", "Company number", x.issuer.uid) }}
@@ -51,11 +50,9 @@
       {{ field("reference", "Reference", x.payment.reference) }}
     </dl>
     {% endif %}
-    {% if not pane %}
     <ul class="checks">
       {% for check, outcome in checks %}<li class="{{ outcome | replace(' ', '-') }}">{{ mark(outcome) }}{{ check }}</li>{% endfor %}
     </ul>
-    {% endif %}
   </aside>
 </main>
 <script src="/static/invoice.js"></script>

@@ -1,4 +1,4 @@
-"""The site: an inbox of decided invoices, and each invoice with what is wrong highlighted on it.
+"""The site: what is paid and what is not, and each invoice with what is wrong highlighted on it.
 
     uv run --group demo python app/web.py      then open http://localhost:8000
 
@@ -9,13 +9,17 @@ import io
 import os
 import sys
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from pathlib import Path
 
 import results
+import tricks
 import uvicorn
 from boxes import page_boxes
 from PIL import Image
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -35,7 +39,8 @@ templates.env.filters |= {
     "tags": results.tags,
 }
 RESULTS = results.load_results()
-TABS = {"all": "invoices", "stopped": "stopped", "ready": "ready to pay"}
+WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
+TITLES = {"stopped": "Invoices not paid", "ready": "Invoices ready to pay", "all": "All invoices"}
 
 
 def amount(result: dict) -> float:
@@ -43,7 +48,7 @@ def amount(result: dict) -> float:
 
 
 def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
-    """The invoices of one tab of the inbox, largest amount first. Attack tests are not in it."""
+    """The invoices with one decision, or all of them, largest amount first. Attack tests are left out."""
     chosen = [r for r in RESULTS.values() if not r["id"].startswith("rt-")]
     if show != "all":
         wanted = "pay" if show == "ready" else "not_pay"
@@ -92,22 +97,37 @@ def stopped_by_reason(stopped: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda row: row["francs"], reverse=True)
 
 
-def inbox(request: Request) -> Response:
-    show = request.query_params.get("show", "all")
-    show = show if show in TABS else "all"
-    why = "" if show == "ready" else request.query_params.get("why", "")
+def home(request: Request) -> Response:
+    stopped, ready = invoices("stopped"), invoices("ready")
+    context = {
+        "stopped": len(stopped),
+        "stopped_sum": sums(stopped),
+        "reasons": stopped_by_reason(stopped),
+        "rate": results.EUR_IN_CHF,
+        "ready": len(ready),
+        "ready_sum": sums(ready),
+        "largest": ready[:8],
+    }
+    return templates.TemplateResponse(request, "home.html", context)
+
+
+def review(request: Request) -> Response:
+    """The list of one half of the invoices, or of a search, next to the selected invoice."""
+    show = request.query_params.get("show", "")
+    show = show if show in TITLES else "all"
+    why = request.query_params.get("why", "")
     find = request.query_params.get("find", "").strip()
-    halves = {tab: invoices(tab) for tab in TABS}
     context = {
         "show": show,
         "why": why,
         "find": find,
-        "tabs": [(tab, len(halves[tab]), name, sums(halves[tab])) for tab, name in TABS.items()],
-        "reasons": [] if show == "ready" else stopped_by_reason(halves["stopped"]),
-        "rate": results.EUR_IN_CHF,
+        "title": TITLES[show],
+        "reasons": Counter(
+            t for r in invoices(show) for t in results.tags(r["reasons"])
+        ).most_common(),
         "invoices": invoices(show, why, find),
     }
-    return templates.TemplateResponse(request, "inbox.html", context)
+    return templates.TemplateResponse(request, "review.html", context)
 
 
 def get_result(request: Request) -> dict:
@@ -137,7 +157,7 @@ def invoice(request: Request) -> Response:
         "invoice.html",
         {
             "result": result,
-            "pane": "pane" in request.query_params,  # next to the inbox: only the decision on top
+            "pane": "pane" in request.query_params,  # next to the list, which has its own bar
             "x": x,
             "show": show,
             "reasons": reasons,
@@ -149,6 +169,64 @@ def invoice(request: Request) -> Response:
             "next": ids[place + 1] if 0 <= place < len(ids) - 1 else None,
         },
     )
+
+
+def trick_page(request: Request) -> Response:
+    context = {
+        "invoices": [RESULTS[i] for i in tricks.INVOICES if i in RESULTS],
+        "tricks": tricks.TRICKS,
+        "longest": tricks.MAX_TEXT,
+    }
+    return templates.TemplateResponse(request, "trick.html", context)
+
+
+async def send_trick(request: Request) -> Response:
+    """Tamper with a copy of the invoice. The answer is the id under which it can be looked at."""
+    asked = await request.json()
+    invoice, trick = RESULTS.get(asked["invoice"]), asked["trick"]
+    if invoice is None or invoice["id"] not in tricks.INVOICES or trick not in tricks.TRICKS:
+        raise HTTPException(400)
+    try:
+        name = await run_in_threadpool(tricks.tamper, invoice, trick, str(asked["text"]))
+    except tricks.NotPossible:
+        return JSONResponse(
+            {"problem": "There is no room for that on this invoice. Try another one."}
+        )
+    WAITING[name] = (invoice, trick)
+    return JSONResponse({"id": name})
+
+
+def check_trick(request: Request) -> Response:
+    """Let the pipeline decide on the tampered invoice; if it cannot, show the same trick saved."""
+    name = request.path_params["id"]
+    if name not in WAITING:
+        raise HTTPException(404)
+    invoice, trick = WAITING[name]
+    try:
+        with ThreadPoolExecutor(1) as pool:  # the highlights are found while Apertus reads
+            highlights = pool.submit(read_pages, results.find_pdf(name))
+            RESULTS[name] = tricks.check(name)
+            highlights.result()
+    except Exception as error:  # noqa: BLE001 - the AI server may be down; the demo goes on and says so
+        print(f"Live check failed: {error!r}", file=sys.stderr)
+        saved = tricks.SAVED[trick]
+        if saved not in RESULTS:
+            return JSONResponse({"problem": "The AI server did not answer. Please try again."})
+        sentence = (
+            "The AI server did not answer. This is the same kind of trick from our saved tests."
+        )
+        return JSONResponse({"id": saved, "outcome": sentence})
+    return JSONResponse({"id": name, "outcome": tricks.outcome(trick, invoice, RESULTS[name])})
+
+
+def waiting(request: Request) -> Response:
+    """A tampered invoice that is still being checked: its page, and its first page as an image."""
+    name = request.path_params["id"]
+    if name not in WAITING:
+        raise HTTPException(404)
+    if request.url.path.endswith(".jpg"):
+        return Response(page_jpeg(name, 0), media_type="image/jpeg")
+    return templates.TemplateResponse(request, "waiting.html", {"id": name, "pane": True})
 
 
 @lru_cache(maxsize=200)
@@ -167,19 +245,27 @@ def page_image(request: Request) -> Response:
     return Response(page_jpeg(result["id"], page), media_type="image/jpeg", headers=headers)
 
 
+def read_pages(pdf: Path) -> list[list[dict]]:
+    return [page_boxes(pdf, page) for page in range(ocr.page_count(pdf))]
+
+
 def invoice_marks(request: Request) -> Response:
     result = get_result(request)
-    pdf = results.find_pdf(result["id"])
-    pages = [page_boxes(pdf, page) for page in range(ocr.page_count(pdf))]
-    return JSONResponse(results.marks(result, pages))
+    return JSONResponse(results.marks(result, read_pages(results.find_pdf(result["id"]))))
 
 
 app = Starlette(
     routes=[
-        Route("/", inbox),
+        Route("/", home),
+        Route("/invoices", review),
         Route("/invoice/{id}", invoice),
         Route("/invoice/{id}/page/{page:int}.jpg", page_image),
         Route("/invoice/{id}/marks", invoice_marks),
+        Route("/trick", trick_page),
+        Route("/trick", send_trick, methods=["POST"]),
+        Route("/trick/{id}/check", check_trick, methods=["POST"]),
+        Route("/trick/{id}", waiting),
+        Route("/trick/{id}/page.jpg", waiting),
         Mount("/static", StaticFiles(directory=HERE / "static")),
     ]
 )

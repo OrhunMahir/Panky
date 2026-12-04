@@ -2,3 +2,6 @@
 {% set shapes = {"passed": "M5.5 10.4l3 3 6-6.6", "failed": "M6.5 6.5l7 7M13.5 6.5l-7 7", "not checked": "M6.5 10h7"} %}
 <svg class="mark {{ outcome | replace(' ', '-') }}" viewBox="0 0 20 20" role="img" aria-label="{{ outcome | capitalize }}"><circle cx="10" cy="10" r="10"/><path d="{{ shapes[outcome] }}"/></svg>
 {%- endmacro %}
+{% macro back(href, label) %}
+<a class="back" href="{{ href }}" aria-label="{{ label }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></a>
+{%- endmacro %}

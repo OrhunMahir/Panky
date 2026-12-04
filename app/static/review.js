@@ -1,0 +1,40 @@
+// Opens the chosen invoice next to the list. On a small screen the links open the invoice itself.
+const preview = document.querySelector(".preview");
+const rows = [...document.querySelectorAll(".rows a")];
+const [previous, next] = ["previous", "next"].map((id) => document.getElementById(id));
+let current = -1;
+
+function show(place) {
+  const row = rows[place];
+  if (!row) return;
+  rows[current]?.removeAttribute("aria-current");
+  row.setAttribute("aria-current", "true");
+  row.scrollIntoView({ block: "nearest" });
+  current = place;
+  document.getElementById("place").textContent = `${place + 1} of ${rows.length}`;
+  previous.disabled = place === 0;
+  next.disabled = place === rows.length - 1;
+  // replace() keeps every invoice looked at out of the browser's history: Back leaves the list.
+  preview.contentWindow.location.replace(`${row.href}?pane`);
+  history.replaceState(null, "", `#${row.id}`);
+}
+
+// Also called from inside the invoice, when an arrow key is pressed there.
+window.step = (by) => show(current + by);
+
+rows.forEach((row, place) =>
+  row.addEventListener("click", (event) => {
+    if (!preview.offsetWidth || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    show(place);
+  }),
+);
+previous.addEventListener("click", () => step(-1));
+next.addEventListener("click", () => step(1));
+document.addEventListener("keydown", (event) => {
+  const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (!by || !preview.offsetWidth || event.target.matches("input, select")) return;
+  event.preventDefault();
+  step(by);
+});
+if (preview.offsetWidth) show(Math.max(0, rows.findIndex((row) => `#${row.id}` === location.hash)));

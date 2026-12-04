@@ -71,6 +71,7 @@ cp .env.example .env        # then set LLM_API_KEY, and LLM_BASE_URL for your ow
 uv run --env-file .env python -m panky.run --split test --out submission.csv
 
 # The site, on http://localhost:8000: works without a key and without the data, from recorded answers
+# (add --env-file .env after "uv run" to try the live tricks: they ask Apertus)
 uv run --group demo python app/web.py
 
 # The same results in a simpler demo, as a backup

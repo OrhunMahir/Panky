@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "icons.html" import mark %}
+{% block title %}Invoices to Elsinore Research AG{% endblock %}
+{% block body %}
+<header class="band">
+  <h1 class="title">Invoices to Elsinore Research AG</h1>
+  <form action="/invoices" role="search">
+    <input type="search" name="find" required placeholder="Find a vendor or invoice number" aria-label="Find a vendor or invoice number">
+  </form>
+</header>
+<main class="home">
+  <section>
+    <a class="door stopped" href="/invoices?show=stopped"><strong>{{ stopped }} invoices not paid</strong><span>{{ stopped_sum }}</span></a>
+    <div class="chart">
+      <h2>Why, and how much money it was</h2>
+      <ul>
+        {% for reason in reasons %}
+        <li><a href="/invoices?{{ {'show': 'stopped', 'why': reason.tag} | urlencode }}">
+          <span class="name">{{ reason.tag }}</span>
+          <span class="value">{% if reason.francs %}<i style="--share: {{ reason.francs / reasons[0].francs }}"></i>{{ reason.francs | short }}{% else %}No amount{% endif %}</span>
+          <span class="tip">{{ reason.count }} invoices{% if reason.sums %}, {{ reason.sums }}{% endif %}</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      <p>In CHF, with 1 euro as {{ rate }}. An invoice with two reasons counts in both.</p>
+    </div>
+  </section>
+  <section>
+    <a class="door ready" href="/invoices?show=ready"><strong>{{ ready }} ready to pay</strong><span>{{ ready_sum }}</span></a>
+    <div class="largest">
+      <h2>The largest payments</h2>
+      <ol>
+        {% for r in largest %}
+        <li><a href="/invoices?show=ready#{{ r.id }}"><span>{{ r.extraction.issuer.name }}</span><span>{{ r.extraction.currency }} {{ r.extraction.total | money }}</span></a></li>
+        {% endfor %}
+      </ol>
+    </div>
+  </section>
+  <a class="dare" href="/trick"><strong>Try to trick it</strong><span>Write an order to the AI on an invoice, or swap the bank account, and see if it pays.</span></a>
+</main>
+{% endblock %}
