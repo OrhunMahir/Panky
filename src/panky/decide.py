@@ -344,18 +344,25 @@ def decide_all(
     ]
 
 
-def corrected(x: InvoiceExtraction, text: str) -> InvoiceExtraction:
-    """The extraction with the checked UID, IBAN, net amount and total written in (scored fields)."""
+def corrected(x: InvoiceExtraction, text: str, keep: frozenset[str] = frozenset()) -> InvoiceExtraction:
+    """The extraction with the checked UID, IBAN, net amount and total written in (scored fields).
+
+    `keep` names the fields (uid, iban, number, subtotal, total) where the model saw the checked value
+    next to its own reading and kept its own (extract.confirm_with_page): there a printed value is
+    not written over the reading. A reading the page does not support is still removed.
+    """
     c = checked(x, text)
     uid = format_uid(c.uid) if c.uid else (None if text else x.issuer.uid)
+    iban = c.iban or (None if text else x.payment.iban)
+    total = c.total if text else x.total
     return x.model_copy(
         update={
-            "issuer": x.issuer.model_copy(update={"uid": uid}),
+            "issuer": x.issuer.model_copy(update={"uid": x.issuer.uid if uid and "uid" in keep else uid}),
             "payment": x.payment.model_copy(
-                update={"iban": c.iban or (None if text else x.payment.iban)}
+                update={"iban": x.payment.iban if iban and "iban" in keep else iban}
             ),
-            "number": c.number,
-            "subtotal": c.subtotal,
-            "total": c.total if text else x.total,
+            "number": x.number if c.number and "number" in keep else c.number,
+            "subtotal": x.subtotal if c.subtotal is not None and "subtotal" in keep else c.subtotal,
+            "total": x.total if total is not None and "total" in keep else total,
         }
     )

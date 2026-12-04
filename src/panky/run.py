@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from .decide import Records, corrected, decide_all
-from .extract import extract
+from .extract import extract, kept
 from .ocr import document_text
 
 DATA = Path("data")
@@ -96,7 +96,8 @@ def main() -> None:
         reasons = reasons + r.get("raw", {}).get("_signals", [])
         r["disposition"], r["reasons"] = ("not_pay" if reasons else disposition), reasons
         if "extraction" in r:
-            r["extraction"] = corrected(r["extraction"], t)
+            # a printed value is written over the reading only where Apertus chose it (extract.confirm_with_page)
+            r["extraction"] = corrected(r["extraction"], t, keep=kept(r["raw"]))
 
     errors = [r for r in results if "error" in r]
     for r in errors:
