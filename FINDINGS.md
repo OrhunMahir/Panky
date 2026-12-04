@@ -18,6 +18,12 @@ make test && make test-eval && make lint # all should pass
 - Every `make` command loads `.env` (through `UV_ENV_FILE` in the Makefile). Outside make, run
   `uv run --env-file .env python ...`.
 - `make install` removes the OCR group again (uv syncs exactly), so rerun `make install-ocr` after it.
+- **Mac, `No module named 'evaluation'` (or `'utils'`)** from `make eval`, `make peek` or a script: macOS
+  marked the environment's `.pth` files as hidden, and Python 3.13 skips hidden `.pth` files, so `src/`
+  and the repo root drop off the import path. Seen Fri 4 Dec on a repo inside `~/Documents`, which
+  syncs to iCloud. Check with `ls -lO .venv/lib/python3.13/site-packages/*.pth` ("hidden" in the flags
+  column is the problem), fix with `chflags nohidden .venv/lib/python3.13/site-packages/*.pth`. If it
+  comes back after `make install`, clone the repo outside iCloud-synced folders (e.g. `~/code/`).
 - Codex, Cursor and other agents don't read `CLAUDE.md` on their own: point them at it and at this file.
 
 ## 2. The data (checked on the downloaded files)
