@@ -367,8 +367,6 @@ def correct_by_checksum(extraction: InvoiceExtraction, raw: dict, prompt: str, p
             candidates = [c for c in candidates if c.valid and flat(c.value) == flat(value)]
         if not candidates:
             continue
-            if not candidates:
-                continue
         answer = choose(key, candidates, prompt, model)
         if answer is not None:
             raw[f"_{key}_checksum"] = {"before": raw.get(key), "candidates": [c.value for c in candidates]}
