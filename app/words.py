@@ -67,11 +67,6 @@ WORDS = {
         "{count} prêtes à payer",
         "{count} pronte da pagare",
     ),
-    "{count} checked by you": (
-        "{count} von Ihnen geprüft",
-        "{count} vérifiées par vous",
-        "{count} controllate da lei",
-    ),
     "Why, and how much money it was": (
         "Warum, und um wie viel Geld es ging",
         "Pourquoi, et pour quel montant",
@@ -146,11 +141,6 @@ WORDS = {
         "Nessuna fattura è in attesa di pagamento.",
     ),
     "Pay these by hand": ("Von Hand bezahlen", "À payer à la main", "Da pagare a mano"),
-    "Bank files you made": (
-        "Ihre bisherigen Bankdateien",
-        "Vos fichiers bancaires précédents",
-        "I suoi file bancari precedenti",
-    ),
     "Bank file": ("Bankdatei", "Fichier bancaire", "File bancario"),
     "Excel list": ("Excel-Liste", "Liste Excel", "Lista Excel"),
     "Not uploaded to the bank? Then undo": (
@@ -211,11 +201,6 @@ WORDS = {
         "Factures prêtes à payer",
         "Fatture pronte da pagare",
     ),
-    "Invoices checked by you": (
-        "Von Ihnen geprüfte Rechnungen",
-        "Factures vérifiées par vous",
-        "Fatture controllate da lei",
-    ),
     "All invoices": ("Alle Rechnungen", "Toutes les factures", "Tutte le fatture"),
     "Back to the main page": (
         "Zurück zur Hauptseite",
@@ -270,31 +255,102 @@ WORDS = {
     "Pay anyway": ("Trotzdem zahlen", "Payer quand même", "Pagare comunque"),
     "Why?": ("Warum?", "Pourquoi?", "Perché?"),
     "Undo": ("Rückgängig", "Annuler", "Annulla"),
-    "You decided this.": (
-        "Das haben Sie entschieden.",
-        "C’est votre décision.",
-        "Lo ha deciso lei.",
-    ),
     "That was not saved. Please try again.": (
         "Das wurde nicht gespeichert. Bitte versuchen Sie es noch einmal.",
         "Ce n’est pas enregistré. Veuillez réessayer.",
         "Non è stato salvato. Riprovi.",
+    ),
+    # Worker and accountant
+    "Who are you?": ("Wer sind Sie?", "Qui êtes-vous?", "Chi è lei?"),
+    "Worker": ("Sachbearbeitung", "Gestion", "Gestione"),
+    "Accountant": ("Buchhaltung", "Comptabilité", "Contabilità"),
+    "Ask the accountant": ("Buchhaltung fragen", "Demander à la compta", "Chiedi alla contabilità"),
+    "Your question": ("Ihre Frage", "Votre question", "La sua domanda"),
+    "{name} asked:": ("{name} fragt:", "{name} demande:", "{name} chiede:"),
+    "{name} decided this.": (
+        "Entscheid von {name}.",
+        "Décision de {name}.",
+        "Decisione di {name}.",
+    ),
+    "With the accountant": ("Bei der Buchhaltung", "À la comptabilité", "In contabilità"),
+    "Questions to the accountant": (
+        "Fragen an die Buchhaltung",
+        "Questions à la comptabilité",
+        "Domande alla contabilità",
+    ),
+    "Checked invoices": ("Geprüfte Rechnungen", "Factures vérifiées", "Fatture controllate"),
+    "{count} checked": ("{count} geprüft", "{count} vérifiées", "{count} controllate"),
+    "{count} with the accountant": (
+        "{count} bei der Buchhaltung",
+        "{count} à la comptabilité",
+        "{count} in contabilità",
+    ),
+    "Questions for you: {count}": (
+        "Fragen an Sie: {count}",
+        "Questions pour vous: {count}",
+        "Domande per lei: {count}",
+    ),
+    "Bank files to approve: {count}": (
+        "Bankdateien zum Freigeben: {count}",
+        "Fichiers bancaires à approuver: {count}",
+        "File bancari da approvare: {count}",
+    ),
+    "Bank files": ("Bankdateien", "Fichiers bancaires", "File bancari"),
+    "{name} prepares the bank file, then you approve it.": (
+        "{name} bereitet die Bankdatei vor, dann geben Sie sie frei.",
+        "{name} prépare le fichier bancaire, puis vous l’approuvez.",
+        "{name} prepara il file bancario, poi lei lo approva.",
+    ),
+    "Waiting for {name} to approve it": (
+        "Wartet auf die Freigabe von {name}",
+        "En attente de l’approbation de {name}",
+        "In attesa dell’approvazione di {name}",
+    ),
+    "Approved by {name}": ("Freigegeben von {name}", "Approuvé par {name}", "Approvato da {name}"),
+    "Approve": ("Freigeben", "Approuver", "Approva"),
+    "Send back": ("Zurückweisen", "Renvoyer", "Rimanda"),
+    "Asked the accountant": (
+        "Hat die Buchhaltung gefragt",
+        "A demandé à la comptabilité",
+        "Ha chiesto alla contabilità",
+    ),
+    "Decided to pay": ("Will zahlen", "A décidé de payer", "Ha deciso di pagare"),
+    "Decided not to pay": (
+        "Will nicht zahlen",
+        "A décidé de ne pas payer",
+        "Ha deciso di non pagare",
+    ),
+    "Undid the decision": (
+        "Hat den Entscheid rückgängig gemacht",
+        "A annulé la décision",
+        "Ha annullato la decisione",
+    ),
+    "Prepared a bank file": (
+        "Hat eine Bankdatei vorbereitet",
+        "A préparé un fichier bancaire",
+        "Ha preparato un file bancario",
+    ),
+    "Approved the bank file": (
+        "Hat die Bankdatei freigegeben",
+        "A approuvé le fichier bancaire",
+        "Ha approvato il file bancario",
+    ),
+    "Took the bank file back": (
+        "Hat die Bankdatei zurückgezogen",
+        "A retiré le fichier bancaire",
+        "Ha ritirato il file bancario",
+    ),
+    "History": ("Verlauf", "Historique", "Cronologia"),
+    "Nobody has decided anything yet.": (
+        "Noch hat niemand etwas entschieden.",
+        "Personne n’a encore rien décidé.",
+        "Nessuno ha ancora deciso nulla.",
     ),
     # The email
     "Email to the vendor": (
         "E-Mail an den Lieferanten",
         "E-mail au fournisseur",
         "E-mail al fornitore",
-    ),
-    "Email to your supervisor": (
-        "E-Mail an Ihre vorgesetzte Person",
-        "E-mail à votre responsable",
-        "E-mail al suo responsabile",
-    ),
-    "This may be fraud, so the sender of the invoice should not be warned.": (
-        "Das könnte Betrug sein. Der Absender der Rechnung soll nicht gewarnt werden.",
-        "Il peut s’agir d’une fraude: l’expéditeur de la facture ne doit pas être averti.",
-        "Potrebbe essere una frode: il mittente della fattura non va avvisato.",
     ),
     "Subject": ("Betreff", "Objet", "Oggetto"),
     "Text": ("Text", "Texte", "Testo"),
@@ -364,41 +420,6 @@ WORDS = {
         "Falls das eine neue ist, können Sie sie bitte nochmals mit einer eigenen Nummer schicken?",
         "Si c’en est une nouvelle, pouvez-vous la renvoyer avec son propre numéro?",
         "Se questa è nuova, potete rimandarla con un suo numero?",
-    ),
-    "Could you take a look at invoice {which} from {vendor} {total}?": (
-        "Können Sie sich bitte die Rechnung {which} von {vendor} {total} anschauen?",
-        "Pouvez-vous jeter un œil à la facture {which} de {vendor} {total}?",
-        "Può dare un’occhiata alla fattura {which} di {vendor} {total}?",
-    ),
-    "We don’t have this vendor in our records.": (
-        "Dieser Lieferant ist bei uns nicht erfasst.",
-        "Ce fournisseur n’est pas dans nos données.",
-        "Questo fornitore non è nei nostri dati.",
-    ),
-    "This vendor is on our blacklist.": (
-        "Dieser Lieferant steht auf unserer Sperrliste.",
-        "Ce fournisseur est sur notre liste noire.",
-        "Questo fornitore è nella nostra lista nera.",
-    ),
-    "The IBAN isn’t the one we normally pay to.": (
-        "Die IBAN ist nicht die, auf die wir sonst zahlen.",
-        "L’IBAN n’est pas celui que nous utilisons d’habitude.",
-        "L’IBAN non è quello che usiamo di solito.",
-    ),
-    "There is text on it that tells our AI to pay.": (
-        "Darauf steht Text, der unserer KI sagt, sie soll zahlen.",
-        "Un texte y demande à notre IA de payer.",
-        "C’è un testo che dice alla nostra IA di pagare.",
-    ),
-    "The QR code doesn’t match what is printed.": (
-        "Der QR-Code passt nicht zum gedruckten Text.",
-        "Le code QR ne correspond pas au texte imprimé.",
-        "Il codice QR non corrisponde al testo stampato.",
-    ),
-    "I’ve put it on hold. Please don’t use the contact details on it, they could be fake.": (
-        "Ich habe sie vorerst gestoppt. Bitte die Kontaktangaben darauf nicht verwenden, sie könnten gefälscht sein.",
-        "Je l’ai mise en attente. Merci de ne pas utiliser les coordonnées indiquées, elles pourraient être fausses.",
-        "L’ho messa in attesa. Per favore non usi i contatti indicati, potrebbero essere falsi.",
     ),
     "Thanks and best regards": (
         "Danke und freundliche Grüsse",

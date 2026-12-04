@@ -122,17 +122,25 @@ if (email) {
 // The worker has the last word. Overruling the decision asks for the reason first.
 const lastWord = document.querySelector(".last-word");
 if (parent !== window && !parent.decided) document.querySelectorAll(".email, .last-word").forEach((form) => form.remove()); // the trick page
+const note = lastWord?.elements.note;
+let asking; // the button that needs a reason or a question first
+note?.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  lastWord.requestSubmit(asking);
+});
 lastWord?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.submitter;
-  const why = lastWord.querySelector(".why");
-  if ("ask" in button.dataset && why.hidden) {
-    why.hidden = false;
-    lastWord.elements.note.required = true;
-    lastWord.elements.note.focus();
+  const { question } = button.dataset;
+  if (question && (asking !== button || !note.value.trim())) {
+    asking = button;
+    note.parentElement.hidden = false;
+    note.previousElementSibling.textContent = question;
+    note.focus();
     return;
   }
-  const body = JSON.stringify({ disposition: button.value, note: lastWord.elements.note.value });
+  const body = JSON.stringify({ disposition: button.value, note: question ? note.value : "" });
   const answer = await fetch(lastWord.dataset.action, { method: "POST", body }).catch(() => null);
   if (!answer?.ok) lastWord.querySelector("output").textContent = lastWord.dataset.failed;
   else if (parent !== window && parent.decided) parent.decided();

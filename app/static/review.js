@@ -50,10 +50,9 @@ document.querySelector(".list").addEventListener("click", (event) => {
   show(place);
 });
 
-// The list follows every letter that is typed.
-filter.addEventListener("input", async (event) => {
-  if (event.target.name !== "find") return;
-  clearTimeout(soonShown);
+// The list follows every letter that is typed, and what others decide in the meantime.
+window.updateList = async (typed = false) => {
+  if (typed) clearTimeout(soonShown);
   const search = ++searches;
   const address = `${location.pathname}?${new URLSearchParams(new FormData(filter))}`;
   const answer = await fetch(address).catch(() => null);
@@ -66,17 +65,20 @@ filter.addEventListener("input", async (event) => {
   current = -1;
   history.replaceState(null, "", address);
   document.getElementById("place").textContent = rows.length;
-  previous.disabled = next.disabled = true;
+  previous.disabled = true;
+  next.disabled = !rows.length;
   if (!preview.offsetWidth) return;
   const still = rows.findIndex((row) => row.id === opened);
   if (still >= 0) return select(still);
+  if (!typed && opened) return; // somebody may still be looking at it
   // The first invoice found is opened once the typing stops.
   if (rows.length) soonShown = setTimeout(show, 400, 0);
   else {
     opened = "";
     preview.contentWindow.location.replace("about:blank");
   }
-});
+};
+filter.addEventListener("input", (event) => event.target.name === "find" && updateList(true));
 filter.addEventListener("submit", (event) => event.preventDefault());
 
 previous.addEventListener("click", () => step(-1));

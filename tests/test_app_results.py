@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import drafts
 import payments
+import people
 import repaint
 import results
 import translate
@@ -61,7 +62,7 @@ def test_every_text_of_the_site_is_there_in_all_languages():
     used = {text for _, text in re.findall(r"""\bt\(\s*(["'])(.+?)\1\s*[,)]""", code)}
     used |= {*results.EXPLANATIONS.values(), *results.TAGS.values(), *results.CHECKS}
     used |= set(tricks.TRICKS.values())
-    used |= {*drafts.PROBLEMS.values(), *drafts.SUSPICIONS.values()}
+    used |= {*drafts.PROBLEMS.values(), *people.ACTIONS.values(), *people.ROLES.values()}
     assert len(used) > 80
     assert used - set(words.WORDS) == set()
     for english, others in words.WORDS.items():
@@ -83,12 +84,23 @@ RESULT = {
 
 
 def test_the_email_is_in_the_language_of_the_vendor_but_a_possible_fraudster_gets_none():
-    honest = drafts.email(RESULT | {"reasons": ["missing:iban"]}, "de")
-    assert [text["language"] for text in honest["texts"]] == ["de", "en"]
+    honest = drafts.emails(RESULT | {"reasons": ["missing:iban"]}, "de")
+    assert [text["language"] for text in honest] == ["de", "en"]
     start = "Ich kann Ihre Rechnung 00045 noch nicht bezahlen, weil die IBAN fehlt."
-    assert start in honest["texts"][0]["text"]
-    fraud = drafts.email(RESULT | {"reasons": ["missing:iban", "injection:x"]}, "de")
-    assert fraud["fraud"] and [text["language"] for text in fraud["texts"]] == ["en"]
+    assert start in honest[0]["text"]
+    assert drafts.emails(RESULT | {"reasons": ["missing:iban", "injection:x"]}, "de") == []
+
+
+def test_only_the_accountant_can_pay_what_was_refused():
+    refused, ready_to_pay = {"disposition": "not_pay"}, {"disposition": "pay"}
+    question = {"disposition": "ask", "by": "worker"}
+    answer = {"disposition": "pay", "by": "accountant"}
+    assert people.choices("worker", refused, None) == ["not_pay", "ask"]
+    assert people.choices("accountant", refused, None) == ["not_pay", "pay"]
+    assert people.choices("accountant", ready_to_pay, None) == ["not_pay"]
+    assert people.choices("accountant", ready_to_pay, question) == ["not_pay", "pay"]
+    assert people.choices("worker", refused, question) == [""]  # take it back
+    assert people.choices("worker", refused, answer) == []
 
 
 def test_only_words_are_translated_and_values_keep_their_place(monkeypatch):

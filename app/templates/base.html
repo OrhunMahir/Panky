@@ -8,9 +8,18 @@
   <link rel="preload" href="/static/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v={{ started }}">
 </head>
-<body{% if pane %} class="pane"{% endif %}>
+<body data-seen="{{ seen() }}"{% if pane %} class="pane"{% endif %}>
 {% block body %}{% endblock %}
+{% if not pane %}
+<div class="all-news" role="status"></div>
+<script type="module" src="/static/live.js?v={{ started }}"></script>
+{% endif %}
 <script>
+  for (const button of document.querySelectorAll(".people button"))
+    button.addEventListener("click", () => {
+      document.cookie = `role=${button.value}; path=/; max-age=31536000; samesite=lax`;
+      location.reload();
+    });
   for (const button of document.querySelectorAll(".languages button"))
     button.addEventListener("click", () => {
       document.cookie = `lang=${button.lang}; path=/; max-age=31536000; samesite=lax`;

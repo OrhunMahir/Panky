@@ -1,34 +1,27 @@
+// The page is updated while it is open, so the clicks are caught for all of it.
 const send = (data) =>
   fetch("/payments", { method: "POST", body: JSON.stringify(data) })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null);
 
-const form = document.getElementById("pay");
-form?.addEventListener("submit", async (event) => {
+document.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const form = event.target;
   const button = form.querySelector("button");
   button.disabled = true;
   const answer = await send({ account: form.elements.account.value });
-  if (answer?.name) {
-    // The page shows the new file, and downloads it.
-    location.hash = answer.name;
-    location.reload();
-    return;
-  }
+  if (answer?.name) return location.reload();
   form.querySelector("output").textContent = answer?.problem ?? form.dataset.failed;
   button.disabled = false;
 });
+document.addEventListener("input", (event) => {
+  event.target.form.querySelector("output").textContent = "";
+});
 
-const made = location.hash.slice(1);
-if (made) {
-  history.replaceState(null, "", location.pathname);
-  document.querySelector(`a[href="/payments/${CSS.escape(made)}.xml"]`)?.click();
-}
-
-// Undoing a file that the bank has would pay its invoices twice, so it takes a second click.
-for (const button of document.querySelectorAll("[data-back]"))
-  button.addEventListener("click", async () => {
-    if (button.textContent !== button.dataset.sure) button.textContent = button.dataset.sure;
-    else if (await send({ back: button.dataset.back })) location.reload();
-  });
-form?.addEventListener("input", () => (form.querySelector("output").textContent = ""));
+document.addEventListener("click", async (event) => {
+  const { approve, back, sure } = event.target.dataset;
+  if (!approve && !back) return;
+  // Undoing a file that the bank has would pay its invoices twice, so it takes a second click.
+  if (sure && event.target.textContent !== sure) event.target.textContent = sure;
+  else if (await send(approve ? { approve } : { back })) location.reload();
+});

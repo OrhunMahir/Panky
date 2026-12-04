@@ -1,4 +1,4 @@
-"""The email about an invoice that is not paid. Code writes it, so its numbers are the checked ones.
+"""The email to the vendor about an invoice that is not paid. Code writes it, so its numbers are the checked ones.
 
 It is only a draft: the worker edits it and sends it from their own email program. There they also
 choose the recipient. The address on the invoice is not used, because a forged one would be there.
@@ -21,14 +21,8 @@ PROBLEMS = {
     "vat_implausible": "the VAT doesn’t add up",
     "vat": "the VAT doesn’t add up",
 }
-# Whoever sent one of these may be the fraudster: they must not learn what gave them away.
-SUSPICIONS = {
-    "unknown_vendor": "We don’t have this vendor in our records.",
-    "blacklist": "This vendor is on our blacklist.",
-    "iban_differs_from_records": "The IBAN isn’t the one we normally pay to.",
-    "injection": "There is text on it that tells our AI to pay.",
-    "qr": "The QR code doesn’t match what is printed.",
-}
+# Whoever sent one of these may be the fraudster, and must not learn what gave them away: no email.
+SUSPICIONS = {"unknown_vendor", "blacklist", "iban_differs_from_records", "injection", "qr"}
 
 
 def kind(reason: str) -> str:
@@ -62,32 +56,13 @@ def to_vendor(result: dict, which: str) -> str:
     return f"{text} {t('Could you send me a corrected one?')}"
 
 
-def to_supervisor(result: dict, which: str) -> str:
-    x = result["extraction"]
-    total = "" if x["total"] is None else f"({x['currency'] or ''} {results.money(x['total'])})"
-    vendor = x["issuer"]["name"] or t("Unknown vendor")
-    ask = t(
-        "Could you take a look at invoice {which} from {vendor} {total}?",
-        which=which,
-        vendor=vendor,
-        total=total.replace("( ", "("),
-    )
-    why = []
-    for reason in result["reasons"]:
-        if kind(reason) in SUSPICIONS:
-            found = results.evidence(reason, x)
-            why += [t(SUSPICIONS[kind(reason)]), *([f"{found}."] if found else [])]
-    end = t("I’ve put it on hold. Please don’t use the contact details on it, they could be fake.")
-    return f"{ask} {' '.join(dict.fromkeys(why))}\n\n{end}"
-
-
-def write(result: dict, fraud: bool) -> dict[str, str]:
+def write(result: dict) -> dict[str, str]:
     """Subject and text, in the language that is being spoken."""
     x = result["extraction"]
     which = x["number"] or ""
     if not which and x["issued_on"]:
         which = t("of {day}", day=results.long_date(x["issued_on"]))
-    text = to_supervisor(result, which) if fraud else to_vendor(result, which)
+    text = to_vendor(result, which)
     signature = f"{t('Thanks and best regards')}\n{t('Accounts payable, Elsinore Research AG')}"
     text = "\n\n".join([t("Hello,"), text, signature])
     # A value that is missing on the invoice leaves two spaces, or one before the punctuation.
@@ -96,12 +71,12 @@ def write(result: dict, fraud: bool) -> dict[str, str]:
     return {"subject": t("Invoice {which}", which=which).strip(), "text": text}
 
 
-def email(result: dict, original: str) -> dict:
-    """The draft in the vendor's language and in the worker's; a warning to a colleague in one."""
-    fraud = any(kind(reason) in SUSPICIONS for reason in result["reasons"])
-    mine = words.current.get()
+def emails(result: dict, original: str) -> list[dict]:
+    """The draft in the vendor's language and in the worker's, or none if it may be fraud."""
+    if not result["reasons"] or any(kind(reason) in SUSPICIONS for reason in result["reasons"]):
+        return []
     texts = []
-    for language in dict.fromkeys([mine] if fraud else [original, mine]):
+    for language in dict.fromkeys([original, words.current.get()]):
         with words.speaking(language):
-            texts.append({"language": language, **write(result, fraud)})
-    return {"fraud": fraud, "texts": texts}
+            texts.append({"language": language, **write(result)})
+    return texts

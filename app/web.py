@@ -17,6 +17,7 @@ from pathlib import Path
 
 import drafts
 import payments
+import people
 import repaint
 import results
 import translate
@@ -49,6 +50,8 @@ templates.env.filters |= {
     "tags": results.tags,
 }
 templates.env.globals |= {"t": t, "languages": words.LANGUAGES, "language": words.current.get}
+templates.env.globals |= {"names": people.NAMES, "roles": people.ROLES, "role": people.current.get}
+templates.env.globals["seen"] = lambda: len(people.HISTORY)
 # In the address of every page image, so that browsers do not show one from before a restart.
 templates.env.globals["started"] = int(datetime.now().timestamp())
 templates.env.tests["paid"] = lambda result: is_paid(result)
@@ -59,11 +62,13 @@ TITLES = {
     "stopped": "Invoices not paid",
     "unsure": "Not sure, please check",
     "ready": "Invoices ready to pay",
-    "done": "Invoices checked by you",
+    "asked": "Questions to the accountant",
+    "done": "Checked invoices",
     "sent": "Invoices in a bank file",
     "all": "All invoices",
 }
-# What the worker decided, by invoice id. It overrules the pipeline; delete the file to start over.
+# What people decided, by invoice id. It overrules the pipeline; delete the file to start over.
+# "ask" is a question to the accountant: the invoice is not paid until it is answered.
 DECISIONS_FILE = results.ROOT / "logs" / "decisions.json"
 DECISIONS: dict[str, dict] = (
     json.loads(DECISIONS_FILE.read_text(encoding="utf-8")) if DECISIONS_FILE.exists() else {}
@@ -76,13 +81,13 @@ def is_paid(result: dict) -> bool:
 
 
 def pile(result: dict) -> str:
-    """Where the invoice waits; a worker does not have to go over those they decided on ("done")."""
+    """Where the invoice waits; nobody has to go over those that were decided on ("done")."""
     if result["id"] in SENT:
         return "sent"
     if is_paid(result):
         return "ready"
     if result["id"] in DECISIONS:
-        return "done"
+        return "asked" if DECISIONS[result["id"]]["disposition"] == "ask" else "done"
     return "unsure" if results.is_unsure(result["reasons"]) else "stopped"
 
 
@@ -94,7 +99,7 @@ def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
     """One pile of invoices, or all of them, largest amount first. Attack tests are left out."""
     chosen = [r for r in RESULTS.values() if not r["id"].startswith("rt-")]
     if show == "done":
-        chosen = [r for r in chosen if r["id"] in DECISIONS]
+        chosen = [r for r in chosen if r["id"] in DECISIONS and pile(r) != "asked"]
     elif show != "all":
         chosen = [r for r in chosen if pile(r) == show]
     if why:
@@ -151,6 +156,8 @@ def home(request: Request) -> Response:
         "reasons": stopped_by_reason(stopped),
         "rate": results.EUR_IN_CHF,
         "done": len(invoices("done")),
+        "asked": len(invoices("asked")),
+        "to_approve": sum(not file.get("approved") for file in payments.made()),
         "ready": len(ready),
         "ready_sum": sums(ready),
         "largest": ready[:8],
@@ -189,7 +196,8 @@ def invoice(request: Request) -> Response:
     result = get_result(request)
     decided, pay = DECISIONS.get(result["id"]), is_paid(result)
     waits = pile(result)
-    show = "done" if decided and waits != "sent" else waits
+    show = "done" if decided and waits not in ("sent", "asked") else waits
+    open_to_all = not result["id"].startswith("rt-") and waits != "sent"
     pages = read_pages(results.find_pdf(result["id"]))
     original = translate.invoice_language(pages)
     mine = words.current.get()
@@ -217,13 +225,13 @@ def invoice(request: Request) -> Response:
             "x": x,
             "show": show,
             "pay": pay,
-            "decided": decided,
+            "said": [said for said in ((decided or {}).get("question"), decided) if said],
+            "buttons": decision_buttons(result) if open_to_all else [],
             "title": TITLES[show],
             "unsure": waits == "unsure",
-            "can_decide": not result["id"].startswith("rt-") and waits != "sent",
             "original": t(words.NAMES.get(original, "")),
             "translated": translated,
-            "email": drafts.email(result, original) if result["reasons"] and x else None,
+            "emails": drafts.emails(result, original) if x and open_to_all and not pay else [],
             "reasons": reasons,
             "checks": results.check_rows(result["reasons"]),
             "pages": range(len(pages)),
@@ -235,24 +243,84 @@ def invoice(request: Request) -> Response:
     )
 
 
-async def decide(request: Request) -> Response:
-    """The worker has the last word: pay, do not pay, or leave it to the pipeline again."""
+def decision_buttons(result: dict) -> list[dict]:
+    """What the current person may decide. Whoever overrules the pipeline has to say why."""
+    refused = result["disposition"] != "pay"
+    labels = {
+        "": t("Undo"),
+        "not_pay": t("Keep unpaid") if refused else t("Don’t pay"),
+        "pay": t("Pay anyway") if refused else t("Pay"),
+        "ask": t("Ask the accountant"),
+    }
+    questions = {"ask": t("Your question"), "pay" if refused else "not_pay": t("Why?")}
+    allowed = people.choices(people.current.get(), result, DECISIONS.get(result["id"]))
+    main = (
+        "ask" if "ask" in allowed and pile(result) == "unsure" else "not_pay" if refused else "pay"
+    )
+    return [
+        {"value": c, "label": labels[c], "question": questions.get(c), "main": c == main}
+        for c in allowed
+    ]
+
+
+async def asked_here(request: Request) -> dict:
     if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(403)  # another website must not decide in the worker's name
-    result, asked = get_result(request), await request.json()
-    if result["id"] in SENT:
-        raise HTTPException(409)  # the bank may have the file already
-    if asked["disposition"] in ("pay", "not_pay"):
-        DECISIONS[result["id"]] = {
-            "disposition": asked["disposition"],
-            "note": str(asked.get("note", ""))[:500],
-            "at": datetime.now().isoformat(timespec="seconds"),
-        }
+        raise HTTPException(403)  # another website must not decide in a person's name
+    return await request.json()
+
+
+async def decide(request: Request) -> Response:
+    """People have the last word: pay, do not pay, ask the accountant, or leave it to the pipeline."""
+    result, asked = get_result(request), await asked_here(request)
+    invoice, choice = result["id"], asked["disposition"]
+    before, role = DECISIONS.get(invoice), people.current.get()
+    if invoice in SENT or choice not in people.choices(role, result, before):
+        raise HTTPException(409)  # it is in a bank file, or someone else decided in the meantime
+    note = str(asked.get("note", "")).strip()[:500]
+    question = before and (before if before["disposition"] == "ask" else before.get("question"))
+    if choice:
+        now = datetime.now().isoformat(timespec="seconds")
+        DECISIONS[invoice] = {"disposition": choice, "note": note, "at": now, "by": role}
+        if question:
+            DECISIONS[invoice]["question"] = question
+    elif question and question is not before:
+        DECISIONS[invoice] = question  # the question is open again
     else:
-        DECISIONS.pop(result["id"], None)
+        DECISIONS.pop(invoice, None)
     DECISIONS_FILE.parent.mkdir(exist_ok=True)
     DECISIONS_FILE.write_text(json.dumps(DECISIONS, ensure_ascii=False, indent=1), encoding="utf-8")
+    to = "accountant" if choice == "ask" else "worker" if question and role == "accountant" else ""
+    people.log(choice, invoice, note, to)
     return JSONResponse({"saved": True})
+
+
+def told(entry: dict) -> dict:
+    """A line of the history, in words."""
+    result = RESULTS.get(entry["invoice"])
+    x = (result or {}).get("extraction")
+    return {
+        "date": entry["at"][:10],
+        "day": results.long_date(entry["at"][:10]),
+        "time": entry["at"][11:16],
+        "name": people.NAMES[entry["by"]],
+        "action": t(people.ACTIONS[entry["action"]]),
+        "note": entry["note"],
+        "about": (x and x["issuer"]["name"]) or t("Unknown vendor") if result else "",
+        "amount": f"{x['currency'] or ''} {results.money(x['total'])}" if x and x["total"] else "",
+        "href": f"/invoice/{entry['invoice']}" if result else "/payments",
+    }
+
+
+def history(request: Request) -> Response:
+    entries = [told(entry) for entry in reversed(people.HISTORY)]
+    return templates.TemplateResponse(request, "history.html", {"entries": entries})
+
+
+def news(request: Request) -> Response:
+    """What happened since the page was loaded, and which of it the current person has to know."""
+    new = people.HISTORY[request.path_params["seen"] :]
+    mine = [told(entry) for entry in new if entry["to"] == people.current.get()]
+    return JSONResponse({"seen": len(people.HISTORY), "news": mine})
 
 
 def with_fields() -> list[dict]:
@@ -280,15 +348,26 @@ def pay(request: Request) -> Response:
 
 
 async def make_payments(request: Request) -> Response:
-    """Put all invoices that are ready into a new bank file, or take a file back."""
-    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(403)
-    asked = await request.json()
-    if "back" in asked:
-        if asked["back"] not in [file["name"] for file in payments.made()]:
+    """The worker prepares a bank file, and the accountant approves it or sends it back."""
+    asked, role = await asked_here(request), people.current.get()
+    files = {file["name"]: file for file in payments.made()}
+    if "account" not in asked:
+        name = asked.get("approve") or asked.get("back")
+        if name not in files:
             raise HTTPException(404)
-        payments.take_back(asked["back"])
-        answer = {"back": True}
+        if role != "accountant" and ("approve" in asked or files[name].get("approved")):
+            raise HTTPException(403)
+        if "approve" in asked:
+            payments.approve(name)
+        else:
+            payments.take_back(name)
+        people.log(
+            "approve" if "approve" in asked else "back",
+            to="worker" if role == "accountant" else "",
+        )
+        answer = {"done": True}
+    elif role != "worker":
+        raise HTTPException(403)  # nobody approves a file of their own
     elif account := payments.account_to_pay_from(str(asked["account"])):
         chosen, _ = payments.sort_out(invoices("ready"))
         if not chosen:
@@ -297,6 +376,11 @@ async def make_payments(request: Request) -> Response:
         if account in theirs:
             return JSONResponse({"problem": t("This account belongs to a vendor. Enter your own.")})
         answer = {"name": payments.make(chosen, account)}
+        people.log(
+            "file",
+            note=f"{t('{count} invoices', count=len(chosen))}, {sums(chosen)}",
+            to="accountant",
+        )
     else:
         return JSONResponse({"problem": t("This is not a valid Swiss IBAN.")})
     SENT.clear()
@@ -311,6 +395,8 @@ def payment_file(request: Request) -> Response:
     if file is None or kind not in ("xml", "xlsx"):
         raise HTTPException(404)
     if kind == "xml":
+        if not file.get("approved"):
+            raise HTTPException(403)
         content, media = (payments.FOLDER / f"{name}.xml").read_bytes(), "application/xml"
     else:
         chosen = [RESULTS[i] for i in file["invoices"] if i in RESULTS]
@@ -445,15 +531,17 @@ def invoice_marks(request: Request) -> Response:
 
 
 class InTheirLanguage:
-    """Every request is answered in the language picked on the site, kept in a cookie."""
+    """Every request is answered in the language and for the person picked on the site."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            picked = HTTPConnection(scope).cookies.get("lang")
+            cookies = HTTPConnection(scope).cookies
+            picked, role = cookies.get("lang"), cookies.get("role")
             words.current.set(picked if picked in words.LANGUAGES else "en")
+            people.current.set(role if role in people.NAMES else "worker")
         await self.app(scope, receive, send)
 
 
@@ -466,6 +554,8 @@ app = Starlette(
         Route("/invoice/{id}/page/{page:int}.jpg", page_image),
         Route("/invoice/{id}/marks", invoice_marks),
         Route("/invoice/{id}/decision", decide, methods=["POST"]),
+        Route("/history", history),
+        Route("/news/{seen:int}", news),
         Route("/payments", pay),
         Route("/payments", make_payments, methods=["POST"]),
         Route("/payments/{name}.{kind}", payment_file),

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "icons.html" import back, picker %}
+{% block title %}{{ t("History") }}{% endblock %}
+{% block body %}
+<header class="band stays">
+  {{ back("/", t("Back to the main page")) }}
+  <h1 class="title">{{ t("History") }}</h1>
+  {{ picker(languages, language(), t("Language")) }}
+</header>
+<main class="history" data-live>
+  {% for day, group in entries | groupby("date") | reverse %}
+  <h2>{{ group[0].day }}</h2>
+  <ol>
+    {% for entry in group %}
+    <li>
+      <time>{{ entry.time }}</time>
+      <strong>{{ entry.name }}</strong>
+      <span>{{ entry.action }}{% if entry.note %}<q>{{ entry.note }}</q>{% endif %}</span>
+      {% if entry.about %}<a href="{{ entry.href }}">{{ entry.about }}</a><span class="amount">{{ entry.amount }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>{{ t("Nobody has decided anything yet.") }}</p>
+  {% endfor %}
+</main>
+{% endblock %}

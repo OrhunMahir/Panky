@@ -285,9 +285,17 @@ def make(chosen: list[dict], account: str) -> str:
         "at": now.isoformat(timespec="seconds"),
         "account": account,
         "invoices": [result["id"] for result in chosen],
+        "approved": False,
     }
     (FOLDER / f"{name}.json").write_text(json.dumps(about, indent=1), encoding="utf-8")
     return name
+
+
+def approve(name: str) -> None:
+    """From now on the file can be downloaded for the bank."""
+    path = FOLDER / f"{name}.json"
+    about = json.loads(path.read_text(encoding="utf-8")) | {"approved": True}
+    path.write_text(json.dumps(about, indent=1), encoding="utf-8")
 
 
 def in_a_file() -> set[str]:

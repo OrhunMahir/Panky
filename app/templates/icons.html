@@ -6,6 +6,9 @@
 <a class="back" href="{{ href }}" aria-label="{{ label }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></a>
 {%- endmacro %}
 {% macro picker(languages, current, label) %}
+<nav class="people" aria-label="{{ t('Who are you?') }}">
+  {% for key, name in names.items() %}<button type="button" value="{{ key }}" aria-pressed="{{ 'true' if key == role() else 'false' }}">{{ name }}<small>{{ t(roles[key]) }}</small></button>{% endfor %}
+</nav>
 <nav class="languages" aria-label="{{ label }}">
   {% for code, name in languages.items() %}<button type="button" lang="{{ code }}" title="{{ name }}" aria-label="{{ name }}" aria-pressed="{{ 'true' if code == current else 'false' }}">{{ code | upper }}</button>{% endfor %}
 </nav>

@@ -6,7 +6,7 @@
   <dd>{% if value %}<button type="button" data-fields="{{ key }}">{{ value }}</button>{% else %}<span class="missing">{{ t("Not on the invoice") }}</span>{% endif %}</dd>
 </div>
 {% endmacro %}
-{% set verdict = t("In a bank file") if show == "sent" else t("Pay") if pay else t("Not sure") if unsure else t("Don’t pay") %}
+{% set verdict = t("In a bank file") if show == "sent" else t("With the accountant") if show == "asked" else t("Pay") if pay else t("Not sure") if unsure else t("Don’t pay") %}
 {% block title %}{{ verdict }}: {{ (x and x.issuer.name) or result.id }}{% endblock %}
 {% block body %}
 {% if next and not pane %}<link rel="prefetch" href="/invoice/{{ next }}">{% endif %}
@@ -31,10 +31,11 @@
     {% endfor %}
   </section>
   <aside class="decision">
-    <h1 class="verdict {{ 'ready' if pay else 'unsure' if unsure else 'stopped' }}">{{ verdict }}</h1>
-    {% if decided %}
-    <p class="decided">{{ t("You decided this.") }}{% if decided.note %} <q>{{ decided.note }}</q>{% endif %}</p>
-    {% endif %}
+    <h1 class="verdict {{ 'ready' if pay else 'unsure' if unsure or show == "asked" else 'stopped' }}">{{ verdict }}</h1>
+    {% for entry in said %}
+    {% set name = names[entry.by or "worker"] %}
+    <p class="decided">{{ t("{name} asked:", name=name) if entry.disposition == "ask" else t("{name} decided this.", name=name) }}{% if entry.note %} <q>{{ entry.note }}</q>{% endif %}</p>
+    {% endfor %}
     {% if x %}
     <p class="payee">{{ x.issuer.name or t("Unknown vendor") }}<strong>{% if x.total is not none %}{{ x.currency or "" }} {{ x.total | money }}{% else %}{{ t("No total") }}{% endif %}</strong></p>
     {% endif %}
@@ -50,17 +51,16 @@
       {% endfor %}
     </ul>
     {% endif %}
-    {% if can_decide and email and not pay %}
+    {% if emails %}
     <details class="fold">
-    <summary>{{ t("Email to your supervisor") if email.fraud else t("Email to the vendor") }}</summary>
+    <summary>{{ t("Email to the vendor") }}</summary>
     <form class="email" data-id="{{ result.id }}">
-      {% if email.fraud %}<p>{{ t("This may be fraud, so the sender of the invoice should not be warned.") }}</p>{% endif %}
-      {% if email.texts | length > 1 %}
+      {% if emails | length > 1 %}
       <div class="tabs">
-        {% for text in email.texts %}<label><input type="radio" name="draft" value="{{ text.language }}" autocomplete="off" {{ "checked" if loop.first }}>{{ languages[text.language] }}</label>{% endfor %}
+        {% for text in emails %}<label><input type="radio" name="draft" value="{{ text.language }}" autocomplete="off" {{ "checked" if loop.first }}>{{ languages[text.language] }}</label>{% endfor %}
       </div>
       {% endif %}
-      {% for text in email.texts %}
+      {% for text in emails %}
       <div class="draft" lang="{{ text.language }}" {{ "hidden" if not loop.first }}>
         <label>{{ t("Subject") }}<input name="subject-{{ text.language }}" value="{{ text.subject }}"></label>
         <textarea name="text-{{ text.language }}" rows="14" aria-label="{{ t('Text') }}">{{ text.text }}</textarea>
@@ -89,16 +89,11 @@
       {% for check, outcome in checks %}<li class="{{ outcome | replace(' ', '-') }}">{{ mark(outcome, t(outcome)) }}{{ t(check) }}</li>{% endfor %}
     </ul>
     </details>
-    {% if can_decide %}
+    {% if buttons %}
     <form class="last-word" data-action="/invoice/{{ result.id }}/decision" data-next="{{ '/invoice/' ~ (next or previous) if next or previous else '/' }}" data-failed="{{ t('That was not saved. Please try again.') }}">
-      <label class="why" hidden>{{ t("Why?") }}<input name="note" maxlength="500" autocomplete="off"></label>
+      <label class="why" hidden><span></span><input name="note" maxlength="500" autocomplete="off"></label>
       <div class="buttons">
-        {% if decided %}
-        <button name="disposition" value="">{{ t("Undo") }}</button>
-        {% else %}
-        {% if not pay %}<button class="main" formnovalidate name="disposition" value="not_pay">{{ t("Keep unpaid") }}</button>{% endif %}
-        <button name="disposition" value="{{ 'not_pay' if pay else 'pay' }}" data-ask>{{ t("Don’t pay") if pay else t("Pay anyway") }}</button>
-        {% endif %}
+        {% for button in buttons %}<button {% if button.main %}class="main" {% endif %}value="{{ button.value }}"{% if button.question %} data-question="{{ button.question }}"{% endif %}>{{ button.label }}</button>{% endfor %}
       </div>
       <output aria-live="polite"></output>
     </form>
