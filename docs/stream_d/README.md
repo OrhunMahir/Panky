@@ -24,6 +24,15 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 ## Updates for the team (newest first)
 
+### Fri 4 Dec, 15:15 — final report (from Julien, for Batu and everyone)
+- The report now lives in `technical_report.md` (the template's file); `docs/REPORT.md` points there.
+  `Panky_Report.pdf` rebuilt from it: 4 pages.
+- Every [R] is filled: final commit `main` 132d120 (code 526d15f), dev 0.991 / holdout 0.990 (read once), rule 7d
+  verified on a fresh clone, model ids and published weight revisions, red team 27/28 on the final code, closed-
+  endpoint grep redone, negative results of Fri afternoon.
+- Still open: the demo link (Ulaş) and the Kaggle public score of the final file and the private score (after the
+  deadline). Rebuild the PDF after editing: markdown -> HTML -> headless Chrome print, as before.
+
 ### Fri 4 Dec, 14:51 — Artificialy answered on Discord (for everyone)
 - Q2 (patched field): **report the printed fields**, i.e. what is visible, not the original underneath. This is our
   rule already: extract as printed; covered or unreadable → null (which refuses the invoice).

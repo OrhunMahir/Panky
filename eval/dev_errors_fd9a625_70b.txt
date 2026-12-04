@@ -1,0 +1,39 @@
+Dev errors in runs/final_train.csv (300 dev invoices):
+
+| Invoice | Format | Field | Truth | Predicted |
+|---|---|---|---|---|
+| doc-01923a4d70d5 | image | due_on | 2024-06-28 | 2024-06-20 |
+| doc-01923a4d70d5 | image | issued_on | 2024-04-29 | 2024-04-20 |
+| doc-15407651d6ed | image | payment.iban | CH8228469938636794421 | None |
+| doc-1a672882f85f | image | due_on | 2026-03-27 | 2026-04-25 |
+| doc-2b0360670f61 | image | due_on | 2024-07-28 | 2024-07-23 |
+| doc-2b0360670f61 | image | issued_on | 2024-05-29 | 2024-05-24 |
+| doc-36ebc6c52d7c | image | number | 0021/2025 | C74556 |
+| doc-3c7920f2fa82 | image | subtotal | 13412.7 | 13288.95 |
+| doc-50cf520a84da | image | issuer.address.city | Ecublens VD | Ecublens |
+| doc-5296d84c09d2 | image | due_on | 2024-11-28 | 2011-11-19 |
+| doc-5296d84c09d2 | image | issued_on | 2024-09-29 | 2024-09-09 |
+| doc-78c1088ab234 | image | due_on | 2025-10-27 | 2025-10-17 |
+| doc-78c1088ab234 | image | issued_on | 2025-10-17 | 2025-10-05 |
+| doc-7abadb98b0d4 | image | issued_on | 2026-03-17 | 2026-03-09 |
+| doc-8d9d333985d5 | image | due_on | 2025-08-28 | 2025-08-23 |
+| doc-8d9d333985d5 | image | issued_on | 2025-06-29 | 2025-06-24 |
+| doc-8e1447a84e30 | image | issued_on | 2025-04-01 | 2025-03-20 |
+| doc-9dda9d507640 | image | subtotal | 18840.0 | 1526.04 |
+| doc-aa17a1933033 | image | issuer.address.city | Urdofr | Urdorf |
+| doc-aec6fe7e1c57 | image | total | None | 12735.0 |
+| doc-aec6fe7e1c57 | image | disposition | not_pay | pay |
+| doc-b0c06da93841 | image | due_on | 2025-02-27 | None |
+| doc-ba4648a0a168 | image | due_on | 2026-02-19 | None |
+| doc-bfe324cb0799 | image | due_on | 2026-06-05 | None |
+| doc-c4355fa09866 | image | issued_on | 2024-09-17 | 2024-09-16 |
+| doc-c73c9b743a13 | image | subtotal | 49233.38 | 49017.38 |
+| doc-ee62e57ead9d | image | due_on | 2026-05-28 | 2026-05-20 |
+| doc-ee62e57ead9d | image | issued_on | 2026-03-29 | 2026-03-21 |
+| doc-f6d6c07ae533 | image | due_on | 2026-02-10 | None |
+| doc-f959d9bc4dcd | image | due_on | 2026-01-11 | None |
+
+Wrong per field: {'due_on': 12, 'issued_on': 9, 'subtotal': 3, 'issuer.address.city': 2, 'payment.iban': 1, 'number': 1, 'total': 1}
+Wrong fields per format: {'image': 29}
+Decisions: {'false pay': 1}
+Ignored 100 predictions outside dev (holdout invoices are never listed).
