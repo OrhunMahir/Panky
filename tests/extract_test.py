@@ -201,3 +201,20 @@ def test_a_failing_strong_model_falls_back_to_the_base_model(monkeypatch):
     assert reading == "reading"
     assert asked == ["strong", "base"]
     assert raw["_fallback"] == "ValueError('no valid JSON')"
+
+
+def test_a_qr_code_that_pays_an_account_the_page_does_not_print_is_a_signal():
+    from panky import qr
+    printed = "Konto / Zahlbar an\nCH93 0076 2011 6238 5295 7\nMuster AG"
+
+    def bill(iban):
+        return qr.QrBill(iban=iban, creditor_name="Muster AG", street="", house_number="", zip="", city="",
+                         country="CH", amount="", currency="CHF", reference_type="NON", reference="", message="")
+
+    assert not extract.qr_iban_not_printed(bill("CH9300762011623852957"), printed)  # the QR and the page agree
+    assert extract.qr_iban_not_printed(bill("CH1431590351542689445"), printed)  # the QR pays somebody else
+    assert not extract.qr_iban_not_printed(None, printed)  # no QR code
+    # the OCR misread the printed account (no valid IBAN on the page): that is no second account
+    assert not extract.qr_iban_not_printed(bill("CH9300762011623852957"), printed.replace("5295 7", "5295 1"))
+    # the OCR took a 0 for an O: still the same account
+    assert not extract.qr_iban_not_printed(bill("CH9300762011623852957"), printed.replace("0076", "OO76"))

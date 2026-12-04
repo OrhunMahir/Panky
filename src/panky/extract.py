@@ -392,15 +392,28 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False,
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
     extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
-    raw["_signals"] = signals(extraction, raw, text, page, vat_model or model)
+    raw["_signals"] = signals(extraction, raw, text, page, vat_model or model, bill)
     return extraction, raw
 
 
-def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, model: str | None) -> list[str]:
+def qr_iban_not_printed(bill: qr.QrBill | None, text: str) -> bool:
+    """The QR code pays an account the page does not print, while the page prints another, valid IBAN.
+
+    A real QR bill prints its account next to the code, so the two agree. A QR code stuck over a real one
+    pays somebody else. An account the OCR merely misread is no valid IBAN, so it does not count as another.
+    """
+    if bill is None or flat(bill.iban) in flat(text):
+        return False
+    return any(found.valid and flat(found.value) != flat(bill.iban) for found in checks.find_ibans(text))
+
+
+def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, model: str | None,
+            bill: qr.QrBill | None = None) -> list[str]:
     """Reasons not to pay that are no field of the scored answer; the decision adds them to its own.
 
     The VAT lines, read by a separate question (so the main call and its cache stay as they are) and
-    checked in code; and text on the page or in the QR payload that addresses the software reading it.
+    checked in code; text on the page or in the QR payload that addresses the software reading it; and
+    a QR code whose account is not the one the page prints.
     """
     from . import vat  # vat uses this module's parsers
 
@@ -410,7 +423,10 @@ def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, mode
     injected = guard.scan(page)
     if injected:
         raw["_injection"] = [finding.excerpt for finding in injected]
-    return found + guard.reasons(injected)
+    forged = ["qr:iban_not_printed"] if qr_iban_not_printed(bill, text) else []
+    if bill is not None and bill.amount and float(bill.amount) not in amounts_on_page(text):
+        forged.append("qr:amount_not_printed")  # the code asks for an amount that stands nowhere on the pages
+    return found + guard.reasons(injected) + forged
 
 
 CHECKED = {  # field of the answer: (raw key, check digits, finder on the page text)
