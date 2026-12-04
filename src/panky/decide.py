@@ -25,7 +25,8 @@ CUSTOMER_UID = "030006295"  # Elsinore Research AG prints its own UID; it is nev
 VAT_BAND = 1.0811  # a total above net x 1.0811 exceeds the highest Swiss VAT rate (8.1%)
 VAT_RATES = (0.081, 0.026, 0.038)
 # Every true invoice number on dev has one of these shapes (296/296). A reading without one is another
-# number (customer, delivery note, amount): it is not written, but never refuses an invoice on its own.
+# number (customer, delivery note, amount) and is not written. If the page offers no shaped invoice number
+# in its place, the number counts as missing, and that refuses the invoice (missing:number).
 INVOICE_NUMBER = re.compile(r"\d{4}/\d{4}|\d{4}-\d{4}|\d{5}")
 # not glued to a letter (C74556 or K-66285 is a customer code), not the whole part of an amount (15314.53)
 NUMBER_ON_PAGE = re.compile(r"(?<![\w/-])(\d{4}/\d{4}|\d{4}-\d{4}|\d{5})(?![\d/-]|[.,]\d)")
