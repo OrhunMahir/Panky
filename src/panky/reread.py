@@ -200,7 +200,8 @@ def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[
         return first
     if not decision[1] or not set(decision[1]) <= READING.keys():
         return first  # the current decision has a firm reason (a replay with newer rules): no second look
-    if not all(any(key in fields for key in READING[reason]) for reason in record.get("reasons", [])):
+    reasons_to_resolve = set(decision[1]) | set(record.get("reasons", []))
+    if not all(any(key in fields for key in READING.get(reason, ())) for reason in reasons_to_resolve):
         # every reason must be answered with a printed value: a VAT row split over two lines in the second
         # reading, or a UID the regex finds there while Apertus answered null, would otherwise drop a reason
         return first
