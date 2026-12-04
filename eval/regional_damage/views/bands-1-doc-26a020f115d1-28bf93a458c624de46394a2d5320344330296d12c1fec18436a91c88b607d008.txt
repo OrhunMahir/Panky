@@ -1,0 +1,50 @@
+[page 1 band 1]
+Sutter Folien GmbH   T +41 76 215 37 48
+Mail buchhaltung@sutter-folien.ch
+Oberdorfstrasse 92   W www.sutter-folien.ch
+2502 Biel/Bienne
+Schweiz
+Sutter Folien GmbH-Oberdorfstrasse 92- 2502 Biel/Bienne
+Elsinore Research AG
+z.H. Finanzabteilung
+Austrasse 39
+4052 Basel
+Schweiz
+Rechnung
+Faktura-N   Ihre Kundennummer   Auftrags-Nr.   Periode
+00142026   C74556   4533244445   01.03.2026-31.03.2026
+Rechnungsdatum
+
+[page 1 band 2]
+4052 Basel
+Schweiz
+Rechnung
+Faktura-N   Ihre Kundennummer   Auftrags-Nr.   Periode
+0014/2026   C74556   4533244445   01.03.2026-31.03.2026
+Rechnungsdatum
+27.04.2026
+Für die erbrachten Leistungen stellen wir lhnen wie folgt Rechnung:
+Beschreibung   Menge   Einh.   Stückpreis   Summe
+Klischeekosten Bedruckung   1   PA   97.50   97.50
+SUT-194
+19.04.2026·Lieferschein LS-812714
+Holzkiste seefest   500   St.   330.00   165 000.00
+SUT-245
+22.04.2026-Lieferschein 1.5-247730
+Zwischensumme   CHF 165 097.50
+zuzüglich MWST 8.1% auf 165 097.50   13 372.90
+Total   CHF 178 470.40
+Zahlungsfrist: 10 Tage netto
+Fälligkeit: 07.05.2026
+Wir danken Ihnen für Ihr Vertrauen.
+
+[page 1 band 3]
+zuzüglich MWST 8.1% auf 165 097.50   13 372.90
+Total   CHF 178 470.40
+Zahlungsfrist: 10 Tage netto
+Fälligkeit: 07.05.2026
+Wir danken Ihnen für Ihr Vertrauen.
+Sutter Folien GmbH   T +41 76 215 37 48   IBAN:   JIID-Ne   Gerichtsstand ist Biel/
+Oberdorfstrasse 92   Mail buchhaltung@sutter-   CH64 1724 1806 3538 6979 1   Bienne.
+2502 Biel/Bienne   folien.ch
+Wwww.sutter-folien.ch

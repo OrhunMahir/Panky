@@ -1,0 +1,1 @@
+{"model": "apertus-v1-5-70b", "content": "{\n  \"evidence\": \"<x_0.185546875><y_0.765625>Invoice<x_0.25><y_0.779296875><class_Label>\",\n  \"value\": \"O0--296\"\n}"}

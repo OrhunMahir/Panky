@@ -1,0 +1,82 @@
+[page 1 band 1]
+MK
+Mittelland Kurse GmbH
+Bachstrasse 37
+3008 Bern
+Schweiz
+MWST: CHE-580.139.854
+T024 718 86 84 E info@mittelland-kurse.ch W www.mittelland-kurse.ch
+Elsinore Research AG
+Buchhaltung
+Austrasse 39
+4052 Basel
+Schweiz
+Faktura 0017/2025
+
+[page 1 band 2]
+Buchhaltung
+Austrasse 39
+4052 Basel
+Schweiz
+Faktura 0017/2025
+Rechnungsdatum   31.08.2025
+Fälligkeitsdatum   10.09.2025
+Lieferung Nr.   DN 842302
+Ihre Kundennummer   719288
+Rechnung Nr.   0017/2025
+Sehr geehrte Damen und Herren
+Wir erlauben uns, Ihnen folgende Leistungen in Rechnung zu stellen:
+Position Art.Nr.   Text   Mng.   Einh.   Einzelpreis   MWST-   Satz   Betrag
+1   MIT-246   Kursgebühr Schweisskurs   15 St.   525.00   7875.00
+MAG
+2   MIT-612   E-Learning-Lizenz   15 Lizenzen   96.50   8.1%   144750
+Arbeitssicherheit
+3   MIT-688   Kursgebühr   10 St.   1600.00   0% 16000.00
+SPS-Programmierung
+Total netto   CHF 25322.50
+MWST 0% von 23875.00   0.00
+MWST81%OR144750   1725
+
+[page 1 band 3]
+MAG
+2   MIT-612   E-Learning-Lizenz   15 Lizenzen   96.50   8.1%   144750
+Arbeitssicherheit
+3   MIT-688   Kursgebühr   10 St.   1600.00   0% 16000.00
+SPS-Programmierung
+Total netto   CHF 25322.50
+MWST 0% von 23875.00   0.00
+MWST 8.1% von 1447.50   117.25
+Total inkl. MWST   CHF 25439.75
+Zahlungskonditionen: 10 Tage netto
+Mit freundlichen Grüssen
+
+[page 2 band 1]
+
+
+[page 2 band 2]
+Empfangsschein   Zahlteil   Konto / Zahlbar an
+Konto / Zahibar an   CH14 3004 9932 3535 5910 5
+CH14 3004 9932 3535 5910 5   Mittelland Kurse GmbH
+Mittelland Kurse GmbH   Bachstrasse 37   Bachstrasse 37   CH-3008 Bemn
+CH-3008 Bern
+
+[page 2 band 3]
+Empfangsschein   Zahlteil   Konto / Zahlbar an
+Konto / Zahibar an   CH14 3004 9932 3535 5910 5
+CH14 3004 9932 3535 5910 5   Mittelland Kurse GmbH
+Mittelland Kurse GmbH   Bachstrasse 37
+Bachstrasse 37   CH-3008 Bemn
+CH-3008 Bern
+Referenz
+Referenz   73 82275 26680 66447 38530 61682
+73 82275 26680 66447 38530 61682
+Zahibar durch   Zusätzliche Informationen
+Elsinore Research AG   Faktura 0017/2025
+Austrasse 39
+CH-4052 Basel   Zahlbar durch
+Elsinore Research AG
+Austrasse 39
+CH-4052 Basel
+wahrung   Betrag   Währung Betrag
+CHF   25 439.75   CHF   25 439.75
+Annahmestelle
