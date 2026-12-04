@@ -217,11 +217,27 @@ def test_a_value_from_the_page_is_written_when_apertus_chooses_it(monkeypatch):
     x, raw, asked = _confirm(monkeypatch, "2024-0007")
     (question, options), = asked
     assert options == ["2024-0007", "20417-3", None]
-    assert "you read: 20417-3" in question and "Rechnung Nr. 2024-0007" in question
+    assert "- 2024-0007 (printed on the line: Rechnung Nr. 2024-0007)\n" in question
+    assert "- 20417-3 (printed on the line: Lieferschein-Nr. 20417-3)\n" in question
+    assert "you read" not in question  # the two candidates are shown alike
     assert x.number == "2024-0007"
     assert raw["_page_choice"] == {"number": {"read": "20417-3", "page": "2024-0007", "chosen": "page"}}
     assert extract.kept(raw) == frozenset()
     assert extract.page_proposals(x, raw, CONFIRM_PAGE) == {}  # the check has nothing left to write
+
+
+def test_a_candidate_comes_with_what_code_can_say_about_it():
+    facts = extract.candidate_facts
+    assert facts("iban", "CH1431590351542689445", CONFIRM_PAGE) == (
+        "printed on the line: IBAN CH14 3159 0351 5426 8944 5; its check digits are right")
+    assert facts("iban", "IT17400050914", CONFIRM_PAGE) == (
+        "not printed in the text in this form; its check digits are wrong")
+    assert facts("issuer_uid", "CHE-313.358.926", "N° TVA: CHE-313.358.926 TVA").endswith("its check digits are right")
+    page = "Netto   18'840.00\nMwSt 8.1%   1'526.04\nTotal CHF   20'366.04"
+    assert facts("subtotal", "18840.00", page, 20366.04) == (
+        "printed on the line: Netto   18'840.00; with the total 20366.04 the VAT would be 1526.04, 8.1% of it")
+    assert facts("subtotal", "1526.04", page, 20366.04).endswith("the VAT would be 18840.00, 1234.6% of it")
+    assert facts("total", "20366.04", page, 20366.04) == "printed on the line: Total CHF   20'366.04"
 
 
 def test_apertus_keeps_its_reading_against_the_page_value(monkeypatch):
