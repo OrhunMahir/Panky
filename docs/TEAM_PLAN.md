@@ -105,6 +105,8 @@ These are shared, not owned by one person. Everyone brings their part; we decide
 ## 5. Start now: everyone works in parallel
 
 Nobody waits for anybody to start. Each first task below needs only `git pull`, `make install` and the data.
+The OCR text of all 600 invoices is committed in `cache/ocr/` (2.8 MB): after `git pull` the pipeline runs
+without OCR, about 2 minutes for all 400 train invoices through the gateway.
 
 | Who | First task | Needs |
 |---|---|---|
