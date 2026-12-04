@@ -11,7 +11,7 @@ import pypdfium2 as pdfium
 
 from utils.models import InvoiceExtraction
 
-from . import checks, ocr, qr
+from . import checks, guard, ocr, qr
 from .llm import chat
 
 FIELDS = {
@@ -280,10 +280,12 @@ OCR_NOTE = (
 
 def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> tuple[InvoiceExtraction, dict]:
     bill = qr.find_file(pdf_path)
-    text = ocr.document_text(pdf_path)
+    # The invoice's own text goes into the prompt only as data that cannot close its block (guard).
+    text = guard.neutralise(ocr.document_text(pdf_path))
+    evidence = guard.neutralise(qr.as_evidence(bill)) if bill else ""
     prompt = PROMPT + OCR_NOTE.format(text=text)
     if bill:
-        prompt += QR_NOTE.format(evidence=qr.as_evidence(bill))
+        prompt += QR_NOTE.format(evidence=evidence)
     content = [{"type": "text", "text": prompt}]
     if images:
         with qr.PDFIUM_LOCK:
@@ -300,7 +302,7 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     # A key field that came back empty gets one focused second question; a missing field means not_pay,
     # so a field the first pass merely overlooked must not refuse a good invoice.
     printed = amounts_on_page(text)
-    page = text + ("\n" + qr.as_evidence(bill) if bill else "")
+    page = text + ("\n" + evidence if bill else "")
     # The currency printed next to the amounts outweighs what the 8B guesses from the IBAN's country.
     printed_currency = currency_on_page(text)
     if printed_currency and extraction.currency != printed_currency:
@@ -336,7 +338,26 @@ def extract(pdf_path: Path, model: str | None = None, images: bool = False) -> t
     if asked or not_on_page:
         raw["_reasked"] = asked
         extraction = to_extraction(raw)
-    return correct_by_checksum(extraction, raw, prompt, page, model)
+    extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
+    raw["_signals"] = signals(extraction, raw, text, page, model)
+    return extraction, raw
+
+
+def signals(extraction: InvoiceExtraction, raw: dict, text: str, page: str, model: str | None) -> list[str]:
+    """Reasons not to pay that are no field of the scored answer; the decision adds them to its own.
+
+    The VAT lines, read by a separate question (so the main call and its cache stay as they are) and
+    checked in code; and text on the page or in the QR payload that addresses the software reading it.
+    """
+    from . import vat  # vat uses this module's parsers
+
+    raw["vat_lines"] = vat.read(text, model)
+    found = vat.check(raw["vat_lines"]["vat_lines"], raw["vat_lines"]["vat_total"],
+                      extraction.subtotal, extraction.total)
+    injected = guard.scan(page)
+    if injected:
+        raw["_injection"] = [finding.excerpt for finding in injected]
+    return found + guard.reasons(injected)
 
 
 CHECKED = {  # field of the answer: (raw key, check digits, finder on the page text)

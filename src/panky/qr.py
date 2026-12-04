@@ -58,10 +58,12 @@ def parse(payload: str) -> QrBill | None:
 def payloads(pdf: pdfium.PdfDocument) -> list[str]:
     """Every QR payload on the pages that parses as a QR-bill, trying a few render scales."""
     found: list[str] = []
-    for page in pdf:
+    with PDFIUM_LOCK:
+        pages = len(pdf)
+    for index in range(pages):
         for scale in (2, 3, 4):
-            with PDFIUM_LOCK:
-                image = page.render(scale=scale).to_pil()
+            with PDFIUM_LOCK:  # loading a page is a pdfium call too
+                image = pdf[index].render(scale=scale).to_pil()
             for code in zxingcpp.read_barcodes(image):
                 if parse(code.text) and code.text not in found:
                     found.append(code.text)
