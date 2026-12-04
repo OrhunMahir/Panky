@@ -1,6 +1,16 @@
 """The decision rules of panky.decide, on made-up records: no data files, no network."""
 
-from panky.decide import Records, decide, decide_all, iban_valid, invoice_number
+from datetime import date
+
+from panky.decide import (
+    Records,
+    corrected,
+    decide,
+    decide_all,
+    iban_valid,
+    invoice_date,
+    invoice_number,
+)
 from utils.models import InvoiceExtraction
 
 IBAN_A = "CH9300762011623852957"  # valid check digits
@@ -132,3 +142,69 @@ def test_the_net_read_as_a_total_the_page_does_not_print_refuses():
         "not_pay",
         ["vat_implausible:net_as_total"],
     )
+
+
+# Vendor 1 paid 2024-0001: its invoice numbers have the shape dddd-dddd. Vendor 2 has no history.
+def test_each_vendor_with_history_has_the_one_shape_of_its_paid_invoices():
+    assert RECORDS.shapes == {1: "dddd-dddd"}
+
+
+def test_a_missed_invoice_number_is_found_in_the_vendors_shape():
+    page = PAGE + "Total CHF 108.10\nLieferung vom 12.03.2024   Projekt 2024-0009"
+    assert invoice_number(None, page) is None  # no invoice-number label on the page
+    assert decide(invoice(number=None), RECORDS, page) == ("pay", [])
+    # a paid number found this way is still a duplicate
+    duplicate = PAGE + "Total CHF 108.10\nProjekt 2024-0001"
+    assert decide(invoice(number=None), RECORDS, duplicate)[1] == ["already_paid"]
+
+
+def test_a_reading_in_another_shape_gives_way_to_the_one_number_in_the_vendors_shape():
+    page = PAGE + "Total CHF 108.10\nRechnung   2024-0001\nKontakt 66285"
+    assert decide(invoice(number="66285"), RECORDS, page)[1] == ["already_paid"]
+    # two numbers in the vendor's shape: the reading stays, a shape never refuses on its own
+    two = PAGE + "Total CHF 108.10\nProjekt 2024-0009   Projekt 2024-0010\nKontakt 66285"
+    assert decide(invoice(number="66285"), RECORDS, two) == ("pay", [])
+
+
+def test_a_postcode_is_never_taken_for_the_invoice_number():
+    rec = Records(vendors=RECORDS.vendors, blacklist=[], paid={(1, "00041")})
+    zip_page = PAGE + "Total CHF 108.10\nVia Milano 150\n23900 Lecco"
+    x = invoice(number=None)
+    x.issuer.address.zip = "23900"
+    assert decide(x, rec, zip_page)[1] == ["missing:number"]
+    assert decide(x, rec, zip_page + "\nBeleg 00042")[0] == "pay"
+
+
+def test_a_number_printed_only_after_a_customer_or_order_label_is_not_the_invoice_number():
+    page = PAGE + "Total CHF 108.10\n"
+    customer = invoice(number="2024-0007")
+    assert decide(customer, RECORDS, page + "Kunden-Nr.: 2024-0007")[1] == ["missing:number"]
+    assert decide(customer, RECORDS, page + "Codice cliente   2024-0007\nFattura N. 2024-0008")[0] == "pay"
+    assert decide(customer, RECORDS, page + "Kunden-Nr.   Bestellung\n2024-0007   B-1")[1] == [
+        "missing:number"
+    ]  # a header line, then its values
+    # printed after an invoice label too, or under a merged header row: it stays
+    assert decide(customer, RECORDS, page + "Kunden-Nr. 2024-0007\nRechnung 2024-0007")[0] == "pay"
+    merged = page + "Rechnungsdatum   Kundennummer   04.12.2024   2024-0007"
+    assert decide(customer, RECORDS, merged)[0] == "pay"
+    # without the records (the prompts of panky.extract) the labels are not read
+    assert invoice_number("2024-0007", page + "Kunden-Nr.: 2024-0007") == "2024-0007"
+
+
+def test_a_delivery_or_order_date_is_never_the_invoice_date():
+    delivered = date(2024, 12, 3)
+    both = "Lieferdatum: 03.12.2024\nRechnungsdatum: 04.12.2024"
+    assert invoice_date(delivered, both) == date(2024, 12, 4)
+    assert invoice_date(delivered, "CONSEGNATO IL   03.12.24   SCADENZA   20.12.24") is None
+    assert invoice_date(delivered, "Date de livraison   03.12.2024\nFacture du 04.12.2024") == date(
+        2024, 12, 4
+    )
+    # an invoice date printed after its own label, the due-date label, a merged header row, or no
+    # date printed at all: the reading stays
+    assert invoice_date(delivered, "Rechnungsdatum 03.12.2024   Lieferdatum 03.12.2024") == delivered
+    assert invoice_date(delivered, "Fällig am: 03.12.2024") == delivered
+    assert invoice_date(delivered, "Datum   Lieferdatum   03.12.2024   01.12.2024") == delivered
+    assert invoice_date(delivered, "Lieferung erfolgt") == delivered
+    page = PAGE + "Total CHF 108.10\n" + both
+    x = invoice().model_copy(update={"issued_on": delivered})
+    assert corrected(x, page).issued_on == date(2024, 12, 4)

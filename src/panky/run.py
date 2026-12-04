@@ -103,6 +103,13 @@ def main() -> None:
 
     with ThreadPoolExecutor(args.workers) as pool:
         list(pool.map(second_look, range(len(results))))
+    failed = [i for i, r in enumerate(results) if "error" in r.get("raw", {}).get("_reread", {})]
+    for i in failed:  # once more, slower (gateway timeouts, 429s)
+        del results[i]["raw"]["_reread"]
+        second_look(i)
+    if still := [results[i]["id"] for i in failed if "error" in results[i]["raw"]["_reread"]]:
+        # a refusal that stands only because Apertus could not be asked is no decision: no CSV is written
+        raise SystemExit(f"the second look failed on {len(still)} invoice(s): {', '.join(still)}")
     for r, t, decision in zip(results, texts, decisions, strict=True):
         keep = kept(r["raw"]) if "extraction" in r else frozenset()
         if "extraction" in r:
@@ -113,7 +120,7 @@ def main() -> None:
         r["disposition"], r["reasons"] = ("not_pay" if reasons else disposition), reasons
         if "extraction" in r:
             # a printed value is written over the reading only where Apertus chose it (extract.confirm_with_page)
-            r["extraction"] = corrected(r["extraction"], t, keep=keep)
+            r["extraction"] = corrected(r["extraction"], t, keep=keep, rec=rec)
 
     errors = [r for r in results if "error" in r]
     for r in errors:

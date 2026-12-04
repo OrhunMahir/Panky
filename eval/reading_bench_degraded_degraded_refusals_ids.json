@@ -1,0 +1,42 @@
+{
+ "base": {
+  "n": 16,
+  "ceiling": 0.8479,
+  "per_field": {
+   "number": 0.9375,
+   "issued_on": 0.8125,
+   "due_on": 0.75,
+   "issuer.name": 1.0,
+   "issuer.uid": 0.625,
+   "issuer.address.street": 0.875,
+   "issuer.address.house_number": 1.0,
+   "issuer.address.zip": 1.0,
+   "issuer.address.city": 1.0,
+   "subtotal": 0.75,
+   "total": 0.9375,
+   "payment.iban": 0.75,
+   "payment.reference": 0.7778
+  },
+  "invoices_with_a_miss": 13
+ },
+ "orient": {
+  "n": 16,
+  "ceiling": 0.953,
+  "per_field": {
+   "number": 1.0,
+   "issued_on": 0.875,
+   "due_on": 0.9375,
+   "issuer.name": 1.0,
+   "issuer.uid": 0.8125,
+   "issuer.address.street": 1.0,
+   "issuer.address.house_number": 1.0,
+   "issuer.address.zip": 1.0,
+   "issuer.address.city": 1.0,
+   "subtotal": 0.8125,
+   "total": 0.9375,
+   "payment.iban": 1.0,
+   "payment.reference": 1.0
+  },
+  "invoices_with_a_miss": 7
+ }
+}

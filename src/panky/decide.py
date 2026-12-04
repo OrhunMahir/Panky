@@ -12,6 +12,7 @@ import sqlite3
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from itertools import combinations
 from pathlib import Path
 
@@ -34,6 +35,30 @@ INVOICE_LABEL = re.compile(
     r"|fattura(?:\s*n[or°]?\.?)?|numero\s*(?:di\s*)?fattura|invoice(?:\s*(?:no\.?|number|nr\.?|#))?|tax invoice",
     re.IGNORECASE,
 )
+# Labels whose value is never the invoice number or the invoice date (casefolded, accents folded). A label
+# cell is read from its end: the last label in it names the value after it ("CONSEGNATO IL   05.10.25").
+NOT_NUMBER_LABEL = (
+    r"kunden\w*|kd\.?-?nr\.?|auftrag\w*|bestell\w*|lieferschein\w*|vertrag\w*|ware\w*"
+    r"|clients?|codice\s+cliente|cliente|commande|bon\s+de\s+livraison|bulletin\s+de\s+livraison"
+    r"|ordine|bolla|ddt|documento\s+di\s+trasporto|customer\w*|account|order|purchase|delivery\s+note|p\.?o\.?(?=\W|$)"
+)
+NOT_DATE_LABEL = (
+    r"liefer\w*|leistung\w*|versand\w*|bestell\w*|auftrag\w*"
+    r"|livr\w*|livraison|commande|consegn\w*|ordine|spedizione"
+    r"|deliver\w*|ship\w*|order|service|period\w*|periode|zeitraum"
+)
+INVOICE_DATE_LABEL = (
+    r"rechnungsdatum|fakturadatum|belegdatum|datum|date(?:\s+de\s+(?:la\s+)?facture)?|data(?:\s+(?:della\s+)?fattura)?"
+    r"|invoice\s+date|issued(?:\s+on)?|vom|du|del"
+)
+LABEL_WORD = re.compile(  # read on plain_lines() text: lowercase, no accents
+    rf"(?<![a-z0-9])(?:(?P<not_number>{NOT_NUMBER_LABEL})|(?P<not_date>{NOT_DATE_LABEL})"
+    rf"|(?P<date>{INVOICE_DATE_LABEL})|(?P<invoice>{INVOICE_LABEL.pattern}))(?![a-z])"
+)
+DATE_ON_LINE = re.compile(
+    r"(?<![\d.])(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s?[./-]\s?\d{1,2}\s?[./-]\s?(?:\d{4}|\d{2}))(?![\d])"
+)
+
 # An amount as invoices print it: 5'549.74, 5 549.74, 5.549,74, Fr.14'906.99, 1'875.- (not dates, not rates)
 PRINTED_AMOUNT = re.compile(
     r"(?:(?<=[a-z]\.)|(?<![\w.,'’′*]))(\d{1,3}(?:(?:['’′]|\s(?=\d{3}(?!\d))|,(?=\d{3}(?!\d))|\.(?=\d{3}(?!\d)))\d{3})*|\d+)"
@@ -169,22 +194,142 @@ def printed_invoice_numbers(text: str) -> set[str]:
     return found
 
 
-def invoice_number(number: str | None, text: str = "") -> str | None:
+def shape_of(number: str) -> str:
+    """The shape of an invoice number: '0021/2025' -> 'dddd/dddd' (digits as d, the rest as printed)."""
+    return re.sub(r"\d", "d", number_key(number))
+
+
+def plain_lines(text: str) -> list[str]:
+    """The OCR lines lowercased and without accents, the runs of spaces between cells kept."""
+    plain = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).lower().split("\n")
+
+
+def last_label(cell: str) -> str | None:
+    """The kind of the last label in a cell: 'not_number', 'not_date', 'date', 'invoice' or None."""
+    kinds = [m.lastgroup for m in LABEL_WORD.finditer(cell)]
+    return kinds[-1] if kinds else None
+
+
+def value_label(lines: list[str], at: int, start: int) -> str | None:
+    """The kind of label a value printed at `start` of line `at` stands under: the cell right before it
+    on its line when that cell has letters ('Kundennummer: 66285'), else the header cell above it in
+    its column (a header line, then its values; cells are runs of 2+ spaces apart). None when the
+    line holds two labels and then the values: which value is whose cannot be told."""
+    cells = [c for c in re.split(r"\s{2,}", lines[at][:start].strip()) if c]
+    if cells and re.search(r"[a-z]", cells[-1]):
+        if len(cells) >= 2 and last_label(cells[-2]):
+            return None  # two labels, then values: the OCR merged a header row with its values
+        return last_label(cells[-1])
+    if at == 0:
+        return None
+    header = [c for c in re.split(r"\s{2,}", lines[at - 1].strip()) if c]
+    return last_label(header[len(cells)]) if len(cells) < len(header) else None
+
+
+def denied_number(number: str, text: str) -> bool:
+    """The number is printed, and only after labels whose value is no invoice number (customer number,
+    order, delivery note): 'Kundennummer   66285' or a 'Kunden-Nr.' header above it."""
+    if not number:
+        return False
+    lines = plain_lines(text)
+    value = re.compile(rf"(?<![\w/-]){re.escape(number.casefold())}(?![\w/-]|[.,]\d)")
+    kinds = [
+        value_label(lines, at, m.start())
+        for at, line in enumerate(lines)
+        for m in value.finditer(line)
+    ]
+    return bool(kinds) and all(kind == "not_number" for kind in kinds)
+
+
+def shaped_numbers(text: str, shape: str) -> set[str]:
+    """Every number printed in the vendor's shape, not glued to a letter and not part of an amount."""
+    body = "".join(r"\d" if c == "d" else re.escape(c) for c in shape)
+    pattern = re.compile(rf"(?<![\w/-])({body})(?![\w/-]|[.,]\d)", re.IGNORECASE)
+    return set(pattern.findall(text))
+
+
+def invoice_number(
+    number: str | None,
+    text: str = "",
+    shape: str | None = None,
+    exclude: frozenset[str] = frozenset(),
+    labels: bool = False,
+) -> str | None:
     """The invoice number, checked. A reading with an invoice number's shape is kept. Otherwise the
     model took another number (customer, delivery note, an amount, 4 of 5 dev false pays): take the
     one number printed at an invoice-number label, else a 4/4 or 4-4 shape inside the reading, else
-    none when the page labels no invoice number."""
+    none when the page labels no invoice number.
+
+    The decision adds what the company records know (checked() with records; the reading prompts in
+    panky.extract do not, so the model cache stays valid):
+    - shape: the one shape of the vendor's paid invoices (117 of 117 vendors have one; 265 of 265
+      training invoices of these vendors fit it). A reading in that shape is kept; a reading in
+      another shape, or none, is replaced by the one number printed in that shape, at a label first,
+      then anywhere on the page (exclude: postcodes). Without such a number the reading stays: a
+      shape never refuses an invoice on its own.
+    - labels: a reading printed only after a customer, order or delivery-note label is no invoice
+      number; it is replaced as above, else missing.
+    """
     number = (number or "").strip()
-    if INVOICE_NUMBER.fullmatch(number):
+    denied = labels and bool(text) and denied_number(number, text)
+    shaped = bool(INVOICE_NUMBER.fullmatch(number)) or bool(
+        shape and number and shape_of(number) == shape
+    )
+    if shaped and not denied and not (shape and shape_of(number) != shape):
         return number
     labelled = printed_invoice_numbers(text) if text else set()
+    if labels:
+        labelled = {n for n in labelled if not denied_number(n, text)}
+    fits = set()
+    if shape and text:
+        fits = {
+            n
+            for n in shaped_numbers(text, shape)
+            if n not in exclude and not (labels and denied_number(n, text))
+        }
+        if len(fits & labelled) == 1:
+            return (fits & labelled).pop()
+    if len(labelled) == 1 and not shaped:
+        return labelled.pop()
+    if len(fits) == 1:
+        return fits.pop()
+    if shaped and not denied:
+        return number
     if len(labelled) == 1:
         return labelled.pop()
-    if inside := re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number):
+    inside = re.search(r"(?<!\d)\d{4}[/-]\d{4}(?!\d)", number)
+    if inside and not (denied and inside.group() == number):
         return inside.group()
-    if text and not labelled:
+    if (text and not labelled) or denied:
         return None
     return number or None
+
+
+def invoice_date(issued_on: date | None, text: str) -> date | None:
+    """The invoice date, checked against its label. A reading printed only after a label whose date is
+    no invoice date (delivery, order, service period: 'CONSEGNATO IL   05.10.25') is replaced
+    by the one other date printed after an invoice-date label, else left empty. A reading the page
+    does not print in figures, or prints once without a label, stays as it is."""
+    if not issued_on or not text:
+        return issued_on
+    from .extract import parse_date  # extract imports this module inside a function only
+
+    lines = plain_lines(text)
+    kinds: dict[str, list[str | None]] = {}
+    for at, line in enumerate(lines):
+        for m in DATE_ON_LINE.finditer(line):
+            if day := parse_date(m.group(1)):
+                kinds.setdefault(day, []).append(value_label(lines, at, m.start()))
+    found = kinds.get(issued_on.isoformat())
+    if not found or not all(kind in ("not_date", "not_number") for kind in found):
+        return issued_on
+    others = {
+        day
+        for day, labels in kinds.items()
+        if day != issued_on.isoformat() and any(kind in ("date", "invoice") for kind in labels)
+    }
+    return date.fromisoformat(others.pop()) if len(others) == 1 else None
 
 
 def printed_uids(text: str) -> set[str]:
@@ -226,13 +371,15 @@ def net_amount(subtotal: float | None, total: float | None) -> float | None:
     return subtotal
 
 
-def checked(x: InvoiceExtraction, text: str = "") -> Checked:
-    """The model's reading, checked against the OCR text when there is one."""
+def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) -> Checked:
+    """The model's reading, checked against the OCR text when there is one. With the company records
+    (the decision, the written answer) the invoice number is also checked against the vendor's shape
+    and the labels it stands after; without them (panky.extract's proposals to Apertus) it is not,
+    so the prompts and the model cache stay as they are."""
     uid, iban = uid_key(x.issuer.uid), compact(x.payment.iban)
     subtotal = net_amount(x.subtotal, x.total)
-    number = invoice_number(x.number, text)
     if not text:
-        return Checked(uid, iban, x.total, subtotal, number)
+        return Checked(uid, iban, x.total, subtotal, numbered(x, text, uid, rec))
     uids = printed_uids(text)
     if len(uids) == 1:
         uid = next(iter(uids))
@@ -249,6 +396,7 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
             iban = next(iter(ibans))  # the model missed it; keep the printed one, valid or not
         elif not ibans and not iban_valid(iban):
             iban = ""  # an invented or partial IBAN, and the page prints none (6 of 7 dev)
+    number = numbered(x, text, uid, rec)
     page = page_view(text)
     printed = amounts(page, before_percent=True)
     # an invented total: 12 of 14 dev invoices that print none got one; 126 of 126 to pay print theirs
@@ -280,6 +428,21 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
         rows_net = nets.pop() if len(nets) == 1 else None
     net_as_total = total is not None and net_read_as_total(total, page, printed)
     return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total)
+
+
+def numbered(x: InvoiceExtraction, text: str, uid: str, rec: "Records | None") -> str | None:
+    """invoice_number() for this reading; with the records, with the vendor's shape and the labels."""
+    if rec is None:
+        return invoice_number(x.number, text)
+    vendor = rec.by_uid.get(uid) or {}
+    zips = {vendor.get("zip"), x.issuer.address.zip}
+    return invoice_number(
+        x.number,
+        text,
+        shape=rec.shapes.get(vendor.get("vendor_key")),
+        exclude=frozenset(z.strip() for z in zips if z),
+        labels=True,
+    )
 
 
 def rate_rows(page: str, printed: list[float]) -> tuple[float, float, int] | None:
@@ -328,6 +491,11 @@ class Records:
         self.black_uids = {uid_key(b["uid"]) for b in self.blacklist} - {""}
         self.black_ibans = {compact(b["iban"]) for b in self.blacklist} - {""}
         self.black_names = {fold(b["name"]) for b in self.blacklist} - {""}
+        shapes: dict[int, set[str]] = {}
+        for vendor_key, number in self.paid:
+            shapes.setdefault(vendor_key, set()).add(shape_of(number))
+        # the one shape of each vendor's paid invoices; none for a vendor with two or without history
+        self.shapes = {key: found.pop() for key, found in shapes.items() if len(found) == 1}
 
     @classmethod
     def load(cls, path: Path) -> "Records":
@@ -379,7 +547,7 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, text: str = "")
 
 def decide(x: InvoiceExtraction, rec: Records, text: str = "") -> tuple[str, list[str]]:
     """Return ('pay' | 'not_pay', reasons) for one invoice. Any reason means not_pay."""
-    reasons = _reasons(x, checked(x, text), rec, text)
+    reasons = _reasons(x, checked(x, text, rec), rec, text)
     return ("not_pay" if reasons else "pay"), reasons
 
 
@@ -387,7 +555,7 @@ def decide_all(
     items: Sequence[tuple[InvoiceExtraction | None, str]], rec: Records
 ) -> list[tuple[str, list[str]]]:
     """Decide a batch of (extraction or None, OCR text); an invoice that could not be read is refused."""
-    identities = [checked(x, text) if x else None for x, text in items]
+    identities = [checked(x, text, rec) if x else None for x, text in items]
     return [
         ("not_pay", ["unreadable"])
         if x is None or ident is None
@@ -397,7 +565,10 @@ def decide_all(
 
 
 def corrected(
-    x: InvoiceExtraction, text: str, keep: frozenset[str] = frozenset()
+    x: InvoiceExtraction,
+    text: str,
+    keep: frozenset[str] = frozenset(),
+    rec: Records | None = None,
 ) -> InvoiceExtraction:
     """The extraction with the checked UID, IBAN, net amount and total written in (scored fields).
 
@@ -405,7 +576,7 @@ def corrected(
     next to its own reading and kept its own (extract.confirm_with_page): there a printed value is
     not written over the reading. A reading the page does not support is still removed.
     """
-    c = checked(x, text)
+    c = checked(x, text, rec)
     uid = format_uid(c.uid) if c.uid else (None if text else x.issuer.uid)
     iban = c.iban or (None if text else x.payment.iban)
     total = c.total if text else x.total
@@ -421,6 +592,7 @@ def corrected(
             "number": x.number
             if c.number and "number" in keep and INVOICE_NUMBER.fullmatch((x.number or "").strip())
             else c.number,
+            "issued_on": invoice_date(x.issued_on, text),
             "subtotal": x.subtotal if c.subtotal is not None and "subtotal" in keep else c.subtotal,
             "total": x.total if total is not None and "total" in keep else total,
         }

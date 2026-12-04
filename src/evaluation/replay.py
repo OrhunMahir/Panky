@@ -44,7 +44,7 @@ def replay(detail: Path, out: Path, records: Records | None = None, text=documen
         table.append(
             {
                 "id": row["id"],
-                "extraction": corrected(reading, page, keep=keep).model_dump_json()
+                "extraction": corrected(reading, page, keep=keep, rec=records).model_dump_json()
                 if reading
                 else "{}",
                 "disposition": "not_pay" if reasons or signals else disposition,
