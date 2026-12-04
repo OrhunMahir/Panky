@@ -18,12 +18,26 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B7_reading_errors.md`](../B7_reading_errors.md) | Root causes of the 40 remaining dev field errors and the 5 wrong decisions | Fix 1 measured by Julien: lost |
 | [`../B6_unexplained_not_pay.md`](../B6_unexplained_not_pay.md) | The not_pay invoices the old rules paid, and why | done, in decide v10 |
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
+| [`B10_reading_ideas.md`](B10_reading_ideas.md) | How to read better in a way that holds on the private half: ranked ideas, OCR ceiling on damaged copies, the 16 false refusals | new, Fri 20:05 |
 | [`B8_round3.md`](B8_round3.md) | Loop round 3 on the final: freeze, number-shape risk, proposed second pick | new, Fri 18:15 |
 | [`rule_review_round1.md`](rule_review_round1.md) | First rule review (16 rule gaps at `5c90244`) | superseded by v10/v11 |
 | [`B6_license_audit.md`](B6_license_audit.md) | Licence and sovereignty audit of every dependency and model | done at `8962efa`, redo grep on final commit |
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Fri 4 Dec, 20:05 — B10, reading ideas that hold on the private half (for Orhun and Julien)
+- Dev is saturated: the final replays dev offline at 0.9986 with 0 wrong decisions. More dev tuning only widens the
+  dev-to-public gap. Judge reading changes on clean dev (must not drop) plus damaged copies (must rise).
+- Make the damaged copies look like test: real train and test pages are all portrait (0 quarter turns), so drop
+  the 90°/270° turns from `degrade`. With them in, a quarter-turn guard lifts the OCR ceiling 0.924 → 0.985, but
+  straightening alone is +0.004: most of that gain would not show on the private half.
+- Of 16 false refusals on the copies, 8 had every needed value in the OCR text already (Apertus chose the wrong
+  line), 5 are fixed by a straightened page, 3 need a better OCR. So the top lever is **re-read before refusing**,
+  then two readings that must agree, then straightening.
+- Asks: Orhun, run #1 and #2 of section 4 on your machine (the gateway is not reachable from Batu's side). Julien,
+  the re-read hook sits next to `decide_all` in `run.py`.
+- Full text and commands: [`B10_reading_ideas.md`](B10_reading_ideas.md).
 
 ### Fri 4 Dec, 18:15 — B8, loop round 3 on the final (for everyone)
 - Dev: 300/300 decisions right, 11 field errors left (already root-caused by Ulaş in `docs/FAILING_INVOICES.md`).
