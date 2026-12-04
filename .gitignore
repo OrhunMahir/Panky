@@ -38,3 +38,6 @@ build/
 /cache/
 *_submission.csv
 submission_*.csv
+
+# Evaluation caches (OCR text of the invoices)
+/eval/cache/
