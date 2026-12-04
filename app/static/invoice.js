@@ -84,9 +84,9 @@ document.addEventListener("keydown", (event) => {
 const original = document.getElementById("original");
 original?.addEventListener("click", async () => {
   const images = pages.map((page) => page.querySelector("img"));
-  const translated = images[0].src.includes("?");
+  const translated = images[0].src.includes("to=");
   for (const image of images)
-    image.src = image.src.split("?")[0] + (translated ? "" : `?to=${original.dataset.lang}`);
+    image.src = translated ? image.src.split("&")[0] : `${image.src}&to=${original.dataset.lang}`;
   [original.textContent, original.dataset.other] = [original.dataset.other, original.textContent];
   marks = await findMarks();
   const pressed = buttons.find((button) => button.getAttribute("aria-pressed") === "true");

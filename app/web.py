@@ -48,6 +48,8 @@ templates.env.filters |= {
     "tags": results.tags,
 }
 templates.env.globals |= {"t": t, "languages": words.LANGUAGES, "language": words.current.get}
+# In the address of every page image, so that browsers do not show one from before a restart.
+templates.env.globals["started"] = int(datetime.now().timestamp())
 templates.env.tests["paid"] = lambda result: is_paid(result)
 RESULTS = results.load_results()
 ARTISTS = ThreadPoolExecutor(3)  # they draw the translated pages

@@ -27,7 +27,7 @@
 <main class="desk">
   <section class="pages" aria-label="{{ t('The invoice') }}" data-marks="/invoice/{{ result.id }}/marks">
     {% for page in pages %}
-    <div class="page"><img src="/invoice/{{ result.id }}/page/{{ page }}.jpg{% if translated %}?to={{ translated }}{% endif %}" alt="{{ t('Page {page} of the invoice', page=page + 1) }}"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+    <div class="page"><img src="/invoice/{{ result.id }}/page/{{ page }}.jpg?v={{ started }}{% if translated %}&to={{ translated }}{% endif %}" alt="{{ t('Page {page} of the invoice', page=page + 1) }}"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg></div>
     {% endfor %}
   </section>
   <aside class="decision">
@@ -105,5 +105,5 @@
     {% endif %}
   </aside>
 </main>
-<script src="/static/invoice.js"></script>
+<script src="/static/invoice.js?v={{ started }}"></script>
 {% endblock %}
