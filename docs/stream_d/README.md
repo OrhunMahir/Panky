@@ -37,8 +37,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 
 ### Fri 4 Dec, 13:35 — final numbers for the report (from Julien)
 - Final = `main` 9b22ad8 = decide v11, 70B + 8B fallback: **dev 0.975, holdout 0.977**. Kaggle public **0.94656**, the
-  same as v9/v10. v11 changes exactly 1 test decision vs v10, in the private half (a printed invoice number recovered
-  from a garbled reading), so it only shows in the final ranking.
+  same as v9/v10. v11's one test difference came from a branch written from a test page; #31 removes it.
 - Red team re-checked on final `main`: 27/28, all 24 attacks caught, control rt-26 still misread.
 - v11 removed the usual-IBAN batch rule (0 of 1,000 decisions change): reason code `iban_differs_from_records:usual`
   no longer exists. Handbook and report updated; the reality-check "Flag 1" is closed.
@@ -48,8 +47,9 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 - **Open (Orhun), rule 7d:** the v11 file was built from Julien's LLM cache (3,580 answers, 14 MB); the 70B is not
   bit-deterministic. (a) commit that cache so `main` + cache reproduces the file, or (b) rerun on Orhun's machine,
   commit that cache and pick that file. Julien proposes (a).
-- **Open (team):** final picks proposed by Julien: #1 v11 (`submission_v11_70b.csv`), #2 v10; select both explicitly.
-- **Open (Ulaş):** drop `iban_differs_from_records:usual` from the demo; no other reason code changed.
+- ~~**Open (team):** final picks proposed by Julien: #1 v11 (`submission_v11_70b.csv`), #2 v10; select both explicitly.~~
+  Outdated: these picks predate #29 and #31.
+- ~~**Open (Ulaş):** drop `iban_differs_from_records:usual` from the demo; no other reason code changed.~~ Done (56569aa).
 
 ### Fri 4 Dec, 13:30 — reports moved into the repo
 - For everyone: this folder replaces the WhatsApp messages. Ping "please review PR #N"; the details are here.

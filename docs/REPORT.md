@@ -7,7 +7,7 @@
 - **Challenge:** Artificialy, "To Pay, or Not to Pay, that is the question" (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026
 - **Team:** Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submission [R]:** `main` 9b22ad8 = decide v11 (PR #26) on top of PR #25 (confirm question with checkable facts), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3): dev **0.975**, holdout **0.977**, Kaggle public **0.947** (the v11 upload scored 0.94656, exactly as v9/v10; it changes 1 of 200 test decisions, which lies in the private half) / private `TODO`. Dev and holdout were both used while tuning; public 0.947 is the honest number (section 9).
+- **Final submission [R]:** `main` 9b22ad8 = decide v11 (PR #26) on top of PR #25 (confirm question with checkable facts), model `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback (section 3): dev **0.975**, holdout **0.977**, Kaggle public **0.947** (the v11 upload scored 0.94656, exactly as v9/v10; it changed 1 of 200 test decisions, from a branch written from a test page that #31 removes) / private `TODO`. Dev and holdout were both used while tuning; public 0.947 is the honest number (section 9).
 - **Demo video [R]:** TODO link (≤ 2 min, unlisted)
 
 ## 1. Problem
@@ -139,8 +139,8 @@ about 0.01: the gap is about three decisions. The holdout is no longer untouched
 and the rules were confirmed on its true fields), so it flatters the pipeline a little. Test invoices are also
 harder: 46.5% have no QR code against 37.7% on dev, so checks that lean on the OCR layout fire more often; the
 label check left a field empty on 8.5% of test invoices against 1.3% of dev (section 4.2). On the test set the
-final readings make exactly the same 200 decisions as the 0.947 upload; decide v11 changes 1, in the private half (its upload
-scored 0.94656 public, like v9/v10).
+final readings make exactly the same 200 decisions as the 0.947 upload; decide v11 changed 1, from a branch written from a test page
+that #31 removes (the v11 upload scored 0.94656 public, like v9/v10).
 The holdout is optimistic for a second reason: 40% of test invoices come from suppliers that appear in no train
 invoice, against 23% of holdout invoices unseen in dev (section 9, `docs/reality_check.md`).
 
