@@ -245,3 +245,5 @@ def test_a_person_checks_what_was_not_found_but_not_what_is_wrong():
     assert results.is_unsure(["missing:iban"])
     assert not results.is_unsure(["missing:iban", "blacklist"])
     assert not results.is_unsure([])
+    assert results.tags(["missing:uid", "vat"]) == ["Wrong VAT"]
+    assert results.tags(["missing:uid"]) == ["No company number"]

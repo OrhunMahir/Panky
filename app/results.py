@@ -91,8 +91,10 @@ def explain(reason: str) -> str:
 
 
 def tags(reasons: list[str]) -> list[str]:
-    """Each different tag once, in the order of the reasons."""
-    found = [TAGS.get(r) or TAGS.get(r.split(":")[0]) or r.replace("_", " ") for r in reasons]
+    """Each different tag once, in the order of the reasons. What is only missing is left out if
+    something speaks against the invoice: that is why it is not paid."""
+    against = [r for r in reasons if not is_unsure([r])] or reasons
+    found = [TAGS.get(r) or TAGS.get(r.split(":")[0]) or r.replace("_", " ") for r in against]
     return list(dict.fromkeys(found))
 
 
