@@ -11,6 +11,10 @@ taken whole, fields and decision, so what is written is the reading that passed 
 first run (blacklist, unknown vendor, already paid, the IBAN differs from the records, a signal) always stands:
 the second opinion never overrules it, and it never refuses an invoice the first run pays.
 
+One field is combined on its own: the payment reference. Every reference of the training data passes its check
+digit (QR or RF), so a reference that fails it was misread; when the other reading's reference passes, that one is
+written. An IBAN is not treated this way: a fraud may print an IBAN that fails its check digit, and that is the answer.
+
 Every answer is still Apertus's reading of one OCR text (rule 6a(i)); code only chooses between the two.
 On the damaged copies of dev (small and medium OCR) this pays 2 more good invoices and no fraud.
 """
@@ -19,6 +23,8 @@ import argparse
 import csv
 import json
 from pathlib import Path
+
+from .checks import reference_valid
 
 READING = ("missing:", "vat_implausible", "iban_checksum")  # reasons that come from reading, not from the records
 
@@ -51,8 +57,19 @@ def combine(first: list[dict], first_reasons: dict[str, list[str]], second: list
             rows.append(other[invoice])
             taken.append(invoice)
         else:
-            rows.append(row)
+            rows.append(with_valid_reference(row, other[invoice]))
     return rows, taken
+
+
+def with_valid_reference(row: dict, other: dict) -> dict:
+    """The row, with the other reading's payment reference when its own fails the check digit and that one passes."""
+    mine, theirs = json.loads(row["extraction"] or "{}"), json.loads(other["extraction"] or "{}")
+    have = (mine.get("payment") or {}).get("reference")
+    offer = (theirs.get("payment") or {}).get("reference")
+    if not have or reference_valid(have) or not offer or not reference_valid(offer):
+        return row
+    mine["payment"]["reference"] = offer
+    return row | {"extraction": json.dumps(mine, separators=(",", ":"), ensure_ascii=False)}
 
 
 def main() -> None:

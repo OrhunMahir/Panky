@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from panky.second_opinion import combine, reading_only
@@ -28,3 +30,16 @@ def test_the_second_reading_pays_what_the_first_refused_for_reading_only():
 def test_the_runs_must_answer_the_same_invoices():
     with pytest.raises(ValueError):
         combine([row("a", "pay")], {}, [row("b", "pay")], {})
+
+
+def test_a_reference_that_fails_its_check_digit_gives_way_to_one_that_passes():
+    good, bad = "RF18539007547034", "RF18539007547035"
+
+    def with_reference(invoice, reference):
+        extraction = json.dumps({"number": "1", "payment": {"iban": None, "reference": reference}}, separators=(",", ":"))
+        return {"id": invoice, "extraction": extraction, "disposition": "not_pay"}
+
+    first, second = [with_reference("a", bad), with_reference("b", good)], [with_reference("a", good), with_reference("b", bad)]
+    rows, taken = combine(first, {"a": ["blacklist"], "b": ["blacklist"]}, second, {"a": [], "b": []})
+    assert taken == [] and good in rows[0]["extraction"] and bad not in rows[0]["extraction"]
+    assert rows[1] is first[1]  # a reference that passes is never replaced
