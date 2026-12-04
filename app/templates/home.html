@@ -11,6 +11,10 @@
   </form>
   {{ picker(languages, language(), t('Language')) }}
 </header>
+<section class="new" data-reading="{{ t('Apertus is reading it…') }}" data-waiting="{{ t('Waiting…') }}" data-failed="{{ t('That did not work. Please try again.') }}">
+  <label><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png"><strong>{{ t("Drop new invoices here") }}</strong> <span>{{ t("or choose files") }}</span><small>{{ t("PDF, JPG or PNG") }}</small></label>
+  <ul aria-live="polite"></ul>
+</section>
 <main class="home" data-live>
   {% if role() == "accountant" and (asked or to_approve) %}
   <div class="for-you">
@@ -53,4 +57,5 @@
   <a class="dare" href="/trick"><strong>{{ t('Try to trick it') }}</strong><span>{{ t('Write an order to the AI on an invoice, or swap the bank account, and see if it pays.') }}</span></a>
 </main>
 <script src="/static/home.js?v={{ started }}"></script>
+<script src="/static/new.js?v={{ started }}"></script>
 {% endblock %}

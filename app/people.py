@@ -20,6 +20,7 @@ ACTIONS = {
     "file": "Prepared a bank file",
     "approve": "Approved the bank file",
     "back": "Took the bank file back",
+    "new": "Added an invoice",
 }
 current: ContextVar[str] = ContextVar("role", default="worker")
 
