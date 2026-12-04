@@ -399,6 +399,11 @@ class Checked:
     # filled in. It is kept here for the duplicate check only: it can add already_paid, never make an
     # invoice payable.
     unread_number: str | None = None
+    # Apertus's number when it has an invoice number's shape but is not printed at an invoice-number label.
+    # It is written as read, but it does not count as the invoice number for the decision (missing:number):
+    # when the real number is hidden, Apertus takes a project, contact or reference number. The second look
+    # (panky.reread) pays the invoice when it finds the number at a label on the straightened view.
+    unlabelled_number: str | None = None
 
 
 def net_amount(subtotal: float | None, total: float | None) -> float | None:
@@ -418,7 +423,8 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
     uid, iban = uid_key(x.issuer.uid), compact(x.payment.iban)
     subtotal = net_amount(x.subtotal, x.total)
     if not text:
-        return Checked(uid, iban, x.total, subtotal, *read_number(x, text, uid, rec))
+        number, unread_number, unlabelled_number = read_number(x, text, uid, rec)
+        return Checked(uid, iban, x.total, subtotal, number, None, False, unread_number, unlabelled_number)
     uids = printed_uids(text)
     if len(uids) == 1:
         uid = next(iter(uids))
@@ -435,7 +441,7 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
             iban = next(iter(ibans))  # the model missed it; keep the printed one, valid or not
         elif not ibans and not iban_valid(iban):
             iban = ""  # an invented or partial IBAN, and the page prints none (6 of 7 dev)
-    number, unread_number = read_number(x, text, uid, rec)
+    number, unread_number, unlabelled_number = read_number(x, text, uid, rec)
     page = page_view(text)
     printed = amounts(page, before_percent=True)
     # an invented total: 12 of 14 dev invoices that print none got one; 126 of 126 to pay print theirs
@@ -466,21 +472,29 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
         }
         rows_net = nets.pop() if len(nets) == 1 else None
     net_as_total = total is not None and net_read_as_total(total, page, printed)
-    return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total, unread_number)
+    return Checked(
+        uid, iban, total, subtotal, number, rows_net, net_as_total, unread_number, unlabelled_number
+    )
 
 
 def read_number(
     x: InvoiceExtraction, text: str, uid: str, rec: "Records | None"
-) -> tuple[str | None, str | None]:
-    """(the invoice number to decide on and write, the number found for a reading that is empty).
+) -> tuple[str | None, str | None, str | None]:
+    """(the invoice number to decide on, the number found for an empty reading, a reading at no label).
 
     Without the records (extract.page_proposals) nothing changes: the proposal Apertus is asked about.
     With them (the decision, the written answer), rule 6a(i): a reading is checked and corrected, but an
     empty one is never filled in from the page or the records; that number serves the duplicate check only."""
     found = numbered(x, text, uid, rec)
-    if rec is None or (x.number or "").strip():
-        return found, None
-    return None, found
+    if rec is None:
+        return found, None, None
+    if not (x.number or "").strip():
+        return None, found, None
+    if found and text and not (found in printed_invoice_numbers(text) or at_invoice_label(found, text)):
+        # 167 of 168 training invoices to pay print their number at an invoice-number label (the other has
+        # its header rows swapped by the OCR): elsewhere it is another number until the second look finds it
+        return None, None, found
+    return found, None, None
 
 
 def numbered(x: InvoiceExtraction, text: str, uid: str, rec: "Records | None") -> str | None:
@@ -586,7 +600,7 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, text: str = "")
             reasons.append("iban_differs_from_records")
         if any(
             n and (vendor["vendor_key"], number_key(n)) in rec.paid
-            for n in (ident.number, ident.unread_number)
+            for n in (ident.number, ident.unread_number, ident.unlabelled_number)
         ):
             reasons.append("already_paid")
     net = ident.subtotal if ident.rows_net is None else ident.rows_net
@@ -639,6 +653,7 @@ def corrected(
     # Rule 6a(i): a field Apertus left empty stays empty. Where the page offers a value, Apertus was asked
     # (extract.confirm_with_page) and its pick is the reading; code corrects readings, it does not fill in.
     uid = uid if x.issuer.uid else None
+    written = c.number or c.unlabelled_number
     iban = iban if x.payment.iban else None
     total = total if x.total is not None else None
     return x.model_copy(
@@ -650,9 +665,10 @@ def corrected(
                 update={"iban": x.payment.iban if iban and "iban" in keep else iban}
             ),
             # a kept reading without an invoice number's shape is another number (a customer code)
+            # an unlabelled number is still written as Apertus read it; only the decision sets it aside
             "number": x.number
-            if c.number and "number" in keep and INVOICE_NUMBER.fullmatch((x.number or "").strip())
-            else c.number,
+            if written and "number" in keep and INVOICE_NUMBER.fullmatch((x.number or "").strip())
+            else written,
             "issued_on": invoice_date(x.issued_on, text),
             "subtotal": None
             if x.subtotal is None

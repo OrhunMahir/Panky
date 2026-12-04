@@ -62,7 +62,10 @@ def test_each_defect_gives_its_reason():
 
 def test_the_printed_uid_and_iban_win_over_the_models_misread():
     misread = invoice(uid="CHE-111.222.338", iban="CH9300762011623852951")
-    text = "Alpha AG  UID CHE-111.222.333 MWST\nIBAN CH93 0076 2011 6238 5295 7\nClient CHE-030.006.295\nTotal CHF 108.10"
+    text = (
+        "Alpha AG  UID CHE-111.222.333 MWST\nIBAN CH93 0076 2011 6238 5295 7\nClient CHE-030.006.295\n"
+        "Rechnung Nr. 2024-0002\nTotal CHF 108.10"
+    )
     assert decide(misread, RECORDS)[0] == "not_pay"
     assert decide(misread, RECORDS, text) == ("pay", [])
 
@@ -80,7 +83,7 @@ def test_decide_all_refuses_an_invoice_that_could_not_be_read():
 
 
 def test_a_total_the_page_does_not_print_counts_as_missing():
-    page = "Alpha AG CHE-111.222.333\nIBAN CH93 0076 2011 6238 5295 7\nNet 100.00  VAT 8.10"
+    page = "Alpha AG CHE-111.222.333\nIBAN CH93 0076 2011 6238 5295 7\nRechnung Nr. 2024-0002\nNet 100.00  VAT 8.10"
     assert "missing:total" in decide(invoice(), RECORDS, page)[1]
     assert decide(invoice(), RECORDS, page + "\nTotal CHF 108.10") == ("pay", [])
 
@@ -90,19 +93,20 @@ def test_a_vat_amount_taken_for_the_net_is_corrected():
 
 
 PAGE = "Alpha AG CHE-111.222.333\nIBAN CH93 0076 2011 6238 5295 7\n"
+NUMBERED = PAGE + "Rechnung Nr. 2024-0002\n"  # with the number of invoice() at its label
 
 
 def test_printed_vat_lines_that_do_not_add_up_refuse():
-    vat_not_added = PAGE + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 100.00"
+    vat_not_added = NUMBERED + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 100.00"
     assert decide(invoice(total=100.0), RECORDS, vat_not_added)[1] == [
         "vat_implausible:printed_vat"
     ]
-    consistent = PAGE + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 108.10"
+    consistent = NUMBERED + "Net 100.00\nMWST 8.1% 100.00 8.10\nTotal CHF 108.10"
     assert decide(invoice(), RECORDS, consistent) == ("pay", [])
 
 
 def test_a_total_one_digit_short_of_a_printed_amount_is_a_misread():
-    page = PAGE + "Net 12'140.00\nMWST 8.1% 12'140.00 983.34\nTotal CHF 13'123.34"
+    page = NUMBERED + "Net 12'140.00\nMWST 8.1% 12'140.00 983.34\nTotal CHF 13'123.34"
     assert decide(invoice(subtotal=12140.0, total=13123.3), RECORDS, page) == ("pay", [])
 
 
@@ -131,14 +135,17 @@ def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
     delivery_note = invoice(number="BL237537")
     assert decide(delivery_note, RECORDS, page + "Rechnung Nr. 2024-0007") == ("pay", [])
     assert decide(delivery_note, RECORDS, page)[1] == ["missing:number"]
-    assert decide(invoice(number="2024-0007"), RECORDS, page) == (
-        "pay",
-        [],
-    )  # a shaped reading stays
+    shaped = invoice(number="2024-0007")
+    assert decide(shaped, RECORDS, page + "Rechnung Nr. 2024-0007") == ("pay", [])
+    # a shaped reading that is not printed at an invoice-number label is another number: missing
+    assert decide(shaped, RECORDS, page + "Projekt 2024-0007") == ("not_pay", ["missing:number"])
+    assert decide(shaped, RECORDS, page) == ("not_pay", ["missing:number"])
+    assert corrected(shaped, page + "Projekt 2024-0007", rec=RECORDS).number == "2024-0007"  # written as read
+    assert checked(shaped, page + "Projekt 2024-0007", RECORDS).unlabelled_number == "2024-0007"
 
 
 def test_the_net_read_as_a_total_the_page_does_not_print_refuses():
-    page = PAGE + "Number 2024-0002\nNet 100.00\nVAT 8.1% 100.00 8.10\nTotal"
+    page = PAGE + "Invoice number 2024-0002\nNet 100.00\nVAT 8.1% 100.00 8.10\nTotal"
     assert decide(invoice(subtotal=None, total=100.0), RECORDS, page) == (
         "not_pay",
         ["vat_implausible:net_as_total"],
@@ -172,9 +179,9 @@ def test_a_number_in_the_vendors_shape_away_from_an_invoice_number_label_is_not_
 def test_a_reading_in_another_shape_gives_way_to_the_one_number_in_the_vendors_shape():
     page = PAGE + "Total CHF 108.10\nRechnung   2024-0001\nKontakt 66285"
     assert decide(invoice(number="66285"), RECORDS, page)[1] == ["already_paid"]
-    # two numbers in the vendor's shape: the reading stays, a shape never refuses on its own
+    # two numbers in the vendor's shape: none is taken; the reading is at no invoice-number label: missing
     two = PAGE + "Total CHF 108.10\nProjekt 2024-0009   Projekt 2024-0010\nKontakt 66285"
-    assert decide(invoice(number="66285"), RECORDS, two) == ("pay", [])
+    assert decide(invoice(number="66285"), RECORDS, two) == ("not_pay", ["missing:number"])
 
 
 def test_a_postcode_is_never_taken_for_the_invoice_number():
@@ -198,6 +205,8 @@ def test_a_number_printed_only_after_a_customer_or_order_label_is_not_the_invoic
     # printed after an invoice label too, or under a merged header row: it stays
     assert decide(customer, RECORDS, page + "Kunden-Nr. 2024-0007\nRechnung 2024-0007")[0] == "pay"
     merged = page + "Rechnungsdatum   Kundennummer   04.12.2024   2024-0007"
+    assert decide(customer, RECORDS, merged)[1] == ["missing:number"]  # no invoice-number label at all
+    merged = page + "Rechnungs-Nr.   Kundennummer\n2024-0007   C74556"
     assert decide(customer, RECORDS, merged)[0] == "pay"
     # without the records (the prompts of panky.extract) the labels are not read
     assert invoice_number("2024-0007", page + "Kunden-Nr.: 2024-0007") == "2024-0007"
