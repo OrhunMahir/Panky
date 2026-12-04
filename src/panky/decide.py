@@ -206,6 +206,12 @@ class Checked:
     total: float | None  # None when missing, or when the page does not print it
     subtotal: float | None
     number: str | None = None  # checked by invoice_number()
+    # The two below serve the decision only. They are never written into the answer and never proposed
+    # to Apertus (extract.page_proposals reads subtotal and total), so the readings and the answer
+    # cache stay as they are.
+    rows_net: float | None = (
+        None  # the net the page's own VAT rows give, when it is not the subtotal
+    )
     net_as_total: bool = (
         False  # the total line is not printed and the model read the net as the total
     )
@@ -257,9 +263,13 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
         # amount printed at the end of a VAT line completes to the total
         vats = [small[-1] for small in vat_lines(page)[2]]
         nets = {a for a in printed if a < total and any(abs(total - a - v) <= 0.011 for v in vats)}
-        if not nets:
-            # no VAT line the checks recognise (a "Tax" label, a summary row merged with the total):
-            # the printed amount whose printed VAT at a Swiss rate printed on the page completes the total
+        subtotal = nets.pop() if len(nets) == 1 else subtotal
+    rows_net = None
+    if total is not None:
+        if subtotal is not None and abs(total - subtotal) < 0.005:
+            # still the total: no VAT line the checks recognise (a "Tax" label, a summary row merged
+            # with the total). The one printed amount whose printed VAT, at a Swiss rate printed on
+            # the page, completes the total
             rates = {float(r.replace(",", ".")) for r in SWISS_RATE.findall(page)}
             nets = {
                 a
@@ -268,12 +278,11 @@ def checked(x: InvoiceExtraction, text: str = "") -> Checked:
                 and any(abs(p - (total - a)) <= 0.011 for p in printed)
                 and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
             }
-        subtotal = nets.pop() if len(nets) == 1 else subtotal
-    if total is not None and (mixed := net_over_rates(total, page, printed)) is not None:
-        subtotal = mixed
-    # decision only: the scored total stays the model's reading (a total printed equal to the net is valid)
+            rows_net = nets.pop() if len(nets) == 1 else None
+        if (mixed := net_over_rates(total, page, printed)) is not None:
+            rows_net = mixed
     net_as_total = total is not None and net_read_as_total(total, page, printed)
-    return Checked(uid, iban, total, subtotal, number, net_as_total)
+    return Checked(uid, iban, total, subtotal, number, rows_net, net_as_total)
 
 
 def rate_rows(page: str, printed: list[float]) -> tuple[float, float, int] | None:
@@ -370,7 +379,8 @@ def _reasons(x: InvoiceExtraction, ident: Checked, rec: Records, text: str = "")
             reasons.append("iban_differs_from_records")
         if ident.number and (vendor["vendor_key"], number_key(ident.number)) in rec.paid:
             reasons.append("already_paid")
-    net, total = ident.subtotal, ident.total
+    net = ident.subtotal if ident.rows_net is None else ident.rows_net
+    total = ident.total
     in_band = net is None or total is None or net - 0.005 <= total <= net * VAT_BAND + 0.01
     if not in_band:
         reasons.append("vat_implausible")
