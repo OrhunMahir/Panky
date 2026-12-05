@@ -178,10 +178,14 @@ test is reported only as an aggregate count. Train with the three OCR readings: 
 extraction dev 0.9987, holdout 0.9977; damaged copies 0 false pays, 8 false refusals **[measured, 5 Dec,
 `orhun/general-gates`]**.
 
-**Honest gap:** the vision transcriptions exist for the test pages only (one paid GPU run), so the fourth reading
-has no labelled dev or holdout score. What protects it: it can only swap a code or amount whose check digits pass
-(or two dates when the base breaks the payment terms; that rule fires 10 times on the damaged copies between OCR
-readings and keeps the right dates 9 times, 0 right dates lost), and a pay still needs agreement between readings.
+**Honest gap:** the vision model transcribed the test pages and 200 dev pages only (paid GPU runs), so the fourth
+reading was measured on 100 clean dev invoices and 100 mildly degraded dev copies, not on the full dev, holdout or
+the damaged copies. On its own it reads the mild copies better (0.9830 against 0.9553 for the OCR readings combined)
+and clean pages slightly worse (0.9941 against 0.9996: it "corrects" printed typos). As used in C10–C12 it may only
+swap a code or amount whose check digits pass (mild copies: 5 fields fixed, 0 broken; clean dev: 1 fixed, 1 broken),
+or two dates when the base breaks the payment terms (between OCR readings that rule fires 10 times on the damaged
+copies and keeps the right dates 9 times, 0 right dates lost), and a pay still needs agreement between readings
+**[measured, report section 4.5]**.
 
 **Reproducibility (rule 7d).** `make reproduce-c12` rebuilds the submitted file byte for byte from the committed
 caches with the model server unreachable and no GPU (checked on the Mac and in a fresh cloud clone). Making the
@@ -231,6 +235,9 @@ refused until onboarded, by design.
   calls can be skipped, Apertus still checks the visible page.
 - **Learning from the clerk:** each correction becomes a labelled example; a fine-tuned 8B could take over most 70B
   questions and the whole stack would fit one GPU.
+- **Cascade (branch `orhun/c12-cascade`, in progress):** run the two small-OCR readings only where they could change
+  the answer (about 25–27% of invoices); the output stays byte-identical to C12 on train and test by construction.
+  That cuts the OCR cores for 1,000 per hour by about a third.
 - **Speed:** box reuse and one-detection OCR (section 3), concurrent Apertus calls, cache by document hash.
 - **Supplier onboarding:** a refusal for an unknown supplier opens a task (UID register check, IBAN confirmed by
   phone).
