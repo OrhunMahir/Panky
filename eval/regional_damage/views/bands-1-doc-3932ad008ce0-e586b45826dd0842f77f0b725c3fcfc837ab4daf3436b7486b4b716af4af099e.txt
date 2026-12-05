@@ -1,0 +1,64 @@
+[page 1 band 1]
+Studer Specialty Products AG   T0231028822
+StuderSpecialty Products   Kasemenstrasse 130   Eaccounts@studer-specialty-products.ch
+CH-6460 Altdorf UR   www.studer-specialty-products.ch
+BILLING PERIOD: 01.03.25-31.03.25   Elsínore Research AG
+ORDERED ON:   12.03.25   Austrasse 39
+DELIVERY NO.:   LS-132288   CH-4052 Basel
+Altdorf UR, 12.04.25
+Invoice
+INVOICE NO. 2025-0027· PAY BY 11.06.25
+
+[page 1 band 2]
+Altdorf UR, 12.04.25
+Invoice
+INVOICE NO. 2025-0027·PAY BY 11.06.25
+DearSirorMadam,
+Thank you for your order. We invoice you as follows:
+LINE   CODE   PRODUCT   PARTICULARS   QTY UNITS   RATE   FR.   VAT   AMOUNT FR.   NET
+1   STU-930   Gear oil CLP 220   25 litres   6.35 8.10%   158.75
+28.03.25·Deliveryno.LS-S40781
+2   STU-380   Medium-strength threadlocker, 50 ml   4   units   15.50 8.10%   62.-
+03.04.25·Delivery no.LS-806914
+NETTOTAL   220.75
+PLUSVAT 8.10%ON220.75   17.88
+AMOUNT DUE   238.63 Fr.
+
+[page 1 band 3]
+03.04.25·Deliveryno.LS-806914
+NETTOTAL   220.75
+PLUS VAT 8.10% ON 220.75   17.88
+AMOUNT DUE   238.63 Fr.
+StuderSpecialtyProductsAG-Kasemenstrasse130-6460AltdorfUR-T0231028822·Eaccounts@studer-specialty-products.ch·www.studer-specialty-products.ch·VAT NO.:
+CHE-891.847.193VAT·Placeofjurisdiction:AltdorfUR
+
+[page 2 band 1]
+
+
+[page 2 band 2]
+Receipt   Payment part   Account / Payable to
+Account / Payable to   CH76 3043 3743 5911 5059 5
+CH76 3043 3743 5911 5059 5   Studer Specialty Products AG
+
+[page 2 band 3]
+Receipt   Payment part   Account / Payable to
+CH76 3043 3743 5911 5059 5
+Account / Payable to
+CH76 3043 3743 5911 5059 5   Studer Specialty Products AG
+Studer Specialty Products AG   Kasernenstrasse 130
+CH-6460 Altdorf UR
+Kasernenstrasse 130
+CH-6460 Altdorf UR
+Reference
+Reference   46 33203 79116 34195 32444 38025
+46 33203 79116 34195 32444 38025
+Payable by   Additional information
+Elsinore Research AG   Invoice 2025-0027
+Austrasse 39
+CH-4052 Basel   Payable by
+Elsinore Research AG
+Austrasse 39
+CH-4052 Basel
+Currency Amount   Currency Amount
+CHF   238.63   CHF   238.63
+Acceptance point

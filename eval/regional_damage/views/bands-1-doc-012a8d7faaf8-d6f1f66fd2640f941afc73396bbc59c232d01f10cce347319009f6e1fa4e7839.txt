@@ -1,0 +1,87 @@
+[page 1 band 1]
+Bugnon Sàrl   Chein des Prés 117   E-mail info@bugnon.ch   Tél +41 (0)11 141 25 59
+Bugnon   Suisse   1920 Martigny   Site www.bugnon.ch
+Elsinore Research AG   Date de commande2025-06-03
+Austrasse 39
+4052 Basel
+Suisse
+N° TVA client: CHE-030.006.295
+Facture
+Facture n° 2025-0025· Date de facturation 2025-06-12
+Référence   Prestation   Qté   Prix unit.   Montant
+
+[page 1 band 2]
+Facture
+Facture n° 2025-0025· Date de facturation 2025-06-12
+Référence   Prestation   Qté   Prix unit.   Montant
+BUG-607   Pneu hiver 215/65 R16 C   25   145.00/pc   Fr. 3'625.00
+2025-06-01· Bon de livraison 7238789
+BUG-607   Pneu hiver 215/65 R16 C   120   145.00/pc   Fr.17'400.00
+2025-05-23·Bon de livraison 8069676
+BUG-607   Pneu hiver 215/65 R16 C   30   145.00/pc   Fr. 4'350.00
+2025-05-23- Bon de livraison 5075196
+BUG-956   Leasing véhicule utilitaire   12   560.00/mois   Fr. 6'720.00
+2025-05-28-Bon de livraison 9490554
+BUG-956   Leasing véhicule utilitaire   1   560.00/mois
+2025-05-24- Bon de livraison 2538519
+BUG-956   Leasing véhicule utilitaire   1   560.00/mois   Fr. 560.00
+2025-05-30- Bon de livraison 3229522
+BUG-956   Leasing véhicule utilitaire   1   560.00/mois   Fr.560.00
+2025-06-02· Bon de livraison 3746106
+BUG-956   Leasing véhicule utilitaire   560.00/mois   Fr. 1'120.00
+2025-05-28 · Bon de livraison 6816159
+
+[page 1 band 3]
+BUG-956   Leasing véhicule utilitaire   1   560.00/mois   Fr. 560.00
+2025-05-30- Bon de livraison 3229522
+BUG-956   Leasing véhicule utilitaire   1   560.00/mois   Fr.560.00
+2025-06-02· Bon de livraison 3746106
+BUG-956   Leasing véhicule utilitaire   560.00/mois   Fr. 1'120.00
+2025-05-28 · Bon de livraison 6816159
+BUG-956   Leasing véhicule utilitaire   1   560.00/mois   Fr. 560.00
+2025-05-25- Bon de livraison 1659055
+BUG-956   Leasing véhicule utilitaire   12   560.00/mois   Fr. 6'720.00
+2025-05-24- Bon de livraison 2892467
+BUG-956   Leasing véhiculo utilitaire   12   560.00/mois   Fr. 6'720.00
+2025-05-25- Bon de livraison 232319
+BUG-601   resel   20   2.35/1   Fr.47.00
+2025-05-25-Bode livraison 8750574
+Cnon Sárl   Tél +41 (0)11 141 25 59   IDE: CHE-626.912.325
+Chein des Prés 117   E-mail info@bugnon.ch
+1920 Martigny   Site www.bugnon.ch
+
+[page 2 band 1]
+1920 Martigny   Chein des Prés 117   Bugnon Sàrl   Meilleures salutations   Échéance: 2025-06-26   2025-05-26-Bon de livraison 4324756   BUG-354   Service selon prescríptions du   2025-06-03 ·Bon de livraison 9378695   BUG-354   Service selon prescriptions du   2025-05-28 -Bon delivraison 2886488   BUG-371   Main-d'œeuvre mécanicien   2025-05-31-Bon de livraison 5125068   BUG-371   Main-d'œeuvre mécanicien   2025-05-23- Bon de livraison 4533854   BUG-371   Main-d'dwvre mécanicien   2025-05-31-Bon delivraiso   9584308   BUG-371   Main-d'œeuvre mécanicien   2025-05-24   on de livraison 4408312   BUG-S71   Main-d'œeuvre mécanicien   2025-06-01-Bon de livraison 6319882   BUG-750   Huile moteur 5W-30   2025-05-30-Bon delivraison 8374267   BUG-750   Huile moteur 5W-30   2025-05-23·Bon delivraison 5387888   BUG-750   Huile moteur 5W-30   2025-06-03-Bon de livraison 5956999   BUG-750   Huile moteur 5W-30   2025-05-22-Bon delivraison 2349505   BUG-750   Huile moteur 5W-30   2025-05-31-Bon de livraison 1458279   BUG-601   Diesel   2025-06-03- Bon de livraison 2136580   BUG-601   Diesel   Référence   Prestation
+
+[page 2 band 2]
+6   lon prescríptions du constructeur   5   on prescriptions du constructeu   vre mécanicien   méca   icien   mécanicien   re mécanicien   re mécanicien   r 5W-30   r5W-30   5W-30   5W-30   5W-30
+Site www.bugnon.ch   E-mail info@bugnon.ch   Tél +41 (0)11 141 25 59
+Montant dû   TVA 8.1% sur 11'647.8   Total HT   06   0.75   20   2   2   ∞   3   1'000   20   1'000   1'500   2   0   2   Prix
+
+[page 2 band 3]
+ontant dû   A 8.1%6 sur 11'647.80   H   940.00/forf.   940.00 / forf.   0.75   120.00/hrs   é   120.00/ hrs   120.00 /hrs   2   8   120.00/hrs   3   120.00/hrs   00   16.50/1   16.50/1   16.50/1   16.50/1   00   16.50/1   2.35/1   00   2.35/1   Prix unit.
+IDE: CHE-626.912.325   Fr. 131'501.27   9'853.47   121'647.80   Fr. 940.00   Fr. 940.00   Fr. 90.00   Fr. 5'100.00   Fr. 240.00   Fr. 960.00   Fr. 3'840.00   Fr.16'500.00   Fr.330.00   Fr. 16'500.00   Fr. 1'980.00   Fr. 24'750.00   Fr. 488.80   Fr. 47.00   Montant
+
+[page 3 band 1]
+
+
+[page 3 band 2]
+Récépissé   Section paiement   Compte / Payule à
+CH73 3145 2380 4001 1663 5
+CH73 3145 2388 4001 1663 5   Compte / Payable à   Pugnon SAd   口   Bugnon Sàrl   Chein des Prés 117
+
+[page 3 band 3]
+Récépissé   Section paiement   Compte / Payaule à
+CH73 3145 2380 4001 1663 5
+Bugnon Sàrl   CH73 3145 2388 4001 1663 5   Chein des Prés 117   Compte / Payable à   CH-1920 Martigny   Chein des Prés 117   Bugnon Sàrl
+CH-1920 Martigny   Rétérence
+Référence   06 45841 34949 94510 78741 60924
+06 45841 34949 94510 78741 60924
+Payabie par   Informations supplémentaires
+Elsinore Research AG   Facture 2025-0025
+CH-4052 Basel   Austrasse 39   Payable par   Elsinore Research AG
+Austrasse 39
+CH-4052 Basel
+Monnaie   Montant   Monnaie Montant
+CHF   131 501.27   CHF   131 501.27
+Point de dépôt

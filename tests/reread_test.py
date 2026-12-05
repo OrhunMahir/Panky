@@ -131,6 +131,13 @@ def test_a_restored_accent_does_not_hide_a_printed_span():
     assert not reread.supported("subtotal", "CHF 100.01", evidence, second)
 
 
+def test_a_band_citation_must_match_the_named_band():
+    page = "[page 1 band 1]\nNet amount CHF 100.00\n\n[page 1 band 2]\nGST 8.10\n"
+    assert reread.supported("subtotal", "100.00", "Page 1 band 1: Net amount CHF 100.00", page)
+    assert not reread.supported("subtotal", "100.00", "Page 1 band 2: Net amount CHF 100.00", page)
+    assert not reread.supported("subtotal", "100.00", "Page 1 band 3: Net amount CHF 100.00", page)
+
+
 def test_the_net_read_as_the_total_does_not_pay_a_0_percent_invoice():
     page = HEAD + "Rechnung Nr. 2024-0002\nImponibile CHF 12735.00\nIVA 0%\n"
     answer = raw(subtotal="12735.00", total=None)
