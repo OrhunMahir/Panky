@@ -16,7 +16,7 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 | Technical report, full write-up | [technical_report.md](technical_report.md) |
 | Pitch deck (10 slides) | [Panky_Pitch.pdf](Panky_Pitch.pdf) |
 | Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
-| Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C10** (commit `a2f66f7`, public 0.98570); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
+| Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C11-OCR**, the same pipeline without any vision model (public 0.99792); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
 | The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
 | Answers for the judges: deployment, VRAM, latency, 1,000 documents an hour, cost | [docs/JUDGING_TECHNICAL.md](docs/JUDGING_TECHNICAL.md) (technical), [docs/JUDGING_STORY.md](docs/JUDGING_STORY.md) (the story) |
 
@@ -80,9 +80,9 @@ Apertus on the shared gateway is not bit-deterministic at temperature 0, so ever
 of the final runs is committed in `cache/`. With the model server unreachable and no GPU:
 
 ```shell
-make reproduce-c12                               # on main: rebuilds submissions/candidate_c12_test.csv byte for byte
-make reproduce-c11-ocr                           # the same without the vision model (public 0.99792)
-git checkout a2f66f7 && make reproduce-c10       # rebuilds submissions/candidate_c10_test.csv byte for byte
+make reproduce-c12                               # final 1, on main: rebuilds submissions/candidate_c12_test.csv byte for byte
+make reproduce-c11-ocr                           # final 2, on main: the same without the vision model (public 0.99792)
+git checkout a2f66f7 && make reproduce-c10       # an earlier candidate: submissions/candidate_c10_test.csv
 ```
 
 The vision transcriptions were made once with `src/panky/vlm_transcribe_job.py` (Qwen3-VL-32B-Instruct at a pinned

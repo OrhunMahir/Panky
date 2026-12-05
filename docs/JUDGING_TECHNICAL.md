@@ -242,11 +242,11 @@ refused until onboarded, by design.
 
 | Where | State |
 |---|---|
-| `technical_report.md` sections 4.5, 9, 10 | C12 text in PR 77, waiting for Julien's review |
-| `technical_report.md` header "Final submissions" | still C11 and C10; to change once C12 is selected on Kaggle (wording in PR 77) |
+| `technical_report.md` sections 4.5, 9, 10 | C12 text is in `main` |
+| `technical_report.md` header "Final submissions" | names the finals selected on Kaggle: C12 and C11-OCR (no vision model) |
 | `technical_report.md` section 2, sizing and speed | updated in this PR (vision model VRAM, single-document latency, pointer to this document) |
 | `technical_report.md` demo link | still `TODO link` |
-| `submissions/MANIFEST.md` | hedge row with its public score 0.99792 is on branch `orhun/hedge-manifest`, no PR yet |
+| `submissions/MANIFEST.md` | has the hedge row with its public score 0.99792 and the finals as selected on Kaggle |
 | `README.md` | template placeholder replaced in this PR |
 
 ## Sources
