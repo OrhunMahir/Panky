@@ -60,8 +60,9 @@ tampered invoices and all 24 attacks were refused. When a page cannot be read, P
 
 ## Can it run for real?
 
-- **Speed:** about half a minute per invoice from scratch; **1,000 invoices per hour** with one CPU server and two
-  GPUs (estimate from measured parts).
+- **Speed:** under a minute per invoice on a laptop, about 15–25 seconds on a GPU server; **1,000 invoices per
+  hour** with one server of two GPUs (estimate from measured parts). A single laptop handles about 110 per hour,
+  enough for a company with 80 invoices a day.
 - **Cost:** about one to two cents of compute per invoice, against about CHF 9 by hand.
 - **Lighter version:** without the vision model it needs one GPU less and still scores 0.99792. A small company
   can run the small Apertus model on a single office GPU or a nightly batch.
