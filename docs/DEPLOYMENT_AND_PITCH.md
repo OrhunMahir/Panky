@@ -3,6 +3,10 @@
 Written Fri 4 Dec 2026, evening, against `main` e0d980d. Answers the organisers' message ("How would your solution
 be used in practice? ... Can you sell your solution?") for both judging rounds.
 
+> **Superseded for the submitted pipeline (5 Dec):** the numbers below are for the single-reading pipeline of
+> 4 Dec. For C12 (three OCR readings + Qwen3-VL-32B transcription) see `docs/JUDGING_TECHNICAL.md` and
+> `docs/JUDGING_STORY.md`.
+
 Every number is tagged:
 - **[measured]**: from a saved run or log, with its source.
 - **[estimate]**: computed from measured parts or public data; the assumption is written next to it.

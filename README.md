@@ -18,12 +18,13 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 | Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
 | Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C10** (commit `a2f66f7`, public 0.98570); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
 | The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
+| Answers for the judges: deployment, VRAM, latency, 1,000 documents an hour, cost | [docs/JUDGING_TECHNICAL.md](docs/JUDGING_TECHNICAL.md) (technical), [docs/JUDGING_STORY.md](docs/JUDGING_STORY.md) (the story) |
 
 ## Results
 
 | | |
 | --- | --- |
-| Kaggle public (about 100 test invoices) | **1.00000** (C12) |
+| Kaggle public (about 100 test invoices) | **1.00000** (C12); 0.99792 with three OCR readings and no vision model |
 | Dev, 300 training invoices | 0 false pays, 0 false refusals |
 | Apertus 8B alone, one OCR reading, dev | all 300 decisions right, extraction 0.992 (one 24 GB GPU) |
 | Red team, 28 tampered invoices | all 24 attacks refused (injections, overprinted IBANs, fake QR codes) |
@@ -80,11 +81,12 @@ of the final runs is committed in `cache/`. With the model server unreachable an
 
 ```shell
 make reproduce-c12                               # on main: rebuilds submissions/candidate_c12_test.csv byte for byte
+make reproduce-c11-ocr                           # the same without the vision model (public 0.99792)
 git checkout a2f66f7 && make reproduce-c10       # rebuilds submissions/candidate_c10_test.csv byte for byte
 ```
 
 The vision transcriptions were made once with `src/panky/vlm_transcribe_job.py` (Qwen3-VL-32B-Instruct at a pinned
-revision, vLLM, one 80 GB GPU) and are read from `cache/ocr/`.
+revision, vLLM, bfloat16, on one H200; one 80 GB GPU is tight) and are read from `cache/ocr/`.
 
 ## How we follow the rules
 
