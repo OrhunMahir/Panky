@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from PIL import Image, ImageOps
 from words import t
 
 from panky import ocr
-from panky.decide import number_key, uid_key
+from panky.decide import VAT_RATES, number_key, uid_key
 from panky.run import with_timeout
 
 FOLDER = results.ROOT / "logs" / "new"
@@ -21,6 +22,8 @@ TRAIN = results.ROOT / "data" / "train"
 LARGEST = 20_000_000  # bytes
 MOST_PAGES = 10
 A4_HEIGHT = 11.69  # inches
+VAT_WORD = re.compile(r"\b(mwst|ust|umsatzsteuer|mehrwertsteuer|vat|tva|iva|btw)\b", re.IGNORECASE)
+PERCENTAGE = re.compile(r"(\d{1,2}(?:[.,]\d{1,2})?) ?%")
 
 
 class NotPossible(Exception):
@@ -91,6 +94,30 @@ def refuse_if_twice(result: dict, being_paid: list[dict]) -> None:
             result["disposition"] = "not_pay"
             result["reasons"] = [*result["reasons"], "already_here"]
             return
+
+
+def name_foreign_vat(result: dict, text: str) -> None:
+    """A vendor abroad that charges its own country's VAT did not get its sum wrong: say what it is.
+
+    A Swiss vendor with such a rate did, and so did a vendor abroad whose total its rate does not explain."""
+    x = result["extraction"]
+    net, total, iban = x["subtotal"], x["total"], x["payment"]["iban"] or ""
+    swiss = (
+        x["currency"] == "CHF"
+        or x["issuer"]["address"]["country"] in ("CH", "LI")
+        or iban.startswith(("CH", "LI"))
+        or (x["issuer"]["uid"] or "").upper().startswith("CHE")
+    )
+    if swiss or not net or not total or "vat_implausible" not in result["reasons"]:
+        return
+    lines = [line for line in text.splitlines() if VAT_WORD.search(line)]
+    printed = {float(p.replace(",", ".")) / 100 for line in lines for p in PERCENTAGE.findall(line)}
+    foreign = printed - {0, *VAT_RATES}
+    if foreign and net < total <= net * (1 + max(foreign)) + 0.05:
+        result["reasons"] = [
+            "vat_not_swiss" if reason == "vat_implausible" else reason
+            for reason in result["reasons"]
+        ]
 
 
 def remember(result: dict) -> None:

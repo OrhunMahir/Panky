@@ -19,6 +19,7 @@ PROBLEMS = {
     "missing:iban": "the IBAN is missing",
     "iban_checksum": "the IBAN isn’t valid",
     "vat_implausible": "the VAT doesn’t add up",
+    "vat_not_swiss": "the VAT rate isn’t a Swiss one",
     "vat": "the VAT doesn’t add up",
 }
 # Whoever sent one of these may be the fraudster, and must not learn what gave them away: no email.

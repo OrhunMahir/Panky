@@ -504,6 +504,7 @@ def read_new(name: str, language: str = "en") -> None:
     else:
         NEW["files"][name]["state"] = "failed"
         return
+    arrivals.name_foreign_vat(result, ocr.document_text(results.find_pdf(name)))
     with ARRIVING:  # one after the other, so that two scans of an invoice are not both paid
         others = [r for r in with_fields() if r["id"] != name and not r["id"].startswith("rt-")]
         arrivals.refuse_if_twice(result, [r for r in others if pile(r) in ("ready", "sent")])

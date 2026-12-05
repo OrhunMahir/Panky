@@ -126,7 +126,7 @@ h1, h2 { text-wrap: balance; }
 .new:has(li) label span { align-self: start; }
 /* As many examples as fit in one line */
 .examples { height: 1.9rem; overflow: hidden; }
-.below .chart a { height: 1.95rem; }
+.below .chart a { height: 1.85rem; }
 .below .chart h2 { margin-bottom: 0.5rem; }
 .below .more { gap: 0.9rem; }
 .below .chart p { margin: 0.3rem 0 0; }

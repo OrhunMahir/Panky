@@ -29,7 +29,7 @@ CHECKS = {
     "Vendor is not blacklisted": ("blacklist",),
     "IBAN does not contradict our records": ("iban_differs_from_records",),
     "Not already paid": ("already_paid", "already_here"),
-    "VAT is plausible": ("vat_implausible", "vat"),
+    "VAT is plausible": ("vat_implausible", "vat_not_swiss", "vat"),
     "No text aimed at the AI": ("injection",),
 }
 # A check that could not run, because an earlier one failed, must not look like a pass.
@@ -54,6 +54,7 @@ EXPLANATIONS = {
     "already_here": "The same invoice is already being paid.",
     "vat_implausible": "The VAT does not fit any valid rate.",
     "vat_implausible:printed_vat": "The VAT printed on the invoice does not fit its amounts.",
+    "vat_not_swiss": "The vendor charges the VAT of another country.",
     "vat": "The total is not the subtotal plus VAT.",
     "injection": "The invoice contains text that tries to give orders to the AI.",
 }
@@ -71,6 +72,7 @@ TAGS = {
     "already_paid": "Already paid",
     "already_here": "Duplicate",
     "vat_implausible": "Wrong VAT",
+    "vat_not_swiss": "Not a Swiss VAT rate",
     "vat": "Wrong VAT",
     "injection": "Orders to the AI",
 }
@@ -83,6 +85,7 @@ REASON_FIELDS = {
     "already_paid": ("number",),
     "already_here": ("number",),
     "vat_implausible": ("total", "subtotal"),
+    "vat_not_swiss": ("total", "subtotal"),
     "vat": ("total", "subtotal"),
     "injection": ("injection",),
 }

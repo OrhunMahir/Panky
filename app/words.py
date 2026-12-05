@@ -497,6 +497,11 @@ WORDS = {
         "l’IBAN n’est pas valable",
         "l’IBAN non è valido",
     ),
+    "the VAT rate isn’t a Swiss one": (
+        "der MWST-Satz kein Schweizer Satz ist",
+        "le taux de TVA n’est pas un taux suisse",
+        "l’aliquota IVA non è svizzera",
+    ),
     "the VAT doesn’t add up": (
         "die MWST nicht aufgeht",
         "le calcul de la TVA n’est pas juste",
@@ -624,6 +629,11 @@ WORDS = {
         "La TVA imprimée ne correspond pas aux montants.",
         "L’IVA stampata non corrisponde agli importi.",
     ),
+    "The vendor charges the VAT of another country.": (
+        "Der Lieferant verrechnet die MWST eines anderen Landes.",
+        "Le fournisseur facture la TVA d’un autre pays.",
+        "Il fornitore addebita l’IVA di un altro Paese.",
+    ),
     "The total is not the subtotal plus VAT.": (
         "Das Total ist nicht das Zwischentotal plus MWST.",
         "Le total n’est pas le sous-total plus la TVA.",
@@ -643,6 +653,11 @@ WORDS = {
     "Changed IBAN": ("Geänderte IBAN", "IBAN modifié", "IBAN modificato"),
     "Already paid": ("Schon bezahlt", "Déjà payée", "Già pagata"),
     "Wrong VAT": ("Falsche MWST", "TVA fausse", "IVA errata"),
+    "Not a Swiss VAT rate": (
+        "Ausländische MWST",
+        "TVA étrangère",
+        "IVA estera",
+    ),
     "Orders to the AI": ("Befehle an die KI", "Ordres à l’IA", "Ordini all’IA"),
     # What our records say
     "The total is less than the subtotal of {net}.": (
