@@ -287,7 +287,8 @@ SLIDES = [
 <h1 class="title"><span class="q">To pay,</span><br><span class="q2">or not to pay.</span></h1>
 <p class="tag">Panky reads every invoice and decides. <em>Apertus reads. Code decides. A person has the last word.</em></p>
 <div class="badge">Kaggle public <b>1.000</b></div>
-<p class="team">Team Panky · {team}</p>"""),
+<p class="team">Team Panky · {team}</p>
+<img class="paw" src="assets/panky_paw.png" alt="Panky logo: a bear's paw">"""),
     ("problem", """<h2>The clerk has left. The invoices haven't.</h2>
 <div class="cols3">
 <div><b class="big">600</b><span>invoices: 400 with the clerk's decision, 200 new</span></div>
@@ -347,7 +348,7 @@ Every wrong <b>pay</b> is money gone; every wrong <b>not pay</b> is a supplier o
 <li><b>Fine-tuned 8B</b>: the 70B's last fields on one small GPU</li>
 <li><b>ERP and bank file</b> (pain.001) in, payment run out</li>
 <li><b>New fraud patterns</b> from every refusal a clerk confirms</li></ul>
-<div class="end"><b>Panky</b><span>Apertus reads. Code decides.<br>A person has the last word.</span>
+<div class="end"><b>Panky<img src="assets/panky_paw.png" alt=""></b><span>Apertus reads. Code decides.<br>A person has the last word.</span>
 <small>{repo} · {team}</small>
 <div class="qr"><img src="assets/qr_repo.png" alt="QR code to the repository"><span>Code, every run,<br>demo video</span></div></div></div>"""),
 ]

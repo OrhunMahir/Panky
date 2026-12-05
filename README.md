@@ -1,3 +1,5 @@
+<img src="docs/deliverables/assets/panky_paw.png" alt="Panky logo: a bear's paw" height="84" align="right">
+
 # Panky: To pay, or not to pay
 
 **Team Panky** · Hack Apertus Basel, 4–5 Dec 2026 · challenge by Artificialy · Kaggle `hackapertus-artificialy`
