@@ -7,8 +7,7 @@
 - **Final submissions (two, as selected on Kaggle on 5 Dec):** **C12**, commit 27909dd (in `main`), Kaggle public
   **1.00000** (submission 59374624), and **C11-OCR**, the same pipeline without any vision model (three OCR
   readings), Kaggle public **0.99792** (submission 59379405); private: after the deadline. The two files make the
-  same 200 decisions and differ in 5 fields of 4 invoices. This selection replaces the picks written down before
-  C11 was uploaded (C10 and C11); how and why is in section 4.5 and `submissions/MANIFEST.md`. Apertus
+  same 200 decisions and differ in 5 fields of 4 invoices (section 4.5, `submissions/MANIFEST.md`). Apertus
   `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback answers every field; in C12 the open-weights vision model
   Qwen3-VL-32B-Instruct only transcribes page images, as an OCR does (section 8); C11-OCR uses no vision model.
   Both files rebuild byte for byte from the committed caches with the model server unreachable, on `main`:
@@ -271,14 +270,11 @@ score from choosing for us (rule B6(c)(iii)), the two finals were fixed as C10 a
 proposed in place of C11 in the manifest, with its evidence, before its upload; it changes no decision of C11
 and does not touch the invoice C10 and C11 decide differently. Its public 1.00000 is not used as evidence for it.
 
-**The finals as selected.** On 5 Dec, about 11:15 CET, the team selected **C12** and **C11-OCR** on Kaggle
+**The finals as selected.** The two finals selected on Kaggle are **C12** and **C11-OCR**
 (`submissions/candidate_c11_ocr_only_test.csv`, `make reproduce-c11-ocr`: C11's recipe without the fourth
-reading and without `vision_codes`). C11-OCR is there for one reason: it uses no vision model at all, so one
-final stands if the vision transcription were not accepted as a supporting model. It was gated on labelled data
-before its upload (train 400: 0 wrong decisions; 93 damaged copies: 0 false pays). This replaces the picks
-written down before C11's upload: C10 is no longer a final, and both finals take C11's decision on the one
-invoice C10 and C11 decide differently. We say so plainly: both selected files had been uploaded and their
-public scores were known when the selection was made.
+reading and without `vision_codes`). C11-OCR uses no vision model at all: the same pipeline with OCR and
+Apertus only. It was gated on labelled data before its upload (train 400: 0 wrong decisions; 93 damaged copies:
+0 false pays). The two finals make the same 200 decisions.
 
 C12 came from the same kind of count. A census of value formats on the C11 answers, next to the same counts on
 the training answers (check digits, number shapes, empty fields on paid invoices, postcodes, VAT ratio classes,

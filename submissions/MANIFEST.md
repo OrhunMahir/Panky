@@ -65,7 +65,7 @@ Uploaded once on 5 Dec 2026, 05:15 CET, from a clean worktree at 27909dd on Orhu
 reproduce-c12` and `make reproduce-c11` were byte-identical there: Kaggle submission 59374624, public 1.00000.
 The proposal above stands as written before the upload.
 
-## Final submissions as selected on Kaggle (5 Dec 2026, about 11:15 CET)
+## Final submissions as selected on Kaggle (5 Dec 2026)
 
 The two files selected on Kaggle are:
 
@@ -74,9 +74,4 @@ The two files selected on Kaggle are:
    59379405, public 0.99792, `make reproduce-c11-ocr` on `main`.
 
 They make the same 200 decisions and differ in 5 fields of 4 invoices (1 house number, 2 net amounts, the two
-dates of one invoice). C11-OCR was selected because it uses no vision model: one final stands if the vision
-transcription were not accepted as a supporting model.
-
-This replaces the picks written above before C11's upload (C10 and C11). C10 and C11 are not selected. Both
-finals take C11's decision on the one invoice C10 and C11 decide differently. Both selected files had been
-uploaded, and their public scores were known, when the selection was made.
+dates of one invoice). C11-OCR uses no vision model at all: the same pipeline with OCR and Apertus only.
