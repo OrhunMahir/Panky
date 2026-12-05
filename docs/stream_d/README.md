@@ -20,6 +20,7 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../B5_finance_review.md`](../B5_finance_review.md) | Finance review of the refusals, worked VAT arithmetic | done |
 | [`rd_reading_ideas.md`](rd_reading_ideas.md) | R&D: new reading ideas for unseen invoices (line-cited answers, layout coordinates, retrieved few-shot, vendor number shape), B7 case by case, measurement plan | new, Fri 20:00, nothing measured yet |
 | [`B10_reading_ideas.md`](B10_reading_ideas.md) | How to read better in a way that holds on the private half: ranked ideas, OCR ceiling on damaged copies, the 16 false refusals | new, Fri 20:05 |
+| [`forum_research.md`](forum_research.md) | Forum and practitioner research: arithmetic repair before a VAT refusal, customer-block guard, Swiss "place, date" line; S1 QR billing info ruled out (0 of 395) | new, Sat 02:00, nothing measured yet |
 | [`web_research_reading.md`](web_research_reading.md) | Web research: ranked ideas to cut reading errors on unseen invoices (OCR model, disagreement re-read, QR fallback) | new, Fri 19:30, nothing measured yet |
 | [`B11_vendor_shape_and_labels.md`](B11_vendor_shape_and_labels.md) | Tonight's plan, Batu: vendor number shape + forbidden labels in `decide.py`, measured offline | merged (PR #53), narrowed by #56/#61; re-measured Fri 23:10 |
 | [`B9_risk_report.md`](B9_risk_report.md) | Risk report on the final: number-shape rule measured, the two final picks, risk register | new, Fri 19:00 |
@@ -29,6 +30,13 @@ top of the **Updates for the team** log below, with the date, who it is for, and
 | [`../TEAM_PLAN.md`](../TEAM_PLAN.md) §8 | Our 7 questions to Artificialy on Discord | answered Fri 14:51: Q2 "printed fields", rest "infer from data" |
 
 ## Updates for the team (newest first)
+
+### Sat 5 Dec, 02:00 — forum research (for Orhun, Julien; no action needed unless you want to try #1)
+- Reddit is blocked from all our tools; HN, engineering blogs, DocILE write-ups and Swiss sources covered.
+- New and worth a try: arithmetic repair of one OCR look-alike digit before a VAT refusal, only with an independent
+  second source (targets 7 of 13 damaged-copy refusals); customer block (Austrasse 39, 4052 Basel) never the issuer;
+  Swiss "place, date" line as invoice-date anchor. Ruled out: Swico S1 QR billing info (0 of 395 payloads).
+- Details and rule risks: [`forum_research.md`](forum_research.md).
 
 ### Fri 4 Dec, 23:10 — B11 after the merge (for Julien, Orhun; no action needed)
 - PR #53 is in `main`, narrowed by #56 (vendor shape only at an invoice-number label) and #61 (rule 6a(i): an empty
