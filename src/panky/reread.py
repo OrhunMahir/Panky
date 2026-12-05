@@ -16,15 +16,17 @@ raw["_reread"] records the answers, so evaluation.replay decides the same way wi
 """
 
 import json
+import unicodedata
 from pathlib import Path
 
 from utils.models import InvoiceExtraction
 
 from . import guard, ocr
-from .checks import iban_valid, uid_valid
+from .checks import IBAN_LENGTHS, iban_valid, uid_valid
 from .decide import (
     INVOICE_NUMBER,
     Records,
+    at_invoice_label,
     checked,
     decide_all,
     denied_number,
@@ -33,7 +35,6 @@ from .decide import (
 )
 from .extract import (
     FIELDS,
-    IBAN_LENGTHS,
     NET_LABEL,
     amounts_on_page,
     flat,
@@ -94,7 +95,8 @@ def shaped(key: str, value: str) -> bool:
 
 
 def lines_of(text: str) -> list[str]:
-    return [flat(line) for line in text.splitlines() if flat(line)]
+    # The model can restore an accent that OCR dropped. Decompose it before flat strips marks.
+    return [line for raw in text.splitlines() if (line := flat(unicodedata.normalize("NFD", raw)))]
 
 
 def supported(key: str, value: str, evidence: str, second: str) -> bool:
@@ -115,7 +117,9 @@ def supported(key: str, value: str, evidence: str, second: str) -> bool:
         return False
     if key == "number":
         number = normalize_number(value) or ""
-        return number in printed_invoice_numbers(second) and not denied_number(number, second)
+        # the same test as the decision (decide.read_number): at an invoice-number label, by either helper
+        labelled = number in printed_invoice_numbers(second) or at_invoice_label(number, second)
+        return labelled and not denied_number(number, second)
     if key in ("subtotal", "total"):
         amount = parse_amount(value)
         if amount is None or amount not in amounts_on_page(second):
@@ -176,7 +180,9 @@ def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: li
         value, evidence = answer["value"], answer["evidence"]
         ok = supported(key, value or "", evidence or "", second)
         answers[key] = {"value": value, "evidence": evidence, "supported": ok}
-        if ok and differs(key, value, first_value(key, reading, text)):
+        # a number may be the one read before: it was set aside for standing at no invoice-number label, and
+        # supported() has just found it at one on this view. Any other field must differ from the first reading.
+        if ok and (key == "number" or differs(key, value, first_value(key, reading, text))):
             fields[key] = value
     return {"reasons": reasons, "text": second, "answers": answers, "fields": fields}
 
@@ -194,7 +200,8 @@ def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[
         return first
     if not decision[1] or not set(decision[1]) <= READING.keys():
         return first  # the current decision has a firm reason (a replay with newer rules): no second look
-    if not all(any(key in fields for key in READING[reason]) for reason in record.get("reasons", [])):
+    reasons_to_resolve = set(decision[1]) | set(record.get("reasons", []))
+    if not all(any(key in fields for key in READING.get(reason, ())) for reason in reasons_to_resolve):
         # every reason must be answered with a printed value: a VAT row split over two lines in the second
         # reading, or a UID the regex finds there while Apertus answered null, would otherwise drop a reason
         return first

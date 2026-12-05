@@ -7,6 +7,8 @@ Hack Apertus gateway; published weights `swiss-ai/Apertus-v1.5-70B` rev b212ebf8
 
 | Candidate | Kaggle submission | Public | SHA-256 | Producer | Answer cache | Reproducible from this repo |
 |---|---|---|---|---|---|---|
+| **Candidate C3** (branch `new-method`), `submissions/candidate_c3_test.csv` | 59364731 | **0.97397** | `7d21e8c408e65855ecf07ab5bf2cd558cc3b5654be6708d32212dfa59affa6cd` | branch `new-method` 496b14d: medium-OCR run (`PANKY_READER=m2`) + small-OCR run (`PANKY_READER=2`) combined by `panky.second_opinion`; 70B + 8B fallback | `cache/llm/` (703 answers both runs read), `cache/ocr/` (readers m2 and 2 for all 416 test pages, 231 second-look views), `cache/qr/` | yes: `make reproduce-c3`, byte-identical on a fresh clone of 496b14d with the model server unreachable, 0 model calls, 0 OCR pages computed |
+| Candidate c7 combined (branch `orhun/c7-combined`), `submissions/candidate_c7_combined_test.csv` (uploaded as `candidate.csv`, the same bytes) | 59369286 | **0.98479** | `0e0a81048d8321e99314fa0454209fcf429539de51011229d3aa265296cabc12` | branch `orhun/c7-combined`: C3's two runs with the code of `c7` and PR 67, plus a third small-OCR run with rows along the tilt (`PANKY_READER=2 PANKY_ROWS=level`), combined by `panky.second_opinion`; 70B + 8B fallback. Against C3: 1 of 200 decisions and 1 date differ | `cache/llm/`, `cache/ocr/` (readers m2, 2 and 2 with `:level1`, second-look views), `cache/qr/` | yes: `make reproduce-c7c`, byte-identical in a cloud clone with the model server unreachable |
 | **Final (PR #42)**, `submissions/final_test_ocr2.csv` | 59354584 | **0.95990** | `7a186cf62ee567007ef0a8ad55f4087132bb8b8cd0df9c7a625b9094e32e0be5` | `main` ff35e5a (code 8a03719) | `cache/llm/` (845 answers) and `cache/ocr/` (reader 2) | yes: byte-identical on a fresh clone of ff35e5a with the model server unreachable, 0 model calls |
 | Previous final, `submissions/final_test_526d15f.csv` | 59352434 | 0.94729 | `7e321a1442868b87e67a8b1f9859dde304ae59504b517f4380767366169f9ca7` | `main` 132d120 (code 526d15f); also reproduced by `main` 14ee784 (+ #39, #40) | `cache/llm/` (825 answers at 132d120, 848 at 14ee784) | yes: byte-identical on a fresh clone of 132d120 and of 14ee784 with the model server unreachable, 0 model calls |
 | Hedge A, `submissions/final_hedge_a_test_3da2728.csv` (on branch `julien/final-hedge-a`) | 59351589 | 0.90694 | `412a50a3dd3d1cfb2009befcd3bc7becdc0f4d4bf8c9e80a58de0f4c7e89e267` | branch `julien/final-hedge-a` 3da2728 | `cache/llm/` of `main` | yes: byte-identical offline, 0 model calls |
@@ -15,3 +17,16 @@ Hack Apertus gateway; published weights `swiss-ai/Apertus-v1.5-70B` rev b212ebf8
 | v10, `submission_v10_70b.csv` | 59348135 | 0.94656 | `d4afe5126f7931c2c750fa30e0cfb91f1b5534c303f4dd5292dfd3be9d98223a` | replay with decide v10 (5092cee) | not committed | no |
 
 The previous final file makes the same 200 decisions as the v10 upload; the PR #42 file differs from it in 2 decisions and 6 extractions. Note: `main` at ff35e5a reproduces only the PR #42 file (its OCR text changed); the previous final is reproduced by `main` 132d120. Mark the two picks here once they are chosen on Kaggle.
+
+
+### Candidate C3: gates (filled in as they are measured)
+
+| Set | main 9db567c (small OCR) | C3 pipeline |
+|---|---|---|
+| Dev 300 | 0.9986, 0 wrong decisions | small-OCR run alone with C3's code: 0.9996, 0 wrong decisions; **full C3 pipeline (both readers): pending** |
+| Holdout 100 | | small-OCR run alone: 0 decisions changed vs main (no labels used); **full C3 pipeline: pending, scored once** |
+| Damaged copies of dev (100) | 0.7624, 15 false refusals, 0 false pays | 0.8253, 11 false refusals, 0 false pays (both readers + second opinion, with the review fixes of `93dda5b`) |
+| Kaggle public | 0.95990 | 0.97397 |
+
+The second-opinion fixes after C3 (`93dda5b`: only the second look's reading reasons can be overruled; a VAT reason
+only by a reading with both amounts) leave the C3 test file byte-identical.

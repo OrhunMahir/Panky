@@ -42,6 +42,14 @@ def test_an_answer_counts_only_with_its_span_in_the_second_reading():
     assert reread.supported("total", "108.10", "Total CHF 108.10", CLEAN)
 
 
+def test_a_valid_greek_iban_with_a_printed_span_passes_the_second_reading():
+    iban = "GR16 0110 1250 0000 0001 2300 695"
+    evidence = f"IBAN: {iban}"
+    second = CLEAN + evidence + "\n"
+    assert reread.supported("iban", iban, evidence, second)
+    assert not reread.supported("iban", iban[:-1] + "6", evidence, second)
+
+
 def test_a_number_found_in_the_second_reading_pays():
     answer = raw(number=None)
     reading, decision = first(answer, HEAD + "Total CHF 108.10\n")
@@ -116,6 +124,13 @@ def test_an_amount_must_be_printed_in_the_second_reading():
     assert not reread.supported("total", "12 735.00", "Imponibile 12 735.00", HEAD + "Imponibile 12 735.00\n")
 
 
+def test_a_restored_accent_does_not_hide_a_printed_span():
+    second = "Steuerbetrage   Total exkl. MWST   CHF 100.00\n"
+    evidence = "Steuerbeträge   Total exkl. MWST   CHF 100.00"
+    assert reread.supported("subtotal", "CHF 100.00", evidence, second)
+    assert not reread.supported("subtotal", "CHF 100.01", evidence, second)
+
+
 def test_the_net_read_as_the_total_does_not_pay_a_0_percent_invoice():
     page = HEAD + "Rechnung Nr. 2024-0002\nImponibile CHF 12735.00\nIVA 0%\n"
     answer = raw(subtotal="12735.00", total=None)
@@ -149,6 +164,19 @@ def test_a_recorded_second_look_is_not_applied_over_a_firm_reason():
     answer["_reread"] = {"reasons": ["missing:number"], "text": CLEAN, "fields": {"number": "2024-0002"}}
     firm = ("not_pay", ["missing:number", "already_paid"])
     assert reread.redecided(answer, reading, HEAD, firm, RECORDS)[2] == firm
+
+
+def test_a_saved_second_look_must_answer_new_reading_reasons_on_replay():
+    answer = raw(number=None, iban=None)
+    page = HEAD.split("\n")[0] + "\nTotal CHF 108.10\n"
+    reading, decision = first(answer, page)
+    assert set(decision[1]) == {"missing:number", "missing:iban"}
+    answer["_reread"] = {
+        "reasons": ["missing:number"],
+        "text": CLEAN,
+        "fields": {"number": "2024-0002"},
+    }
+    assert reread.redecided(answer, reading, page, decision, RECORDS)[2] == decision
 
 
 def test_a_malformed_answer_is_asked_once_more_then_counts_as_none(monkeypatch):
