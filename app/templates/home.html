@@ -1,45 +1,57 @@
 {% extends "base.html" %}
-{% from "icons.html" import picker %}
-{% block title %}{{ t("Invoices to Elsinore Research AG") }}{% endblock %}
+{% from "icons.html" import icon, picker %}
+{% block title %}Panky{% endblock %}
+{% block side %}{% endblock %}
 {% block body %}
 <header class="band">
-  <h1 class="title">{{ t("Invoices to Elsinore Research AG") }}</h1>
-  <a class="to-history" href="/mistakes" target="mistakes">{{ t("Our mistakes") }}</a>
-  <a class="to-history" href="/history">{{ t("History") }}</a>
+  <p class="title">Panky</p>
   <form action="/invoices" role="search">
     <input type="search" name="find" required placeholder="{{ t('Find a vendor or invoice number') }}" aria-label="{{ t('Find a vendor or invoice number') }}" autocomplete="off">
     <div class="found" tabindex="-1"></div>
   </form>
   {{ picker(languages, language(), t('Language')) }}
 </header>
-<div class="top">
-<section class="ask">
-  <form data-thinking="{{ t('Apertus is thinking…') }}" data-failed="{{ t('That did not work. Please try again.') }}">
-    <input name="question" required maxlength="300" autocomplete="off" aria-label="{{ t('Ask Apertus about the invoices') }}" placeholder="{{ t('Ask Apertus: who changed their IBAN?') }}">
-    <button>{{ t("Ask") }}</button>
-  </form>
-</section>
-<section class="new" data-failed="{{ t('That did not work. Please try again.') }}">
-  <label><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png"><strong>{{ t("Drop new invoices here") }}</strong> <span>{{ t("or choose files") }}</span><small>{{ t("PDF, JPG or PNG") }}</small></label>
-  <div class="progress" hidden><progress></progress><span role="status"></span></div>
-  <ul></ul>
-</section>
-<section class="answer" aria-live="polite" hidden></section>
-</div>
-<main class="home" data-live>
-  {% if role() == "accountant" and (asked or to_approve) %}
-  <div class="for-you">
-    {% if asked %}<a href="/invoices?show=asked">{{ t("Questions for you: {count}", count=asked) }}</a>{% endif %}
-    {% if to_approve %}<a href="/payments">{{ t("Bank files to approve: {count}", count=to_approve) }}</a>{% endif %}
+<main class="stand" data-live>
+  <div class="head">
+    <h1>{{ t("Where the invoices stand") }}</h1>
+    {% if role() == "accountant" and (asked or to_approve) %}
+    <div class="for-you">
+      {% if asked %}<a href="/invoices?show=asked">{{ t("Questions for you: {count}", count=asked) }}</a>{% endif %}
+      {% if to_approve %}<a href="/payments">{{ t("Bank files to approve: {count}", count=to_approve) }}</a>{% endif %}
+    </div>
+    {% endif %}
   </div>
-  {% endif %}
-  <section>
-    <a class="door stopped" href="/invoices?show=stopped"><strong>{{ t('{count} invoices not paid', count=stopped) }}</strong><span>{{ stopped_sum }}</span></a>
-    {% if unsure %}<a class="next-door unsure" href="/invoices?show=unsure">{{ t('{count} not sure, please check', count=unsure) }}</a>{% endif %}
-    {% if asked and role() == "worker" %}<a class="done" href="/invoices?show=asked">{{ t("{count} with the accountant", count=asked) }}</a>{% endif %}
-    {% if done %}<a class="done" href="/invoices?show=done">{{ t("{count} checked", count=done) }}</a>{% endif %}
+  <div class="bar">
+    {% for pile in piles() %}
+    <section class="{{ pile.show }}" style="flex-grow: {{ pile.count }}">
+      <a class="part" href="/invoices?show={{ pile.show }}">{{ icon(pile.show) }}<b>{{ pile.count }}</b><span>{{ pile.name }}</span></a>
+      <p>{{ pile.sums }}</p>
+      {% if pile.show == "ready" %}
+      <a class="go" href="/payments">{{ icon("bank") }}{{ t("Bank files") }}</a>
+      {% if sent %}<a class="also" href="/invoices?show=sent">{{ t("{count} in a bank file", count=sent) }}</a>{% endif %}
+      {% elif pile.show == "unsure" %}
+      {% if asked and role() == "worker" %}<a class="also" href="/invoices?show=asked">{{ t("{count} with the accountant", count=asked) }}</a>{% endif %}
+      {% elif done %}
+      <a class="also" href="/invoices?show=done">{{ t("{count} checked", count=done) }}</a>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</main>
+<div class="below">
+  <div>
+    <section class="ask">
+      <form data-thinking="{{ t('Apertus is thinking…') }}" data-failed="{{ t('That did not work. Please try again.') }}">
+        <input name="question" required maxlength="300" autocomplete="off" aria-label="{{ t('Ask Apertus about the invoices') }}" placeholder="{{ t('Ask Apertus about the invoices') }}">
+        <button>{{ t("Ask") }}</button>
+      </form>
+      <div class="examples">
+        {% for example in (t("Who changed their IBAN?"), t("Which invoices are overdue?"), t("Which invoices are from blacklisted vendors?")) %}<button type="button">{{ example }}</button>{% endfor %}
+      </div>
+    </section>
+    <section class="answer" aria-live="polite" hidden></section>
     <div class="chart">
-      <h2>{{ t('Why, and how much money it was') }}</h2>
+      <h2>{{ t("Why they were stopped") }}</h2>
       <ul>
         {% for reason in reasons %}
         <li><a href="/invoices?{{ {'show': 'stopped', 'why': reason.tag} | urlencode }}">
@@ -51,23 +63,31 @@
       </ul>
       <p>{{ t('In CHF, with 1 euro as {rate}. An invoice with two reasons counts in both.', rate=rate) }}</p>
     </div>
-  </section>
-  <section>
-    <a class="door ready" href="/invoices?show=ready"><strong>{{ t('{count} ready to pay', count=ready) }}</strong><span>{{ ready_sum }}</span></a>
-    <a class="next-door pay" href="/payments">{{ t("Pay them with one bank file") if ready and role() == "worker" else t("Bank files") }}</a>
+  </div>
+  <div>
+    <section class="new" data-failed="{{ t('That did not work. Please try again.') }}">
+      <label><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png">{{ icon("add") }}<strong>{{ t("Drop new invoices here") }}</strong> <span>{{ t("or choose files") }}</span></label>
+      <div class="progress" hidden><progress></progress><span role="status"></span></div>
+      <ul>{% for row in new %}<li class="{{ row.pile }}">{% if row.href %}<a href="{{ row.href }}">{{ row.vendor }}</a>{% else %}{{ row.file }}{% endif %}<b>{{ row.verdict }}</b></li>{% endfor %}</ul>
+    </section>
+  </div>
+  <div>
     {% if saved %}<p class="saved"><strong>{{ t("About {hours} hours of work saved", hours=saved.hours) }}</strong> {{ t("CHF {francs}. By hand, an invoice takes 9 minutes; here, 2.", francs=saved.francs | short_whole) }}</p>{% endif %}
-    {% if sent %}<a class="done" href="/invoices?show=sent">{{ t('{count} in a bank file', count=sent) }}</a>{% endif %}
-    <div class="largest">
-      <h2>{{ t('The largest payments') }}</h2>
+    <nav class="more">
+      <a class="go" href="/trick">{{ icon("trick") }}{{ t("Try to trick it") }}</a>
+      <a class="go" href="/mistakes" target="mistakes">{{ icon("mistakes") }}{{ t("Our mistakes") }}</a>
+    </nav>
+    <details class="help">
+      <summary>{{ t("How it works") }}</summary>
       <ol>
-        {% for r in largest %}
-        <li><a href="/invoices?show=ready#{{ r.id }}"><span>{{ r.extraction.issuer.name }}</span><span>{{ r.extraction.currency }} {{ r.extraction.total | money }}</span></a></li>
-        {% endfor %}
+        <li>{{ t("Apertus reads each invoice.") }}</li>
+        <li>{{ t("We compare it with your records: vendor, IBAN, VAT and past payments.") }}</li>
+        <li>{{ t("You have the last word. Nothing is paid before you approve it.") }}</li>
       </ol>
-    </div>
-  </section>
-  <a class="dare" href="/trick"><strong>{{ t('Try to trick it') }}</strong><span>{{ t('Write an order to the AI on an invoice, or swap the bank account, and see if it pays.') }}</span></a>
-</main>
+      <p>{{ t("In a list, the arrow keys open the next invoice.") }}</p>
+    </details>
+  </div>
+</div>
 <script src="/static/home.js?v={{ started }}"></script>
 <script src="/static/new.js?v={{ started }}"></script>
 <script type="module" src="/static/ask.js?v={{ started }}"></script>

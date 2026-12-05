@@ -7,12 +7,15 @@ const [previous, next] = ["previous", "next"].map((id) => document.getElementByI
 let current = -1;
 let opened = ""; // the invoice in the preview
 let searches = 0;
-let soonShown;
+let soonShown, soonLoaded;
+const sheets = new Map(); // the invoices loaded so far: the chosen one, and hidden ones around it
 
 function select(place) {
   const row = rows[place];
   rows[current]?.removeAttribute("aria-current");
   row.setAttribute("aria-current", "true");
+  // The browser outlines the row that was clicked: the arrow keys take that along.
+  if (document.activeElement.matches(".rows a")) row.focus({ preventScroll: true });
   row.scrollIntoView({ block: "nearest" });
   current = place;
   document.getElementById("place").textContent = `${place + 1} / ${rows.length}`;
@@ -21,26 +24,57 @@ function select(place) {
   history.replaceState(null, "", `#${row.id}`);
 }
 
+function load(row) {
+  if (sheets.has(row.id)) return;
+  const sheet = document.createElement("iframe");
+  sheet.title = preview.dataset.title;
+  sheet.src = `${row.href}?pane`;
+  preview.append(sheet);
+  sheets.set(row.id, sheet);
+}
+
+function drop(id) {
+  sheets.get(id)?.remove();
+  sheets.delete(id);
+}
+
+// Every invoice has its own frame, so that one that loads late can't appear in the place of another.
 function show(place) {
   const row = rows[place];
   if (!row) return;
   clearTimeout(soonShown);
+  clearTimeout(soonLoaded);
+  const inside = document.activeElement.matches(".preview iframe");
   select(place);
   opened = row.id;
-  // replace() keeps every invoice looked at out of the browser's history: Back leaves the list.
-  preview.contentWindow.location.replace(`${row.href}?pane`);
-  // The server starts to draw an invoice when it is asked for it: the next two are ready in time.
-  for (const soon of rows.slice(place + 1, place + 3)) fetch(`${soon.href}?pane`, { priority: "low" });
+  load(row);
+  for (const [id, sheet] of sheets) sheet.classList.toggle("open", id === opened);
+  // Who pressed the key inside the invoice can go on there, once there is something to press it in.
+  if (inside && sheets.get(opened).contentDocument?.querySelector(".pages")) sheets.get(opened).focus();
+  // The next ones are loaded before they are asked for, but not those that are only passed by.
+  const near = [...rows.slice(place, place + 5), ...rows.slice(Math.max(0, place - 2), place)];
+  soonLoaded = setTimeout(() => {
+    for (const id of [...sheets.keys()]) if (!near.some((other) => other.id === id)) drop(id);
+    near.forEach(load);
+  }, 80);
 }
 
 // Also called from inside the invoice, when an arrow key is pressed there.
-window.step = (by) => show(current + by);
+window.step = (by) => {
+  document.body.classList.add("keys"); // the row under the resting mouse must not look chosen
+  show(current + by);
+};
+document.addEventListener("pointermove", () => document.body.classList.remove("keys"));
 
-// Called from inside the invoice once the worker has decided on it: load the list again without it.
-window.decided = () => {
-  const after = rows[current + 1] ?? rows[current - 1];
-  history.replaceState(null, "", after ? `#${after.id}` : location.pathname + location.search);
-  location.reload();
+// Called from inside the invoice once the worker has decided on it: it leaves the list, and the next one opens.
+window.decided = async () => {
+  const after = (rows[current + 1] ?? rows[current - 1])?.id;
+  const before = opened;
+  opened = "";
+  await updateList();
+  clearTimeout(soonShown);
+  drop(before); // it would still ask for a decision
+  show(Math.max(0, rows.findIndex((row) => row.id === after)));
 };
 
 document.querySelector(".list").addEventListener("click", (event) => {
@@ -58,7 +92,10 @@ if (filter) window.updateList = async (typed = false) => {
   const answer = await fetch(address).catch(() => null);
   const page = answer?.ok && (await answer.text());
   if (!page || search !== searches) return; // another letter was typed since
-  const found = new DOMParser().parseFromString(page, "text/html").querySelector(".filter");
+  const all = new DOMParser().parseFromString(page, "text/html");
+  const found = all.querySelector(".filter");
+  moveBar(all);
+  if (filter.why && found.why) filter.why.innerHTML = found.why.innerHTML; // the numbers changed
   while (filter.nextSibling) filter.nextSibling.remove();
   while (found.nextSibling) filter.parentNode.append(found.nextSibling);
   rows = findRows();
@@ -75,7 +112,7 @@ if (filter) window.updateList = async (typed = false) => {
   if (rows.length) soonShown = setTimeout(show, 400, 0);
   else {
     opened = "";
-    preview.contentWindow.location.replace("about:blank");
+    [...sheets.keys()].forEach(drop);
   }
 };
 filter?.addEventListener("input", (event) => event.target.name === "find" && updateList(true));

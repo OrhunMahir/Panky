@@ -16,6 +16,7 @@ from utils.models import InvoiceExtraction
 
 ANSWERS = results.ROOT / "data" / "train.csv"
 RUNS = results.ROOT / "eval" / "runs.csv"
+MANIFEST = results.ROOT / "submissions" / "MANIFEST.md"
 # Scored field -> its name on the site, and what to highlight on the invoice.
 FIELDS = {
     "payment.iban": ("IBAN", "iban"),
@@ -45,6 +46,11 @@ def kaggle_scores() -> list[float]:
                 score = float(row["kaggle_public"] or 0)
                 if score > max(best, default=0):
                     best.append(score)
+    # The newest uploads are only in the manifest: name, submission, score, ...
+    if MANIFEST.exists():
+        uploads = [line.split("|") for line in MANIFEST.read_text(encoding="utf-8").splitlines()]
+        scores = {float(u[3].strip(" *")) for u in uploads if len(u) > 4 and u[2].strip().isdigit()}
+        best += sorted(score for score in scores if score > max(best, default=0))
     return best
 
 

@@ -2,6 +2,7 @@
 {% from "icons.html" import back, picker %}
 {% set verdict = t("Wrong decision") if decided_wrong else t("Right decision, but misread") %}
 {% block title %}{{ verdict }}{% endblock %}
+{% block side %}{% endblock %}
 {% block body %}
 {% if not pane %}
 <header class="band stays">

@@ -12,7 +12,7 @@
   </nav>
   {{ picker(languages, language(), t('Language')) }}
 </header>
-<main class="split">
+<main class="split {{ show }}">
   <div class="list">
     <form class="filter" role="search">
       <input type="hidden" name="show" value="{{ show }}">
@@ -37,7 +37,7 @@
     </ol>
     {% if not invoices %}<p class="empty">{{ t("No invoice here.") }}{% if why or find %} <a href="/invoices?show={{ show }}">{{ t("Show all") }}</a>{% endif %}</p>{% endif %}
   </div>
-  <iframe class="preview" title="{{ t('The selected invoice') }}"></iframe>
+  <div class="preview" data-title="{{ t('The selected invoice') }}"></div>
 </main>
 <script src="/static/review.js?v={{ started }}"></script>
 {% endblock %}

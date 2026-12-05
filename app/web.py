@@ -5,18 +5,21 @@
 It shows saved results (logs/*_detail.jsonl, or the recorded invoices), so it needs no API key.
 """
 
-import ctypes
 import io
 import json
 import os
 import sys
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from datetime import date, datetime
 from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 import arrivals
 import ask
@@ -30,7 +33,7 @@ import translate
 import tricks
 import uvicorn
 import words
-from boxes import page_boxes
+from boxes import full_speed, page_boxes, start_reader
 from PIL import Image
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -64,7 +67,16 @@ templates.env.globals["started"] = int(datetime.now().timestamp())
 templates.env.tests["paid"] = lambda result: is_paid(result)
 RESULTS = results.load_results()
 ARTISTS = ThreadPoolExecutor(3)  # they draw the translated pages
-READERS = ThreadPoolExecutor(6)  # they read the new invoices
+DRAWN = results.ROOT / "cache" / "pages"  # the pages that were drawn already
+# What decides how a translated page looks: when it changes, the pages are drawn again.
+ARTISTS_RULES = [
+    sha256(file.read_bytes()).hexdigest()
+    for file in (HERE / "repaint.py", HERE / "translate.py", translate.FILE)
+]
+READERS = ThreadPoolExecutor(6)  # they see to the new invoices
+PAGES: dict[
+    str, ProcessPoolExecutor
+] = {}  # the processes that read their pages, while the site goes on
 ARRIVING = Lock()
 NEW: dict = {"batch": "", "files": {}}  # the invoices that were dropped last, by id
 WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
@@ -106,7 +118,7 @@ def amount(result: dict) -> float:
 
 
 def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
-    """One pile of invoices, or all of them, largest amount first. Attack tests are left out."""
+    """One pile of invoices, or all of them: what was just dropped, then the largest amounts. Attack tests are left out."""
     chosen = [r for r in list(RESULTS.values()) if not r["id"].startswith("rt-")]
     if show == "done":
         chosen = [r for r in chosen if r["id"] in DECISIONS and pile(r) != "asked"]
@@ -116,7 +128,7 @@ def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
         chosen = [r for r in chosen if why in results.tags(r["reasons"])]
     if find:
         chosen = [r for r in chosen if find.lower() in search_text(r) or find == r["id"]]
-    return sorted(chosen, key=amount, reverse=True)
+    return sorted(chosen, key=lambda r: (r.get("arrived", 0), amount(r)), reverse=True)
 
 
 def search_text(result: dict) -> str:
@@ -127,11 +139,21 @@ def search_text(result: dict) -> str:
 def sums(chosen: list[dict]) -> str:
     totals: Counter = Counter()
     for result in chosen:
-        if amount(result):
-            totals[result["extraction"]["currency"] or "?"] += amount(result)
+        if amount(result) and result["extraction"]["currency"]:
+            totals[result["extraction"]["currency"]] += amount(result)
     return f" {t('and')} ".join(
         f"{currency} {results.money(total, 0)}" for currency, total in sorted(totals.items())
     )
+
+
+def piles() -> list[dict]:
+    """The three parts of the bar: what is ready to pay, what to check and what is not paid."""
+    names = {"ready": t("Ready to pay"), "unsure": t("To check"), "stopped": t("Not paid")}
+    chosen = {show: invoices(show) for show in names}
+    return [
+        {"show": show, "name": names[show], "count": len(found), "sums": sums(found)}
+        for show, found in chosen.items()
+    ]
 
 
 def stopped_by_reason(stopped: list[dict]) -> list[dict]:
@@ -164,21 +186,15 @@ def time_saved(paid: list[dict]) -> dict | None:
 
 
 def home(request: Request) -> Response:
-    stopped, unsure, ready = invoices("stopped"), invoices("unsure"), invoices("ready")
     context = {
-        "stopped": len(stopped),
-        "stopped_sum": sums(stopped),
-        "unsure": len(unsure),
         "sent": len(invoices("sent")),
-        "reasons": stopped_by_reason(stopped),
+        "reasons": stopped_by_reason(invoices("stopped")),
         "rate": results.EUR_IN_CHF,
         "done": len(invoices("done")),
         "asked": len(invoices("asked")),
         "to_approve": sum(not file.get("approved") for file in payments.made()),
-        "ready": len(ready),
-        "ready_sum": sums(ready),
-        "largest": ready[:8],
-        "saved": time_saved(ready + invoices("sent")),
+        "saved": time_saved(invoices("ready") + invoices("sent")),
+        "new": [row for row in reversed(new_rows()) if row["state"] != "waiting"],
     }
     return templates.TemplateResponse(request, "home.html", context)
 
@@ -220,9 +236,9 @@ def invoice(request: Request) -> Response:
     original = translate.invoice_language(pages)
     mine = words.current.get()
     translated = mine if f"{original}-{mine}" in translate.translations() else ""
-    if translated:  # drawn from now on, also when the browser only asks for the next invoice early
-        for page in range(len(pages)):
-            drawing(result["id"], page, mine)
+    # Drawn from now on, also when the browser only asks for the next invoice early.
+    drawn = [drawing(result["id"], page, mine) for page in range(len(pages)) if translated]
+    late = bool(wait(drawn, timeout=1).not_done)  # shown as printed until it is ready
     ids = [r["id"] for r in invoices(show)]
     place = ids.index(result["id"]) if result["id"] in ids else -1
     x = result.get("extraction")
@@ -249,6 +265,7 @@ def invoice(request: Request) -> Response:
             "unsure": waits == "unsure",
             "original": t(words.NAMES.get(original, "")),
             "translated": translated,
+            "late": late,
             "emails": drafts.emails(result, original) if x and open_to_all and not pay else [],
             "reasons": reasons,
             "checks": results.check_rows(result["reasons"]),
@@ -454,31 +471,55 @@ def take(content: bytes, file: str, batch: str) -> None:
         state = "problem" if problem else "done" if name in SENT else "waiting"
         NEW["files"][name] = {"file": file, "state": state, "problem": problem}
     if state == "waiting":
-        READERS.submit(read_new, name)
+        READERS.submit(read_new, name, words.current.get())
 
 
-def read_new(name: str) -> None:
+def read_pages_aside(how: Callable, pdf: Path) -> None:
+    """Let another process read the pages, so that the site itself stays quick."""
+    for last_try in (False, True):
+        with ARRIVING:
+            if "pool" not in PAGES:
+                PAGES["pool"] = ProcessPoolExecutor(3, initializer=start_reader, initargs=(4,))
+            pool = PAGES["pool"]
+        try:
+            pool.submit(how, pdf).result()
+            return
+        except BrokenProcessPool:  # a file made the OCR crash: the others must still be read
+            with ARRIVING:
+                if PAGES.get("pool") is pool:
+                    del PAGES["pool"]
+            if last_try:
+                raise
+
+
+def read_new(name: str, language: str = "en") -> None:
     """Read a new invoice and decide on it, as `panky.run` does: a busy AI server is asked again."""
     for pause in (0, 10, 30):
         time.sleep(pause)
         try:
-            result = tricks.check(name)
+            result = tricks.check(name, read_pages_aside)
             break
         except Exception as error:  # noqa: BLE001 - the next invoices are read all the same
             print(f"{name} not read: {error!r}", file=sys.stderr)
     else:
         NEW["files"][name]["state"] = "failed"
         return
+    arrivals.name_foreign_vat(result, ocr.document_text(results.find_pdf(name)))
     with ARRIVING:  # one after the other, so that two scans of an invoice are not both paid
         others = [r for r in with_fields() if r["id"] != name and not r["id"].startswith("rt-")]
         arrivals.refuse_if_twice(result, [r for r in others if pile(r) in ("ready", "sent")])
+        result["arrived"] = time.time()
         RESULTS[name] = result
         arrivals.remember(result)
         NEW["files"][name]["state"] = "done"
+    pages = read_pages(results.find_pdf(name))
+    if f"{translate.invoice_language(pages)}-{language}" in translate.translations():
+        for page in range(len(pages)):
+            drawing(name, page, language)  # translated by the time somebody opens it
 
 
-def new_invoices(request: Request) -> Response:
-    """How far the reading is, and what was decided."""
+def new_rows() -> list[dict]:
+    """What was dropped last, and what was decided on it."""
     verdicts = {"ready": t("Pay"), "unsure": t("Not sure"), "sent": t("In a bank file")}
     rows = []
     for name, entry in list(NEW["files"].items()):
@@ -496,6 +537,12 @@ def new_invoices(request: Request) -> Response:
             row["vendor"] = result["extraction"]["issuer"]["name"] or t("Unknown vendor")
             row["href"], row["pile"] = f"/invoices?show={waits}#{name}", waits
         rows.append(row)
+    return rows
+
+
+def new_invoices(request: Request) -> Response:
+    """How far the reading is."""
+    rows = new_rows()
     read = sum(row["state"] != "waiting" for row in rows)
     sent = request.query_params.get("sent", "")  # some are still on their way
     count = max(len(rows), int(sent) if sent.isdecimal() else 0)
@@ -635,10 +682,7 @@ def check_trick(request: Request) -> Response:
         raise HTTPException(404)
     invoice, trick = WAITING[name]
     try:
-        with ThreadPoolExecutor(1) as pool:  # the highlights are found while Apertus reads
-            highlights = pool.submit(read_pages, results.find_pdf(name))
-            RESULTS[name] = tricks.check(name)
-            highlights.result()
+        RESULTS[name] = tricks.check(name, read_pages_aside)
     except Exception as error:  # noqa: BLE001 - the AI server may be down; the demo goes on and says so
         print(f"Live check failed: {error!r}", file=sys.stderr)
         saved = tricks.SAVED[trick]
@@ -663,7 +707,25 @@ def waiting(request: Request) -> Response:
 
 @lru_cache(maxsize=200)
 def page_jpeg(invoice_id: str, page: int) -> bytes:
-    return jpeg(Image.fromarray(ocr.render(results.find_pdf(invoice_id), page, 2.0)))
+    pdf = results.find_pdf(invoice_id)
+    file = drawn_before(pdf.name, pdf.stat().st_mtime_ns, page)
+    if not file.exists():
+        keep(file, jpeg(Image.fromarray(ocr.render(pdf, page, 2.0))))
+    return file.read_bytes()
+
+
+def drawn_before(*made_from: object) -> Path:
+    """Where the page drawn from exactly this is kept, so that it is only drawn once."""
+    text = json.dumps(made_from, sort_keys=True, default=str)
+    return DRAWN / f"{sha256(text.encode()).hexdigest()}.jpg"
+
+
+def keep(file: Path, content: bytes) -> None:
+    """Under its name only once it is complete, as somebody else may be about to read it."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    half = file.with_name(f"{uuid4().hex}.half")
+    half.write_bytes(content)
+    half.replace(file)
 
 
 def translated_page(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
@@ -682,14 +744,23 @@ def drawing(invoice_id: str, page: int, language: str) -> Future:
 
 
 def draw(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
-    pdf = results.find_pdf(invoice_id)
-    image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
+    pdf, result = results.find_pdf(invoice_id), RESULTS[invoice_id]
+    boxes = page_boxes(pdf, page)
+    file = drawn_before(ARTISTS_RULES, pdf.stat().st_mtime_ns, result, boxes, page, language)
+    places = file.with_suffix(".json")
+    if file.exists():
+        return file.read_bytes(), json.loads(places.read_text(encoding="utf-8"))
     original = translate.invoice_language(read_pages(pdf))
-    boxes, result = page_boxes(pdf, page), RESULTS[invoice_id]
-    if not translate.learn(boxes, translate.own_names(result), original, language):
-        drawing.cache_clear()  # drawn again, with the missing lines, when it is opened again
+    complete = translate.learn(boxes, translate.own_names(result), original, language)
+    image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
     boxes = repaint.paint(image, result, boxes, original, language)
-    return jpeg(image), boxes
+    drawn = jpeg(image)
+    if complete:
+        keep(places, json.dumps(boxes, default=float).encode())
+        keep(file, drawn)
+    else:
+        drawing.cache_clear()  # drawn again, with the missing lines, when it is opened again
+    return drawn, boxes
 
 
 def jpeg(image: Image.Image) -> bytes:
@@ -742,6 +813,7 @@ class InTheirLanguage:
         await self.app(scope, receive, send)
 
 
+templates.env.globals["piles"] = piles
 app = Starlette(
     middleware=[Middleware(InTheirLanguage)],
     routes=[
@@ -770,17 +842,6 @@ app = Starlette(
         Mount("/static", StaticFiles(directory=HERE / "static")),
     ],
 )
-
-
-def full_speed() -> None:
-    """Windows slows programs without a window down: an invoice then takes over three times as long."""
-    if sys.platform == "win32":
-        kernel = ctypes.WinDLL("kernel32")
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        # PROCESS_POWER_THROTTLING_STATE: version 1, execution speed, not throttled
-        state = (ctypes.c_ulong * 3)(1, 1, 0)
-        process = ctypes.c_void_p(kernel.GetCurrentProcess())
-        kernel.SetProcessInformation(process, 4, state, ctypes.sizeof(state))
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ PROBLEMS = {
     "paid_already": "Already paid",
     "duplicate": "Duplicate",
     "vat_wrong": "Wrong VAT",
+    "vat_not_swiss": "Not a Swiss VAT rate",
     "orders_to_the_ai": "Orders to the AI",
     "number_missing": "No invoice number",
     "total_missing": "No total",
@@ -94,6 +95,7 @@ problem: what is wrong with the invoices that are asked for:
 - paid_already: it was paid before
 - duplicate: the same invoice came twice
 - vat_wrong: the VAT or the total does not add up
+- vat_not_swiss: the vendor charges the VAT of another country
 - orders_to_the_ai: text on it tries to trick, manipulate or command the AI
 - number_missing, total_missing, iban_missing: it is not on the invoice
 - uid_missing: the company number (UID) is not on the invoice

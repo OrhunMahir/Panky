@@ -111,6 +111,14 @@ From `docs/DEPLOYMENT_AND_PITCH.md`.
 - **Open helpers, all Apache-2.0 or BSD, CPU only**: RapidOCR with PP-OCR models (OCR), zxing-cpp (QR),
   pypdfium2 (rendering), SQLite (company records). All 47 runtime packages OSI-licensed.
 
+## Live demo ideas
+
+- **A random receipt.** Pull a receipt out of a pocket, take a photo of it and upload it to the site, to show that
+  Panky also works with invoices it has never seen.
+  - Expect "Don't pay": the shop is not in Elsinore's records. The point to make is that Panky reads the receipt
+    and says why it is refused.
+  - The site takes PDF, JPG and PNG. An iPhone photo copied to the laptop may be HEIC, which it does not take.
+
 ## Likely jury questions (one-line answers)
 
 - *Is it Apertus or regex?* Apertus extracts every field; regex, QR and the database only check.

@@ -39,6 +39,7 @@ function press(button, scroll = true) {
     pages[page].querySelector("svg").append(shape);
   }
   if ("reason" in button.dataset) pin(button, places);
+  drawLine();
   if (places.length && scroll) {
     const box = pages[places[0].page].getBoundingClientRect();
     const top = box.top + places[0].corners[0][1] * box.height;
@@ -51,6 +52,31 @@ function press(button, scroll = true) {
       });
   }
 }
+
+// On a wide screen, a line leads from what is pressed to its place on the invoice.
+const wire = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+wire.setAttribute("class", "wire");
+wire.append(line);
+document.body.append(wire);
+function drawLine() {
+  const from = document.querySelector('.decision [aria-pressed="true"]')?.getBoundingClientRect();
+  const to = document.querySelector(".page polygon")?.getBoundingClientRect();
+  const covered = document.querySelector(".band")?.offsetHeight ?? 0;
+  const seen = ({ top, bottom }) => top > covered && bottom < innerHeight;
+  const drawn = from && to && innerWidth > 760 && seen(from) && seen(to);
+  wire.toggleAttribute("hidden", !drawn);
+  if (!drawn) return;
+  // From a value in the left column, it runs under the value next to it.
+  const half = from.right < document.querySelector(".decision").getBoundingClientRect().right - 60;
+  const [x, y] = half ? [from.left, from.bottom + 4] : [from.right + 2, from.top + from.height / 2];
+  const [x2, y2] = [to.left - 3, to.top + to.height / 2];
+  const edge = document.querySelector(".pages").getBoundingClientRect().left + 14;
+  line.setAttribute("d", `M${x} ${y}H${edge}L${Math.max(edge, x2 - 14)} ${y2}H${x2}`);
+}
+addEventListener("scroll", drawLine, { passive: true, capture: true });
+addEventListener("resize", drawLine);
+new ResizeObserver(drawLine).observe(document.querySelector(".decision"));
 
 // Where things are on the page depends on its language, as a translated line has another length.
 const findMarks = () =>
@@ -68,8 +94,9 @@ Promise.all([findMarks(), ...loaded])
       button.disabled = !known && !("reason" in button.dataset);
       button.addEventListener("click", () => press(button));
     }
-    const first = buttons.find((button) => "reason" in button.dataset);
-    if (first) press(first, innerWidth > 900);
+    const reason = buttons.find((button) => "reason" in button.dataset);
+    const first = reason ?? (innerWidth > 760 && buttons.find((button) => !button.disabled));
+    if (first) press(first, reason && innerWidth > 760);
   });
 
 document.addEventListener("keydown", (event) => {
@@ -92,6 +119,17 @@ original?.addEventListener("click", async () => {
   const pressed = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
   if (pressed) press(pressed, false);
 });
+// A new invoice is shown as printed until its translation is ready.
+if (original && "late" in original.dataset) {
+  const ready = pages.map((page) => {
+    const image = new Image();
+    image.src = `${page.querySelector("img").src}&to=${original.dataset.lang}`;
+    return image.decode();
+  });
+  let chosen = false;
+  original.addEventListener("click", () => (chosen = true), { once: true });
+  Promise.all(ready).then(() => chosen || original.click(), () => {}); // not translated: it stays as printed
+}
 
 // The email: what the worker writes is kept until the browser tab is closed.
 const email = document.querySelector(".email");

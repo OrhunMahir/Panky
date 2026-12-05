@@ -14,6 +14,24 @@ function tell({ name, action, about, note, href }) {
   setTimeout(() => link.remove(), 15000);
 }
 
+function bounce(number) {
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    number.animate([{ scale: 1.3 }, { scale: 1 }], { duration: 500, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+}
+
+// The bar next to the invoices: its parts grow and shrink to the new numbers.
+window.moveBar = (page) => {
+  const now = page.querySelectorAll(".side a");
+  document.querySelectorAll(".side a").forEach((part, place) => {
+    part.hidden = now[place].hidden;
+    part.style.flexGrow = now[place].style.flexGrow;
+    const [number, count] = [part.querySelector("b"), now[place].querySelector("b").textContent];
+    if (number.textContent === count) return;
+    number.textContent = count;
+    bounce(number);
+  });
+};
+
 async function update() {
   if (window.updateList) return updateList();
   const main = document.querySelector("main[data-live]");
@@ -22,7 +40,11 @@ async function update() {
   if (late) return; // not while somebody is typing
   const answer = await fetch(location.href).catch(() => null);
   const page = answer?.ok && new DOMParser().parseFromString(await answer.text(), "text/html");
-  if (page) main.replaceChildren(...page.querySelector("main").childNodes);
+  if (!page) return;
+  moveBar(page);
+  const before = [...main.querySelectorAll(".part b")].map((number) => number.textContent);
+  main.replaceChildren(...page.querySelector("main").childNodes);
+  main.querySelectorAll(".part b").forEach((number, place) => number.textContent !== before[place] && bounce(number));
 }
 
 document.addEventListener("new-invoices", update);

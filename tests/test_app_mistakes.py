@@ -36,5 +36,13 @@ def test_every_scored_field_has_a_name():
 def test_kaggle_scores_are_those_better_than_before(monkeypatch, tmp_path):
     runs = tmp_path / "runs.csv"
     runs.write_text("commit,kaggle_public\na,0.9\nb,\nc,0.95\nd,0.91\ne,0.95\n", encoding="utf-8")
+    manifest = tmp_path / "MANIFEST.md"
+    manifest.write_text(
+        "| Candidate | Submission | Public |\n|---|---|---|\n"
+        "| new | 123 | **0.98** | x |\n| old | 122 | 0.95 | x |\n| next | 124 | 0.97 | x |\n"
+        "| Dev 300 | 0.999, 0 wrong | 0.9996 | x |\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(mistakes, "RUNS", runs)
-    assert mistakes.kaggle_scores() == [0.9, 0.95]
+    monkeypatch.setattr(mistakes, "MANIFEST", manifest)
+    assert mistakes.kaggle_scores() == [0.9, 0.95, 0.97, 0.98]

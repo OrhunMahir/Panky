@@ -68,6 +68,39 @@ def test_a_known_file_is_the_same_invoice():
     assert arrivals.save(content, ["doc-known"]) == "doc-known"
 
 
+@pytest.mark.parametrize(
+    ("country", "total", "text", "reason"),
+    [
+        ("DE", 119.0, "zzgl. 19 % USt.   19,00", "vat_not_swiss"),
+        ("CH", 119.0, "MWST 19 %   19.00", "vat_implausible"),  # a Swiss vendor has no such rate
+        ("DE", 119.0, "MWST 8.1 %   19.00", "vat_implausible"),  # a Swiss rate with a wrong sum
+        (
+            "DE",
+            150.0,
+            "zzgl. 19 % USt.   50,00",
+            "vat_implausible",
+        ),  # its own rate, but a wrong sum
+        ("DE", 119.0, "19 % Rabatt", "vat_implausible"),
+    ],
+)
+def test_the_vat_of_another_country_is_not_called_wrong(country, total, text, reason):
+    issuer = {"uid": None, "address": {"country": country}}
+    fields = {
+        "issuer": issuer,
+        "payment": {"iban": None},
+        "currency": "EUR",
+        "subtotal": 100.0,
+        "total": total,
+    }
+    result = {
+        "extraction": fields,
+        "disposition": "not_pay",
+        "reasons": ["missing:uid", "vat_implausible"],
+    }
+    arrivals.name_foreign_vat(result, text)
+    assert (result["disposition"], result["reasons"]) == ("not_pay", ["missing:uid", reason])
+
+
 def test_another_scan_of_an_invoice_that_is_being_paid_is_refused():
     def result(uid, number):
         fields = {"issuer": {"uid": uid}, "number": number}
