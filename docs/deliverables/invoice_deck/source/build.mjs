@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import * as esbuild from 'esbuild';
-import { buildSVG } from './src/svg.js';
+import { buildSVG, PAW_DEF } from './src/svg.js';
 import { PW, PH } from './src/content.js';
 
 const F = (pkg, file) => fs.readFileSync(`node_modules/@fontsource/${pkg}/files/${file}`).toString('base64');
@@ -91,6 +91,8 @@ text{font-family:'Inter Tight',sans-serif;fill:var(--ink);font-feature-settings:
 .rep-h{font-size:150px;font-weight:800;letter-spacing:-.045em}
 .rep-s{font-size:58px;font-weight:400;fill:var(--mute)}
 .scanl{pointer-events:none}
+.tear-p{fill:#f7f4ec;stroke:#d9d0bb;stroke-width:2.5}.tear-f{fill:url(#fiber);opacity:.4}.tear-sh{fill:#140c05}
+.tear-hole{fill:#5b3820;stroke:#fbf6ea;stroke-width:3.5;stroke-opacity:.9;stroke-linejoin:round}
 .sbox{fill:none;stroke:#13a88f;stroke-width:6;opacity:0;transition:opacity .25s, stroke-width .25s}
 .sbox.seen{opacity:.5}.sbox.on{opacity:1;stroke-width:8}.sbox.done{opacity:.4;stroke-width:5}
 .pk{font-family:'Plex Mono',monospace;font-size:66px;fill:#41454c;font-feature-settings:normal}
@@ -108,14 +110,19 @@ const defs = `<defs id="defs">
 <radialGradient id="lamp" gradientUnits="userSpaceOnUse" cx="300" cy="200" r="6400"><stop offset="0" stop-color="#fff6e0" stop-opacity=".0"/><stop offset=".45" stop-color="#5a3c14" stop-opacity=".03"/><stop offset=".8" stop-color="#4a3010" stop-opacity=".11"/><stop offset="1" stop-color="#3a250c" stop-opacity=".2"/></radialGradient>
 <radialGradient id="cfg" cx=".46" cy=".52" r=".56"><stop offset="0" stop-color="#9a6332" stop-opacity=".20"/><stop offset=".55" stop-color="#8a5426" stop-opacity=".27"/><stop offset=".86" stop-color="#7a4520" stop-opacity=".38"/><stop offset="1" stop-color="#4a2810" stop-opacity=".55"/></radialGradient>
 <radialGradient id="cfgbw" cx=".46" cy=".52" r=".56"><stop offset="0" stop-color="#777" stop-opacity=".2"/><stop offset=".86" stop-color="#555" stop-opacity=".38"/><stop offset="1" stop-color="#2d2d2d" stop-opacity=".55"/></radialGradient>
-<linearGradient id="scang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8e6" stop-opacity="0"/><stop offset=".72" stop-color="#fff8e6" stop-opacity=".10"/><stop offset=".95" stop-color="#fffdf5" stop-opacity=".42"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="scang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8e6" stop-opacity="0"/><stop offset=".6" stop-color="#fff8e6" stop-opacity=".16"/><stop offset=".97" stop-color="#fffdf5" stop-opacity=".72"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
 <linearGradient id="noteg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff07e"/><stop offset="1" stop-color="#f8dc55"/></linearGradient>
 <filter id="f3" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur id="fb3" stdDeviation="0"/></filter>
 <filter id="f3b" x="-5%" y="-60%" width="110%" height="220%"><feGaussianBlur id="fb3b" stdDeviation="0"/></filter>
+${PAW_DEF}
+<linearGradient id="scanholeg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#000"/><stop offset=".7" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+<mask id="scanmask" maskUnits="userSpaceOnUse" x="-100" y="-100" width="${PW + 200}" height="${PH + 200}"><rect x="-100" y="-100" width="${PW + 200}" height="${PH + 200}" fill="#fff"/><rect id="scanhole" x="-100" y="-4000" width="${PW + 200}" height="620" fill="url(#scanholeg)"/></mask>
 <clipPath id="pageclip"><rect x="0" y="0" width="${PW}" height="${PH}"/></clipPath>
 <mask id="grunge" maskUnits="userSpaceOnUse" x="-1800" y="-600" width="3600" height="1200"><rect x="-1800" y="-600" width="3600" height="1200" fill="#fff"/><g fill="#000">${holes}</g></mask>
 </defs>`;
 
+const PAWPNG = 'data:image/png;base64,' + fs.readFileSync('assets/paw.png').toString('base64'); // the team's logo: tab icon and the corner of every slide
+const DEMO_MP4 = fs.readFileSync('assets/panky-demo-deck.mp4').toString('base64'); // docs/demo/panky-demo.mp4 (13:35 recording) re-encoded smaller (x264 crf 23), played inside the demo slide, offline
 const js = await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', legalComments: 'none' });
 const bundle = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 
@@ -123,6 +130,7 @@ const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Panky · To pay, or not to pay</title>
+<link rel="icon" type="image/png" href="${PAWPNG}">
 <style>
 html,body{margin:0;height:100%;background:#1a120b;overflow:hidden;cursor:default}
 #desk,#inv,#gl,#grain,#vign{position:fixed;inset:0;width:100vw;height:100vh;display:block}
@@ -131,7 +139,10 @@ html,body{margin:0;height:100%;background:#1a120b;overflow:hidden;cursor:default
 body.static #grain{animation:none}
 #vign{pointer-events:none;background:radial-gradient(ellipse 120% 95% at 42% 40%,rgba(0,0,0,0) 52%,rgba(18,10,4,.42) 88%,rgba(10,6,2,.7) 100%)}
 #gl{pointer-events:none}
+#vidbg{position:fixed;inset:0;background:#0b0806;opacity:0;pointer-events:none}
+#vid{position:fixed;left:0;top:0;width:10px;height:10px;object-fit:cover;display:none;border-radius:6px;box-shadow:0 24px 70px rgba(0,0,0,.55);background:#000;pointer-events:none}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#hud img{height:17px;vertical-align:-3px;margin-right:9px;opacity:.85}
 #hud{position:fixed;right:28px;bottom:22px;font:500 13px/1.3 'Plex Mono',monospace;color:#5d636b;letter-spacing:.06em;user-select:none}
 #notes{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);width:min(1100px,86vw);padding:20px 26px;border-radius:14px;background:rgba(14,15,18,.92);color:#e9e5dc;font:400 20px/1.5 'Inter Tight',sans-serif;display:none;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 body.shownotes #notes{display:block}
@@ -150,9 +161,12 @@ ${buildSVG()}
 <div id="grain"></div>
 <div id="vign"></div>
 <div id="flash"></div>
-<div id="hud"><span id="count">0 / 9</span> · ← → · N notes · F fullscreen</div>
+<div id="vidbg"></div>
+<video id="vid" muted playsinline preload="auto"></video>
+<div id="hud"><img src="${PAWPNG}" alt=""><span id="count">0 / 9</span> · ← → · N notes · F fullscreen</div>
 <div id="notes"></div>
 <script>${bundle}</script>
+<script id="demomp4" type="application/octet-stream">${DEMO_MP4}</script>
 </body></html>`;
 
 fs.mkdirSync('dist', { recursive: true });
