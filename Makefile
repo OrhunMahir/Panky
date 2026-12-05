@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -66,6 +66,15 @@ reproduce-c3: # rebuild candidate C3 (Kaggle 0.97397) from the committed caches:
 	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c3_second.csv
 	uv run python -m panky.second_opinion runs/c3_first.csv runs/c3_second.csv --out runs/reproduce_c3.csv
 	@cmp runs/reproduce_c3.csv $(C3) && echo "identical to $(C3)" && shasum -a 256 runs/reproduce_c3.csv
+
+C7C ?= submissions/candidate_c7_combined_test.csv
+reproduce-c7c: # rebuild the combined candidate from the committed caches: medium-OCR run, small-OCR run, small-OCR run with rows along the tilt, second opinion
+	@mkdir -p runs
+	PANKY_READER=m2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c7c_first.csv
+	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c7c_second.csv
+	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run python -m panky.run --split test --out runs/c7c_third.csv
+	uv run python -m panky.second_opinion runs/c7c_first.csv runs/c7c_second.csv runs/c7c_third.csv --out runs/reproduce_c7c.csv
+	@cmp runs/reproduce_c7c.csv $(C7C) && echo "identical to $(C7C)" && shasum -a 256 runs/reproduce_c7c.csv
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv; FROM=train|test|degraded for an old DETAIL
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)" $(if $(FROM),--split $(FROM))
