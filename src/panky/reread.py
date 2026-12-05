@@ -26,6 +26,7 @@ from .checks import IBAN_LENGTHS, iban_valid, uid_valid
 from .decide import (
     INVOICE_NUMBER,
     Records,
+    at_invoice_label,
     checked,
     decide_all,
     denied_number,
@@ -116,7 +117,9 @@ def supported(key: str, value: str, evidence: str, second: str) -> bool:
         return False
     if key == "number":
         number = normalize_number(value) or ""
-        return number in printed_invoice_numbers(second) and not denied_number(number, second)
+        # the same test as the decision (decide.read_number): at an invoice-number label, by either helper
+        labelled = number in printed_invoice_numbers(second) or at_invoice_label(number, second)
+        return labelled and not denied_number(number, second)
     if key in ("subtotal", "total"):
         amount = parse_amount(value)
         if amount is None or amount not in amounts_on_page(second):
@@ -177,7 +180,9 @@ def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: li
         value, evidence = answer["value"], answer["evidence"]
         ok = supported(key, value or "", evidence or "", second)
         answers[key] = {"value": value, "evidence": evidence, "supported": ok}
-        if ok and differs(key, value, first_value(key, reading, text)):
+        # a number may be the one read before: it was set aside for standing at no invoice-number label, and
+        # supported() has just found it at one on this view. Any other field must differ from the first reading.
+        if ok and (key == "number" or differs(key, value, first_value(key, reading, text))):
             fields[key] = value
     return {"reasons": reasons, "text": second, "answers": answers, "fields": fields}
 

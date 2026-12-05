@@ -81,7 +81,9 @@ def replay(
         table.append(
             {
                 "id": row["id"],
-                "extraction": corrected(reading, page, keep=keep, rec=records).model_dump_json()
+                "extraction": corrected(
+                    reading, page, keep=keep, rec=records, terms=row["raw"].get("payment_terms_days")
+                ).model_dump_json()
                 if reading
                 else "{}",
                 "disposition": "not_pay" if reasons or found else disposition,

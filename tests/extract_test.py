@@ -457,3 +457,61 @@ def test_a_broken_answer_is_reported_and_reads_as_no_answer(monkeypatch, capsys)
     monkeypatch.setattr(extract, "chat", lambda *a, **k: "{   \n  \n  ")
     assert extract.reask("number", PAGE_PROMPT, None) is None
     assert "WARNING unanswered" in capsys.readouterr().err
+
+
+def _dates(page, **kw):
+    raw = _raw(**kw)
+    x, raw = extract.repair_dates(extract.to_extraction(raw), raw, page)
+    return (x.issued_on and x.issued_on.isoformat(), x.due_on and x.due_on.isoformat()), raw
+
+
+def test_dates_are_held_to_the_payment_terms_apertus_read():
+    # a due date computed wrong: the invoice date plus the terms is printed
+    page = "Datum 10.02.2026   Lieferung 03.02.2026\nZahlbar bis 27.03.2026, 45 Tage netto"
+    dates, raw = _dates(page, issued_on="2026-02-10", due_on="2026-04-25", payment_terms_days="45")
+    assert dates == ("2026-02-10", "2026-03-27")
+    assert raw["_dates_repaired"] == {"issued_on": "2026-02-10", "due_on": "2026-04-25"}
+    # a delivery date taken as the invoice date: the due date minus the terms is printed
+    page = "CONSEGNATO IL 09.03.2026   DATA 17.03.2026   SCADENZA 27.03.2026"
+    assert _dates(page, issued_on="2026-03-09", due_on="2026-03-27", payment_terms_days="10 giorni")[0] == (
+        "2026-03-17", "2026-03-27")
+    # the invoice date read as the due date: it moves, and the printed date the terms give is the due date
+    page = "Data 17.10.2025   Scadenza 27.10.2025   Consegna 05.10.2025"
+    assert _dates(page, issued_on=None, due_on="2025-10-17", payment_terms_days="10")[0] == ("2025-10-17", "2025-10-27")
+
+
+def test_dates_stay_when_the_terms_hold_are_unknown_or_point_nowhere():
+    page = "Datum 10.02.2026   Zahlbar bis 27.03.2026   Lieferung 03.02.2026"
+    assert _dates(page, issued_on="2026-02-10", due_on="2026-03-27", payment_terms_days="45") == (
+        ("2026-02-10", "2026-03-27"), _raw(issued_on="2026-02-10", due_on="2026-03-27", payment_terms_days="45"))
+    # no terms read: guessing among the six terms made a right date wrong on the damaged copies
+    assert _dates(page, issued_on="2026-02-03", due_on="2026-03-27", payment_terms_days=None)[0] == (
+        "2026-02-03", "2026-03-27")
+    assert _dates(page, issued_on="2026-02-03", due_on="2026-03-27", payment_terms_days="25")[0] == (
+        "2026-02-03", "2026-03-27")  # 25 days are no terms of the training data
+    # the terms point to no printed date: nothing changes
+    assert _dates(page, issued_on="2026-02-03", due_on="2026-03-01", payment_terms_days="30")[0] == (
+        "2026-02-03", "2026-03-01")
+    # both repairs fit (each date plus or minus the terms is printed): not exactly one, nothing changes
+    both = "Datum 01.03.2026  11.03.2026  21.03.2026"
+    assert _dates(both, issued_on="2026-03-01", due_on="2026-03-21", payment_terms_days="10")[0] == (
+        "2026-03-01", "2026-03-21")
+
+
+def test_the_customer_address_is_never_the_issuer_address():
+    raw = {"issuer_street": "Austrasse", "issuer_house_number": "39", "issuer_zip": "4052",
+           "issuer_city": "Basel", "issuer_country": "CH"}
+    assert extract.customer_address(raw) == list(raw)
+    assert extract.customer_address({**raw, "issuer_street": "Steinenvorstadt"}) == []  # a vendor in Basel
+
+
+def test_a_failing_code_is_looked_for_on_the_sharper_view(monkeypatch):
+    good, bad = "CH9300762011623852957", "CH9300762O116238S2957"  # the view reads it; the page has look-alikes
+    x = extract.to_extraction({"iban": bad, "currency": "CHF"})
+    monkeypatch.setattr(extract, "choose", lambda key, candidates, prompt, model: candidates[0].value)
+    fixed, _ = extract.correct_by_checksum(x, {"iban": bad}, "p", "IBAN " + bad, None, view=lambda: "IBAN " + good)
+    assert fixed.payment.iban == good
+    printed_wrong = "CH9300762011623852958"  # printed with a wrong check digit, read the same on the view: stays
+    y = extract.to_extraction({"iban": printed_wrong, "currency": "CHF"})
+    kept, _ = extract.correct_by_checksum(y, {"iban": printed_wrong}, "p", printed_wrong, None, view=lambda: printed_wrong)
+    assert kept.payment.iban == printed_wrong

@@ -8,6 +8,7 @@ import os
 import re
 import unicodedata
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pypdfium2 as pdfium
@@ -419,10 +420,154 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
         if answer in dates_on_page(text) and not (extraction.issued_on and answer < extraction.issued_on.isoformat()):
             raw["due_on"] = answer
             extraction = to_extraction(raw)
-    extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
+    # Every training invoice prints its issuer's name and full address and its currency. One of them that the
+    # first pass left empty gets the focused question too (Apertus answers; nothing is filled in by code).
+    customer = customer_address(raw)
+    for key in customer:  # Elsinore's own address is never the issuer's: read as not found, asked again below
+        raw[f"_customer_{key}"], raw[key] = raw[key], None
+    overlooked = [key for key in ALWAYS_PRINTED if not (raw.get(key) or "").strip()]
+    for key in overlooked:
+        answer = reask(key, prompt, model)
+        if key in CUSTOMER_ONLY and key in customer and answer and flat(answer) == flat(raw[f"_customer_{key}"]):
+            answer = None  # the customer's address again: the field stays empty (rule 6a(i))
+        offer = (getattr(bill, QR_TEXT.get(key, ""), "") or "").strip() if bill else ""
+        if (not answer or answer.strip().lower() in NULLS) and offer:
+            # still nothing, and the QR bill holds the field: Apertus is shown that value and says whether it is it
+            answer = choose(key, [SimpleNamespace(value=offer, line=f"QR bill, {QR_TEXT[key]}: {offer}")], prompt, model)
+        if answer and answer.strip().lower() not in NULLS:
+            raw[key] = answer
+    if overlooked:
+        raw["_overlooked"] = overlooked
+        extraction = to_extraction(raw)
+    if dates_need_terms(raw):
+        # the two dates are not a payment term apart (or one is missing) and no terms were read: one focused question
+        raw["_terms_reasked"] = reask("payment_terms_days", prompt, model)
+        if raw["_terms_reasked"]:
+            raw["payment_terms_days"] = raw["_terms_reasked"]
+            extraction = to_extraction(raw)
+    extraction, raw = repair_dates(extraction, raw, text)
+    extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model, view=lambda: ocr.view_text(pdf_path))
     raw["_signals"] = signals(raw, text, page, bill)
     extraction, raw = confirm_with_page(extraction, raw, prompt, text, model)
     extraction, raw = confirm_gross_total(extraction, raw, text, model)
+    extraction, raw = correct_by_qr(extraction, raw, bill)
+    return extraction, raw
+
+
+CUSTOMER_ADDRESS = {"issuer_street": "Austrasse", "issuer_house_number": "39", "issuer_zip": "4052",
+                    "issuer_city": "Basel", "issuer_country": "CH"}
+CUSTOMER_ONLY = ("issuer_street", "issuer_zip")  # a vendor may well be in Basel, CH; never at Austrasse, 4052
+
+
+def customer_address(raw: dict) -> list[str]:
+    """The address fields read as the issuer's that are Elsinore Research AG's own (Austrasse 39, 4052 Basel,
+    CH), when the street and the postcode both are: then Apertus took the customer's address block."""
+    if not all(flat(raw.get(k) or "") == flat(CUSTOMER_ADDRESS[k]) for k in CUSTOMER_ONLY):
+        return []
+    return [k for k, v in CUSTOMER_ADDRESS.items() if flat(raw.get(k) or "") == flat(v)]
+
+
+ALWAYS_PRINTED = ("issuer_name", "issuer_street", "issuer_house_number", "issuer_zip", "issuer_city",
+                  "issuer_country", "currency")
+PAYMENT_TERMS = (10, 14, 20, 30, 45, 60)  # days from the invoice date to the due date, on every training invoice
+
+
+def terms_read(raw: dict) -> int | None:
+    """The payment terms Apertus read, in days, when they are terms of the training data."""
+    match = re.search(r"\d{1,3}", str(raw.get("payment_terms_days") or ""))
+    return int(match.group()) if match and int(match.group()) in PAYMENT_TERMS else None
+
+
+def dates_need_terms(raw: dict) -> bool:
+    """No terms were read, and the invoice date and the due date are not a payment term apart or one is missing."""
+    if terms_read(raw):
+        return False
+    issued, due = parse_date(raw.get("issued_on")), parse_date(raw.get("due_on"))
+    if not issued or not due:
+        return True
+    return (datetime.date.fromisoformat(due) - datetime.date.fromisoformat(issued)).days not in PAYMENT_TERMS
+
+
+def repair_dates(extraction: InvoiceExtraction, raw: dict, text: str) -> tuple[InvoiceExtraction, dict]:
+    """The invoice date and the due date, held to the payment terms Apertus read.
+
+    Every training invoice is due 10, 14, 20, 30, 45 or 60 days after its date. When Apertus read such terms and
+    its two dates are not that far apart, one of them is another date of the page: a delivery date from the next
+    column, or a due date it computed wrong. The date the terms point to is taken when the page prints it: the
+    invoice date plus the terms as the due date, or the due date minus the terms as the invoice date, or (only
+    when neither fits) the date read as due date as the invoice date, with the printed date the terms then give.
+    Exactly one of these must fit. Without terms nothing is changed: guessing among the six terms made a right
+    date wrong on the damaged copies (dev: 5 dates corrected, damaged copies: 4, none made wrong).
+    Code only does the date arithmetic on Apertus's readings and takes dates the page prints.
+    raw["_dates_repaired"] records the readings it replaced."""
+    terms = terms_read(raw)
+    if not terms:
+        return extraction, raw
+    issued, due = parse_date(raw.get("issued_on")), parse_date(raw.get("due_on"))
+    day, span = datetime.date.fromisoformat, datetime.timedelta(days=terms)
+    if issued and due and day(due) - day(issued) == span:
+        return extraction, raw
+    printed = dates_on_page(text)
+    kept_both = set()
+    if issued and (day(issued) + span).isoformat() in printed:
+        kept_both.add((issued, (day(issued) + span).isoformat()))
+    if due and (day(due) - span).isoformat() in printed:
+        kept_both.add(((day(due) - span).isoformat(), due))
+    shifted = set()
+    if due and due in printed and (day(due) + span).isoformat() in printed:
+        shifted.add((due, (day(due) + span).isoformat()))
+    found = kept_both if kept_both else shifted
+    if len(found) != 1:
+        return extraction, raw
+    new_issued, new_due = found.pop()
+    raw["_dates_repaired"] = {"issued_on": raw.get("issued_on"), "due_on": raw.get("due_on")}
+    raw["issued_on"], raw["due_on"] = new_issued, new_due
+    return to_extraction(raw), raw
+
+
+QR_TEXT = {  # raw key: field of the QR bill that holds the same value, character for character
+    "issuer_name": "creditor_name", "issuer_street": "street", "issuer_house_number": "house_number",
+    "issuer_zip": "zip", "issuer_city": "city", "issuer_country": "country", "currency": "currency",
+}
+QR_CODES = {"iban": "iban", "reference": "reference"}  # compared without spaces and case
+
+
+def correct_by_qr(extraction: InvoiceExtraction, raw: dict, bill: qr.QrBill | None) -> tuple[InvoiceExtraction, dict]:
+    """A reading that differs from the invoice's own QR bill is corrected to the QR bill's value.
+
+    The QR bill is digital, so it has no reading errors: on all 235 training invoices with one, the creditor's
+    name and address, the currency, IBAN, amount and reference, and the invoice number in its message are
+    exactly the true values (typos in the name included), and the message is empty when the number is hidden.
+    Apertus has the QR data in its prompt already; this only holds it to them. Rule 6a(i): a value Apertus
+    read is corrected, an empty reading is never filled in. raw["_qr_corrected"] records each change."""
+    if bill is None:
+        return extraction, raw
+    from .decide import NUMBER_ON_PAGE
+
+    changed = {}
+
+    def put(key: str, value: str) -> None:
+        changed[key] = [raw.get(key), value]
+        raw[key] = value
+
+    for key, field in QR_TEXT.items():
+        have, want = (raw.get(key) or "").strip(), (getattr(bill, field) or "").strip()
+        if have and want and have != want:
+            put(key, want)
+    for key, field in QR_CODES.items():
+        have, want = raw.get(key) or "", getattr(bill, field) or ""
+        if have.strip() and want.strip() and re.sub(r"\s", "", have).upper() != re.sub(r"\s", "", want).upper():
+            put(key, want.strip())
+    have, want = parse_amount(raw.get("total")), parse_amount(bill.amount)
+    if have is not None and want is not None and abs(have - want) > 0.005:
+        put("total", bill.amount.strip())
+    numbers = set(NUMBER_ON_PAGE.findall(bill.message or ""))
+    have = (raw.get("number") or "").strip()
+    if have and len(numbers) == 1 and have not in numbers:
+        put("number", numbers.pop())
+    if changed:
+        raw["_qr_corrected"] = changed
+        extraction = to_extraction(raw)
     return extraction, raw
 
 
@@ -710,7 +855,7 @@ CHECKED = {  # field of the answer: (raw key, check digits, finder on the page t
 
 
 def correct_by_checksum(extraction: InvoiceExtraction, raw: dict, prompt: str, page: str,
-                        model: str | None) -> tuple[InvoiceExtraction, dict]:
+                        model: str | None, view=None) -> tuple[InvoiceExtraction, dict]:
     """Second reading of an identifier that came back empty or with failing check digits.
 
     Code finds the strings on the page that look like that identifier; Apertus chooses among them (or
@@ -727,6 +872,9 @@ def correct_by_checksum(extraction: InvoiceExtraction, raw: dict, prompt: str, p
         candidates = find(page)  # valid ones first; an empty answer may also be a value printed invalid
         if value is not None:  # invalid as read: only a valid look-alike reading of the same string may replace it
             candidates = [c for c in candidates if c.valid and flat(c.value) == flat(value)]
+            if not candidates and view is not None:
+                # none on this reading: the same spot on the sharper, enlarged view (ocr.view_text) may show it
+                candidates = [c for c in find(view()) if c.valid and flat(c.value) == flat(value)]
         if not candidates:
             continue
         answer = choose(key, candidates, prompt, model)
