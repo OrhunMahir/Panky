@@ -515,3 +515,59 @@ def test_a_failing_code_is_looked_for_on_the_sharper_view(monkeypatch):
     y = extract.to_extraction({"iban": printed_wrong, "currency": "CHF"})
     kept, _ = extract.correct_by_checksum(y, {"iban": printed_wrong}, "p", printed_wrong, None, view=lambda: printed_wrong)
     assert kept.payment.iban == printed_wrong
+
+
+def test_a_net_read_as_one_rates_base_is_read_again_and_apertus_gives_the_combined_net(monkeypatch):
+    asked = []
+    monkeypatch.setattr(extract, "chat", lambda m, **k: asked.append(m[0]["content"]) or json.dumps({"value": "3'673.-"}))
+    raw = _raw(subtotal="3'645.00", total="3'968.98")
+    assert extract.net_reread_trigger(extract.to_extraction(raw), NET_PAGE) == "one_rate_base"
+    x, raw = extract.confirm_net_total(extract.to_extraction(raw), raw, NET_PAGE, None)
+    assert len(asked) == 1 and "combined net amount of all rates" in asked[0] and "Never compute" in asked[0]
+    assert x.subtotal == 3673.0 and raw["subtotal"] == "3'673.-"  # Apertus's text, not a sum made by code
+    assert raw["_net_reread"] == {"trigger": "one_rate_base", "before": "3'645.00", "answer": "3'673.-",
+                                  "accepted": True}
+    assert extract.kept(raw) == frozenset({"subtotal"})
+
+
+@pytest.mark.parametrize("answer", [None, "295.25", "3'968.98", "3'700.00", "28.-"])
+def test_the_net_reread_is_written_only_when_it_is_a_printed_combined_net(monkeypatch, answer):
+    # null, a VAT amount, the gross total, an amount printed nowhere, a smaller base: the first reading stays
+    monkeypatch.setattr(extract, "chat", lambda m, **k: json.dumps({"value": answer}))
+    raw = _raw(subtotal="3'645.00", total="3'968.98")
+    x, raw = extract.confirm_net_total(extract.to_extraction(raw), raw, NET_PAGE, None)
+    assert x.subtotal == 3645.0 and raw["_net_reread"]["accepted"] is False
+    assert extract.kept(raw) == frozenset()
+
+
+def test_a_vat_amount_read_as_the_net_is_read_again(monkeypatch):
+    page = "Total exkl. MWST   1'000.00\n8.1%   1'000.00   81.00\nTotal CHF   1'081.00"
+    monkeypatch.setattr(extract, "chat", lambda m, **k: json.dumps({"value": "1'000.00"}))
+    raw = _raw(subtotal="81.00", total="1'081.00")
+    assert extract.net_reread_trigger(extract.to_extraction(raw), page) == "vat_amount"
+    x, raw = extract.confirm_net_total(extract.to_extraction(raw), raw, page, None)
+    assert x.subtotal == 1000.0 and raw["_net_reread"]["trigger"] == "vat_amount"
+    # the VAT share of the total at a Swiss rate, with no VAT row the OCR kept (a tilted photo)
+    raw = _raw(subtotal="81.00", total="1'081.00")
+    assert extract.net_reread_trigger(extract.to_extraction(raw), "Total CHF 1'081.00") == "vat_amount"
+
+
+def test_no_net_reread_for_a_net_that_fits_or_one_apertus_already_took_from_the_page(monkeypatch):
+    monkeypatch.setattr(extract, "chat", lambda *a, **k: pytest.fail("no question expected"))
+    raw = _raw(subtotal="3'673.-", total="3'968.98")  # already the combined net
+    x, raw = extract.confirm_net_total(extract.to_extraction(raw), raw, NET_PAGE, None)
+    assert x.subtotal == 3673.0 and "_net_reread" not in raw
+    one_rate = "Imponibile   6'804.-\n8.1%   6'804.-   551.12\nTotale   7'355.12"
+    raw = _raw(subtotal="6'804.-", total="7'355.12")  # one rate: its base is the net
+    assert extract.net_reread_trigger(extract.to_extraction(raw), one_rate) is None
+    raw = _raw(subtotal="3'645.00", total="3'968.98")
+    raw["_page_choice"] = {"subtotal": {"read": "3'645.00", "page": "3673.00", "chosen": "page"}}
+    extract.confirm_net_total(extract.to_extraction(raw), raw, NET_PAGE, None)
+
+
+def test_an_unanswered_net_reread_keeps_the_reading(monkeypatch):
+    monkeypatch.setattr(extract, "chat", lambda m, **k: "{\n   \n")
+    monkeypatch.setattr(extract, "unanswered", lambda what: None)
+    raw = _raw(subtotal="3'645.00", total="3'968.98")
+    x, raw = extract.confirm_net_total(extract.to_extraction(raw), raw, NET_PAGE, None)
+    assert x.subtotal == 3645.0 and raw["_net_reread"]["answer"] == "unanswered"
