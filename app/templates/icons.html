@@ -13,6 +13,7 @@
 <nav class="languages" aria-label="{{ label }}">
   {% for code, name in languages.items() %}<button type="button" lang="{{ code }}" title="{{ name }}" aria-label="{{ name }}" aria-pressed="{{ 'true' if code == current else 'false' }}">{{ code | upper }}</button>{% endfor %}
 </nav>
+<span class="paw" aria-hidden="true"><img src="/static/logo.png" alt=""></span>
 {%- endmacro %}
 {% macro icon(name) %}
 {% set shapes = {
