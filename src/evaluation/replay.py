@@ -14,6 +14,7 @@ do not say it: name the folder of data/ that was read with --split.
 """
 
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -61,15 +62,19 @@ def replay(
     text=document_text,
     split: str | None = None,
     find_signals=page_signals,
+    detail_out: Path | None = None,
 ) -> int:
     """Write the replayed CSV; return the number of invoices."""
-    rows = [json.loads(line) for line in detail.open(encoding="utf-8")]
+    opener = gzip.open if detail.suffix == ".gz" else open
+    with opener(detail, "rt", encoding="utf-8") as source:
+        rows = [json.loads(line) for line in source]
     readings = [to_extraction(row["raw"]) if "raw" in row else None for row in rows]
     pdfs = [source_pdf(row, split) if "raw" in row else None for row in rows]
     texts = [text(pdf) if pdf else "" for pdf in pdfs]
     records = records or Records.load(DATA_DIR / "elsinore.sqlite")
     decisions = decide_all(list(zip(readings, texts, strict=True)), records)
     table = []
+    details = []
     for row, reading, pdf, page, decision in zip(
         rows, readings, pdfs, texts, decisions, strict=True
     ):
@@ -82,15 +87,36 @@ def replay(
             {
                 "id": row["id"],
                 "extraction": corrected(
-                    reading, page, keep=keep, rec=records, terms=row["raw"].get("payment_terms_days")
+                    reading,
+                    page,
+                    keep=keep,
+                    rec=records,
+                    terms=row["raw"].get("payment_terms_days"),
                 ).model_dump_json()
                 if reading
                 else "{}",
                 "disposition": "not_pay" if reasons or found else disposition,
             }
         )
+        if detail_out is not None:
+            if not reading or "sha256" not in row.get("source", {}):
+                raise ValueError("digit replay requires a complete, hash-bound Apertus reading")
+            details.append(
+                {
+                    **row,
+                    "disposition": table[-1]["disposition"],
+                    "reasons": reasons + found,
+                    "raw": {**row["raw"], "_signals": found},
+                    "extraction": json.loads(table[-1]["extraction"]),
+                }
+            )
     out.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(table).sort_values("id").to_csv(out, index=False, lineterminator="\n")
+    if detail_out is not None:
+        detail_out.parent.mkdir(parents=True, exist_ok=True)
+        detail_out.write_text(
+            "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in details), encoding="utf-8"
+        )
     return len(table)
 
 
@@ -101,10 +127,17 @@ def main() -> None:
     )
     parser.add_argument("out", type=Path, help="the CSV to write")
     parser.add_argument(
+        "--detail-out",
+        type=Path,
+        help="also record the current reasons for paired digit evaluation",
+    )
+    parser.add_argument(
         "--split", help="the folder of data/ that was read, for a detail file that does not say it"
     )
     arguments = parser.parse_args()
-    count = replay(arguments.detail, arguments.out, split=arguments.split)
+    count = replay(
+        arguments.detail, arguments.out, split=arguments.split, detail_out=arguments.detail_out
+    )
     print(f"{count} invoices replayed -> {arguments.out}")
 
 

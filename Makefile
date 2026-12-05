@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-ocr2 reproduce-c3 reproduce-c7c c7-readings reproduce-digit-repair
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -53,7 +53,9 @@ FROM ?=
 install-ocr: # the OCR engines for make ocr-bench (Docling, PaddleOCR); rerun after make install, which removes them
 	uv sync --group ocr
 
-reproduce: # rerun test from the committed caches, model server unreachable; compare with FINAL byte for byte (rule 7d)
+reproduce: reproduce-digit-repair # rebuild the frozen candidate of this branch
+
+reproduce-ocr2: # reproduce the older single-reader FINAL
 	@mkdir -p runs
 	LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/reproduce_test.csv
 	@cmp runs/reproduce_test.csv $(FINAL) && echo "identical to $(FINAL)" && shasum -a 256 runs/reproduce_test.csv
@@ -68,13 +70,32 @@ reproduce-c3: # rebuild candidate C3 (Kaggle 0.97397) from the committed caches:
 	@cmp runs/reproduce_c3.csv $(C3) && echo "identical to $(C3)" && shasum -a 256 runs/reproduce_c3.csv
 
 C7C ?= submissions/candidate_c7_combined_test.csv
-reproduce-c7c: # rebuild the combined candidate from the committed caches: medium-OCR run, small-OCR run, small-OCR run with rows along the tilt, second opinion
+c7-readings: # run the three C7 readers and combine them with the decision policy of this checkout
 	@mkdir -p runs
-	PANKY_READER=m2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c7c_first.csv
-	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c7c_second.csv
-	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run python -m panky.run --split test --out runs/c7c_third.csv
-	uv run python -m panky.second_opinion runs/c7c_first.csv runs/c7c_second.csv runs/c7c_third.csv --out runs/reproduce_c7c.csv
+	PANKY_READER=m2 PANKY_ROWS= $(OFFLINE) uv run --offline --no-sync python -m panky.run --split test --out runs/c7c_first.csv
+	PANKY_READER=2 PANKY_ROWS= $(OFFLINE) uv run --offline --no-sync python -m panky.run --split test --out runs/c7c_second.csv
+	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run --offline --no-sync python -m panky.run --split test --out runs/c7c_third.csv
+	uv run --offline --no-sync python -m panky.second_opinion runs/c7c_first.csv runs/c7c_second.csv runs/c7c_third.csv --out runs/reproduce_c7c.csv
+
+reproduce-c7c: c7-readings # compare the combined output with the historical C7 artifact
 	@cmp runs/reproduce_c7c.csv $(C7C) && echo "identical to $(C7C)" && shasum -a 256 runs/reproduce_c7c.csv
+
+reproduce-digit-repair: # rebuild using only committed answers and digit evidence, then verify the whole CSV
+	@mkdir -p runs
+	@PANKY_CACHE_ONLY=1 PANKY_CACHE=cache/llm $(MAKE) -s c7-readings >runs/digit_baseline.log 2>&1 || { echo "Baseline failed. See runs/digit_baseline.log"; exit 1; }
+	@PANKY_CACHE_ONLY=1 PANKY_CACHE=cache/llm $(OFFLINE) uv run --offline --no-sync python -m panky.digit_run runs/reproduce_c7c.csv logs/c7c_first_detail.jsonl logs/c7c_second_detail.jsonl logs/c7c_third_detail.jsonl --cohort test --out runs/digit_repair_test.csv
+	@shasum -a 256 -c eval/digit_repair/reproduce.sha256
+
+.PHONY: digit-dev digit-holdout digit-damaged
+digit-dev digit-holdout: digit-%:
+	@mkdir -p runs logs
+	@PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run --offline --no-sync python -m evaluation.replay eval/tilt_rows/$*_detail.jsonl runs/digit_$*_base.csv --detail-out logs/digit_$*_base.jsonl
+	@PANKY_CACHE_ONLY=1 $(OFFLINE) uv run --offline --no-sync python -m panky.digit_run runs/digit_$*_base.csv logs/digit_$*_base.jsonl --cohort $* --out runs/digit_$*.csv
+
+digit-damaged:
+	@mkdir -p runs logs
+	@PANKY_READER=2 PANKY_ROWS= $(OFFLINE) uv run --offline --no-sync python -m evaluation.replay eval/digit_repair/damaged_detail.jsonl.gz runs/digit_damaged_base.csv --detail-out logs/digit_damaged_base.jsonl
+	@PANKY_CACHE_ONLY=1 $(OFFLINE) uv run --offline --no-sync python -m panky.digit_run runs/digit_damaged_base.csv logs/digit_damaged_base.jsonl --cohort damaged --out runs/digit_damaged.csv
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv; FROM=train|test|degraded for an old DETAIL
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)" $(if $(FROM),--split $(FROM))

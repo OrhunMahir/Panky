@@ -40,6 +40,7 @@ build/
 /cache/*
 !/cache/ocr/
 !/cache/llm/
+!/cache/digit/
 *_submission.csv
 submission_*.csv
 

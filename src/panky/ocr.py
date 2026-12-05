@@ -315,19 +315,21 @@ def view(image: np.ndarray) -> np.ndarray:
     return np.array(grey.convert("RGB"))
 
 
-def view_text(pdf_path: Path) -> str:
+def view_text(pdf_path: Path, *, cache_only: bool = False) -> str:
     """The pages read a second time, from another view (higher resolution, straightened, more contrast) than
     document_text. Used only to read a field again before an invoice is refused for it (panky.reread)."""
-    pages = [view_page(pdf_path, index) for index in range(page_count(pdf_path))]
+    pages = [view_page(pdf_path, index, cache_only=cache_only) for index in range(page_count(pdf_path))]
     return "\n\n".join(f"[page {index + 1}]\n{text}" for index, text in enumerate(pages))
 
 
-def view_page(pdf_path: Path, index: int) -> str:
+def view_page(pdf_path: Path, index: int, *, cache_only: bool = False) -> str:
     """One page of view_text, cached under its own key."""
     name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{VIEW_READER}:{VIEW}"
     cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
     if cached.exists():
         return json.loads(cached.read_text())["text"]
+    if cache_only:
+        raise FileNotFoundError("missing independent OCR view in cache")
     image = view(render(pdf_path, index, VIEW_SCALE))
     boxes, texts = better_lines(view_engine(True)(image), view_engine(False)(image))
     text = "\n".join(lines_from_boxes(boxes, texts))

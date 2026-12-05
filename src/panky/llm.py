@@ -54,6 +54,9 @@ def chat(messages: list[dict], model: str | None = None, schema: dict | None = N
     _LAST.request = key
     if cached.exists():
         return json.loads(cached.read_text())["content"]
+    if os.environ.get("PANKY_CACHE_ONLY") == "1":
+        # Treat a missing strong answer like a failed request, never as an 8B fallback.
+        raise httpx.RequestError(f"missing Apertus cache entry {key}")
 
     url = os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {os.environ['LLM_API_KEY']}"}
