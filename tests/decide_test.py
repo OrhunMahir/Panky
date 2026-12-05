@@ -5,6 +5,7 @@ from datetime import date
 from panky.decide import (
     Records,
     checked,
+    closed_name,
     corrected,
     decide,
     decide_all,
@@ -12,8 +13,10 @@ from panky.decide import (
     invoice_date,
     invoice_number,
     printed_city,
+    printed_postcode,
     summed_net,
     term_dates,
+    whole_reference,
 )
 from utils.models import InvoiceExtraction
 
@@ -140,11 +143,42 @@ def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
     assert decide(delivery_note, RECORDS, page)[1] == ["missing:number"]
     shaped = invoice(number="2024-0007")
     assert decide(shaped, RECORDS, page + "Rechnung Nr. 2024-0007") == ("pay", [])
-    # a shaped reading that is not printed at an invoice-number label is another number: missing
+    assert decide(shaped, RECORDS, page) == ("not_pay", ["missing:number"])  # not printed at all
+
+
+def test_a_number_in_the_vendors_two_part_shape_needs_no_label():
+    # vendor 1 paid 2024-0001: the page prints one number of that shape, the invoice number, under any wording
+    page = PAGE + "Total CHF 108.10\n"
+    shaped = invoice(number="2024-0007")
+    assert decide(shaped, RECORDS, page + "Belegnummer 2024-0007") == ("pay", [])
+    assert decide(shaped, RECORDS, page + "N° pièce   2024-0007") == ("pay", [])
+    assert "already_paid" in decide(invoice(number="2024-0001"), RECORDS, page + "Belegnummer 2024-0001")[1]
+
+
+def test_a_shaped_number_of_a_vendor_without_history_still_needs_its_label():
+    # vendor 2 has no paid invoice, so no shape of its own: elsewhere than at a label it is another number
+    page = "Beta GmbH CHE-444.555.666\nIBAN CH93 0076 2011 6238 5295 7\nTotal CHF 108.10\n"
+    shaped = invoice(uid="CHE-444.555.666", number="2024-0007")
+    assert decide(shaped, RECORDS, page + "Rechnung Nr. 2024-0007") == ("pay", [])
     assert decide(shaped, RECORDS, page + "Projekt 2024-0007") == ("not_pay", ["missing:number"])
-    assert decide(shaped, RECORDS, page) == ("not_pay", ["missing:number"])
     assert corrected(shaped, page + "Projekt 2024-0007", rec=RECORDS).number == "2024-0007"  # written as read
     assert checked(shaped, page + "Projekt 2024-0007", RECORDS).unlabelled_number == "2024-0007"
+
+
+def test_fields_are_written_as_the_page_prints_them():
+    # a city with a typo on the page (one letter doubled, dropped or swapped), accents the OCR lost elsewhere
+    assert printed_city("Sarnen", "6060", "CH-6060 SSarnen\nPlace of jurisdiction: Sarnen") == "SSarnen"
+    assert printed_city("Genève", "1201", "1201 enève") == "enève"
+    assert printed_city("Pfaffikon SZ", "8808", "8808 Pfäffikon SZ\n8808 Pfaffikon SZ") == "Pfäffikon SZ"
+    assert printed_postcode("Luxemburg", "Luxemburg", "2163 Luxemburg   16, Rue de la Montagne") == "2163"
+    assert printed_postcode("8808", "Pfäffikon SZ", "8001 Pfäffikon SZ") == "8808"  # a reading with digits stays
+    assert printed_postcode(None, "Luxemburg", "2163 Luxemburg") is None  # an empty reading stays empty
+    wrapped = "Conto:   CH9521652955810716347   Causale: RF71 0352 4150\nWeb www.ruffoni-   6555\nregazzoni.ch"
+    assert whole_reference("RF7103524150", wrapped) == "RF71035241506555"
+    assert whole_reference("RF7103524150", "Causale: RF71 0352 4150\nWeb   6556") == "RF7103524150"  # no check digit
+    assert whole_reference("RF71035241506555", wrapped) == "RF71035241506555"
+    assert closed_name("Placement Schitlz S.à r.L", "Placement Schitlz S.à r.l.\n133, Route") == "Placement Schitlz S.à r.L."
+    assert closed_name("Alpha AG", "Alpha AG. Danke") == "Alpha AG"
 
 
 def test_the_net_read_as_a_total_the_page_does_not_print_refuses():
@@ -208,7 +242,8 @@ def test_a_number_printed_only_after_a_customer_or_order_label_is_not_the_invoic
     # printed after an invoice label too, or under a merged header row: it stays
     assert decide(customer, RECORDS, page + "Kunden-Nr. 2024-0007\nRechnung 2024-0007")[0] == "pay"
     merged = page + "Rechnungsdatum   Kundennummer   04.12.2024   2024-0007"
-    assert decide(customer, RECORDS, merged)[1] == ["missing:number"]  # no invoice-number label at all
+    # which label is the number's cannot be told: it has the vendor's own two-part shape, so it counts
+    assert decide(customer, RECORDS, merged)[1] == []
     merged = page + "Rechnungs-Nr.   Kundennummer\n2024-0007   C74556"
     assert decide(customer, RECORDS, merged)[0] == "pay"
     # without the records (the prompts of panky.extract) the labels are not read
