@@ -27,8 +27,14 @@ READER = "2"  # the way a page is read (two readings per line, see read): part o
 # the committed pages were read. "level" (PANKY_ROWS=level): along the tilt of the page (lines_from_boxes with
 # level), for a second run of the same invoices (panky.second_opinion).
 ROWS = os.environ.get("PANKY_ROWS", "")
-if ROWS not in ("", "level"):
-    raise ValueError(f"PANKY_ROWS must be empty or level, not {ROWS!r}")
+# "deskew" (PANKY_ROWS=deskew, a measurement on dev and holdout only): a page whose text lines are tilted by more
+# than DESKEW_MIN degrees is turned straight and read again, then its rows are formed as with "level".
+if ROWS not in ("", "level", "deskew"):
+    raise ValueError(f"PANKY_ROWS must be empty, level or deskew, not {ROWS!r}")
+DESKEW_MIN, DESKEW_MAX = 0.33, 15.0  # degrees: the range view() turns a page straight in
+_ANGLE = (
+    threading.local()
+)  # the angle the last read() on this thread turned its page by (for the cache file)
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
 TILT = 1.0  # degrees: on a page whose text lines lie flatter than this, rows are formed as on a straight page
 STEEP = 0.2  # a slope beyond this is no text line of an upright page (a page lying on its side)
@@ -190,7 +196,34 @@ def read(image: np.ndarray, fresh: bool = False) -> str:
     002025.'. The second reading skips the guess; on a page that really is upside down the first one wins.
     """
     boxes, texts = better_lines(*two_readings(image, engine(fresh), plain_engine(fresh)))
+    _ANGLE.value = 0.0
+    if ROWS == "deskew":
+        angle = box_angle(boxes)
+        if DESKEW_MIN < abs(angle) < DESKEW_MAX:
+            from PIL import Image
+
+            straight = np.array(
+                Image.fromarray(image).rotate(
+                    angle, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255)
+                )
+            )
+            boxes, texts = better_lines(*two_readings(straight, engine(fresh), plain_engine(fresh)))
+            _ANGLE.value = angle
     return "\n".join(lines_from_boxes(boxes, texts, level=bool(ROWS)))
+
+
+def box_angle(boxes) -> float:
+    """The angle in degrees by which the text lines of a page are tilted: the median slope of the wide line boxes
+    (as skew(), from boxes already found); 0 when there are fewer than five."""
+    angles = []
+    for box in boxes:
+        (x0, y0), (x1, y1) = box[0], box[1]
+        width, height = abs(float(x1) - float(x0)), abs(float(box[3][1]) - float(box[0][1]))
+        if width > 3 * max(height, 1):
+            angles.append(
+                float(np.degrees(np.arctan2(float(y1) - float(y0), float(x1) - float(x0))))
+            )
+    return float(np.median(angles)) if len(angles) >= 5 else 0.0
 
 
 def two_readings(image: np.ndarray, with_cls, without_cls) -> tuple:
@@ -214,13 +247,19 @@ def two_readings(image: np.ndarray, with_cls, without_cls) -> tuple:
     found, cls, recognised, lines = with_cls.run_ocr_steps(page, record)
     if found.boxes is None or cls.img_list is None or recognised.txts is None:
         # nothing found, or a step gave up: there is no work to share, each engine answers for itself
-        return with_cls.build_final_output(original, found, cls, recognised, lines, record), without_cls(image)
-    turned = any(not np.array_equal(line, kept) for line, kept in zip(lines, cls.img_list, strict=True))
+        return with_cls.build_final_output(
+            original, found, cls, recognised, lines, record
+        ), without_cls(image)
+    turned = any(
+        not np.array_equal(line, kept) for line, kept in zip(lines, cls.img_list, strict=True)
+    )
     # build_final_output filters what it is given in place, so the second reading gets its own copies first
     again = with_cls.recognize_txt(lines) if turned else dataclasses.replace(recognised, imgs=lines)
     found_again = copy.deepcopy(found)
     first = with_cls.build_final_output(original, found, cls, recognised, lines, record)
-    second = without_cls.build_final_output(original, found_again, type(cls)(), again, lines, record)
+    second = without_cls.build_final_output(
+        original, found_again, type(cls)(), again, lines, record
+    )
     return first, second
 
 
@@ -231,7 +270,10 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
     empty it is not relied on and never written to the cache, so a failed run cannot leave blank pages behind
     for the next one.
     """
-    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}" + (":level1" if ROWS else "")
+    name = (
+        f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}"
+        + {"": "", "level": ":level1", "deskew": ":deskew1"}[ROWS]
+    )
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / f"{key}.json"
     if cached.exists():
@@ -246,7 +288,12 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
             return "", False
     CACHE.mkdir(parents=True, exist_ok=True)
     partial = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-    partial.write_text(json.dumps({"text": text}))
+    record = (
+        {"text": text, "angle": round(getattr(_ANGLE, "value", 0.0), 3)}
+        if ROWS == "deskew"
+        else {"text": text}
+    )
+    partial.write_text(json.dumps(record))
     partial.replace(cached)  # a reader never sees half a file
     return text, True
 
@@ -257,8 +304,14 @@ def page_text(pdf_path: Path, page_index: int, scale: float = 3.0) -> str:
 
 def document_text(pdf_path: Path) -> str:
     pages = [read_page(pdf_path, i) for i in range(page_count(pdf_path))]
-    if pages and not any(text.strip() for text, _ in pages) and not all(reliable for _, reliable in pages):
-        raise OcrError(f"{pdf_path.name}: the OCR read no text from {len(pages)} page(s) that are not blank")
+    if (
+        pages
+        and not any(text.strip() for text, _ in pages)
+        and not all(reliable for _, reliable in pages)
+    ):
+        raise OcrError(
+            f"{pdf_path.name}: the OCR read no text from {len(pages)} page(s) that are not blank"
+        )
     return "\n\n".join(f"[page {i + 1}]\n{text}" for i, (text, _) in enumerate(pages))
 
 
@@ -268,7 +321,11 @@ VIEW_SCALE = 4.5  # a higher resolution than read_page's 3.0
 # its own cache key ("2" is the READER the committed views were read with). A change of the first reading's
 # OCR (READER, engine models) leaves the second view and its committed cache as they are.
 VIEW_READER = "2"
-VIEW_MODELS = {"Det": ("PP-OCRv6", "small"), "Rec": ("PP-OCRv6", "small"), "Cls": ("PP-OCRv4", "mobile")}
+VIEW_MODELS = {
+    "Det": ("PP-OCRv6", "small"),
+    "Rec": ("PP-OCRv6", "small"),
+    "Cls": ("PP-OCRv4", "mobile"),
+}
 _view_engines: dict[bool, object] = {}
 
 
@@ -280,7 +337,10 @@ def view_engine(cls: bool):
 
             models = {}
             for part, (version, size) in VIEW_MODELS.items():
-                models[f"{part}.ocr_version"], models[f"{part}.model_type"] = OCRVersion(version), ModelType(size)
+                models[f"{part}.ocr_version"], models[f"{part}.model_type"] = (
+                    OCRVersion(version),
+                    ModelType(size),
+                )
             _view_engines[cls] = RapidOCR(params={**models, "Global.use_cls": cls})
         return _view_engines[cls]
 
@@ -315,7 +375,9 @@ def view_text(pdf_path: Path) -> str:
     document_text. Used only to read a field again before an invoice is refused for it (panky.reread)."""
     pages = []
     for index in range(page_count(pdf_path)):
-        name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{VIEW_READER}:{VIEW}"
+        name = (
+            f"{pdf_path.name}:{pdf_path.stat().st_size}:{index}:{VIEW_SCALE}:{VIEW_READER}:{VIEW}"
+        )
         cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
         if cached.exists():
             text = json.loads(cached.read_text())["text"]
