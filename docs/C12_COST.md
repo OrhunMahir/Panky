@@ -42,10 +42,34 @@ Everywhere else the two small readings cannot change any field or decision, so t
 - **OCR:** the small-model OCR is needed on 26% of invoices, which saves about 4.8 s of CPU per invoice. The
   medium OCR (33 s per invoice on CPU) still runs on every invoice, because its answer is the base of C12.
 
+## Measured after the speed work (5 Dec, commit c5b8811, `eval/c12_cascade/RESULTS_SPEED.txt`)
+
+All on one Apple M3 Pro laptop (12 cores, 18 GB), test invoices, counts and seconds only.
+
+- **One-invoice runner (`panky.one`, `make one FILE=invoice.pdf`).** PDF in; fields, pay or not_pay, the
+  reasons, the readings used and the seconds per step out, as JSON. It runs `panky.run`'s own code for each
+  reading and the cascade. Given the 200 test PDFs it writes a file identical to
+  `submissions/candidate_c12_test.csv` byte for byte (offline replay, 3.4 s).
+- **Medium OCR speed settings** (`PANKY_OCR_ONE_DETECTION=1`, `PANKY_OCR_THREADS`; off by default, so every
+  reproduce target is untouched). The page text is identical to the committed text on every page compared:
+  124 of 124 medium pages and 124 of 124 small pages. Medium reader: 5.1 s per page with 8 threads and one
+  detection (124 pages), 8.3 s with 12 threads (43 pages), 11.2 s with 2 threads and one detection, against
+  17.0 s per page as the pages were first read (39 train pages, another run). Small reader: 1.0 s per page
+  against 1.7. The runs shared the laptop with other work, so the spread between them is partly load.
+- **One invoice end to end, live Apertus on the Keera gateway, empty caches** (15 invoices, one after the
+  other, speed settings on): **mean 51 s, median 44 s, fastest 28 s, slowest 100 s.** Mean per step: first
+  reading 27.0 s (medium OCR plus Apertus), vision reading 18.9 s (Apertus only: the transcription came from
+  the cache), small readings 5.1 s (needed by 4 of the 15). So about 19 s of each reading is Apertus on the
+  shared gateway, and with the speed settings the OCR is no longer the largest part.
+- **Not measured:** the vision model live for one page (the transcriptions were made in a batch; a server
+  call goes through `panky.vlm_client`, tested against a stand-in only), and the two readings in parallel.
+  With the first and the vision reading side by side one invoice would take about 27–30 s on this laptop
+  **[estimate]**; an Apertus server of our own instead of the shared gateway shortens both.
+
 ## What this means for deployment
 
-- **The bottleneck is the medium OCR on CPU**: 33 s per invoice on a laptop, at most about 110 invoices
-  per hour. Reaching 1,000 per hour needs about 10 times that: run the OCR on the GPU server that already
+- **The medium OCR on CPU** took 33 s per invoice as first measured (about 110 invoices per hour on a
+  laptop); with the speed settings above it is about 11–17 s per invoice (about 200–330 per hour). Reaching 1,000 per hour needs about 10 times that: run the OCR on the GPU server that already
   hosts the vision model and Apertus (PP-OCR models run on GPU through onnxruntime/Paddle), or spread
   it over about 10 CPU machines **[estimate]**.
 - **Vision model:** about 3,000 invoices per hour on one H200 in batch (measured: 1,225 pages in 11.5 min,
