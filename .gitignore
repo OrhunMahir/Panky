@@ -49,3 +49,8 @@ submission_*.csv
 # Output and model weights of docker/compose.yml
 /out/
 /docker/model/
+
+# Build output of docs/deliverables/build.py
+/docs/deliverables/out/
+/docs/deliverables/*.html
+/data

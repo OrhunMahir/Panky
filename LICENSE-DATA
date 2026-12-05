@@ -13,6 +13,8 @@ This repository shares, unchanged or derived from that data:
 - cache/llm/: Apertus's answers, which quote fields of those invoices
 - docs/failing_invoices/*.jpg: parts of ten training invoices, as pictures
 - submissions/, eval/ and docs/: our predictions, and field values of training invoices quoted in error lists
+- eval/pen_test/: one training invoice (doc-a8b27f499c60), unchanged, and photo-like copies of it with handwriting added
+- Panky_Report.pdf, Panky_Pitch.pdf and docs/deliverables/assets/: screenshots of the demo site showing training invoices
 
 The rest of data/ (the PDFs, train.csv, elsinore.sqlite) is not in the repository; get it from Kaggle.
 Our code is under Apache-2.0 (LICENSE); the technical report under CC-BY-4.0.
