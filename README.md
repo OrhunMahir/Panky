@@ -1,80 +1,64 @@
-# Hack Apertus Basel — Challenge Partner: Artificialy
+# Panky: To pay, or not to pay
 
-**Panky**: reads supplier invoices (PDF, scan, photo; DE/FR/IT/EN) with OCR, an open vision model and
-Apertus, and decides pay or not pay with a reason a clerk can read. Report: `technical_report.md`; deployment,
-latency and cost: `docs/JUDGING_TECHNICAL.md`; rebuild the submission: `make reproduce-c12`.
+**Team Panky** · Hack Apertus Basel, 4–5 Dec 2026 · challenge by Artificialy · Kaggle `hackapertus-artificialy`
+Orhun Mahirogullari · Julien Hartzer · Ulaş Salkaya · Batu Dallıağaç
 
-Template repository for [Hack Apertus](https://hackapertus.ch/) submissions.
-Every project keeps the same layout, so organizers and judges find the same
-things in the same place.
+Panky reads every invoice of Elsinore Research AG (PDF, scan or phone photo; German, French, Italian or English),
+returns the fields a payment needs exactly as printed, and decides `pay` or `not_pay`, with reasons a clerk can read.
 
-Submissions must use the v1.5 Apertus model family.
-The submission must comply with the [HackApertus T&C](https://hackapertus.ch/terms-and-conditions) and the [model and challenge requirements](https://hackapertus.notion.site/basel-challenges-model-requirements)
+> **Apertus reads. Code decides. A person has the last word.**
 
-## 🎯 The Challenge
+## Deliverables
 
-**To Pay, or Not to Pay, that is the question.**
-
-Elsinore Research AG, a fictional company in Basel, receives invoices from its vendors in
-German, French, Italian and English, as PDFs, scans and phone photos. Some of them must not
-be paid. Your system reads each invoice and answers two questions:
-
-1. **What does it say?** Return the fields a payment needs, as structured data.
-2. **Do we pay it?** Answer `pay` or `not_pay`.
-
-You receive 400 invoices with their answers, 200 without, and the company's records. Your
-answers for the 200 go to Kaggle as one CSV file, and the leaderboard ranks them by how well
-you read times how well you decide.
-
-| Where | What you find there |
+| What | Where |
 | --- | --- |
-| [The competition on Kaggle](https://www.kaggle.com/competitions/hackapertus-artificialy) | The story, the data, the format of a submission, how it is scored, the rules and the leaderboard |
-| [challenge_description.md](challenge_description.md) | The deliverables, and what we judge beyond the leaderboard |
-| [discord](https://discord.com/channels/1496448433265840189/1576926102708949062) | The Artificialy's challenge discord. |
+| Technical report, PDF (5 pages) | [Panky_Report.pdf](Panky_Report.pdf) |
+| Technical report, full write-up | [technical_report.md](technical_report.md) |
+| Pitch deck (10 slides) | [Panky_Pitch.pdf](Panky_Pitch.pdf) |
+| Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
+| Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C10** (commit `a2f66f7`, public 0.98570); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
+| The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
+| Answers for the judges: deployment, VRAM, latency, 1,000 documents an hour, cost | [docs/JUDGING_TECHNICAL.md](docs/JUDGING_TECHNICAL.md) (technical), [docs/JUDGING_STORY.md](docs/JUDGING_STORY.md) (the story) |
 
-## 🔧 Resources & Tools
+## Results
 
-Check our resources & tools page for detailed information:
-[Resources & Tools](https://hackapertus.notion.site/basel-resources-tools)
-
-| Models           | URL                                      |
-|------------------|------------------------------------------|
-| Apertus v1.5 8B  | [huggingface.co/swiss-ai/Apertus-v1.5-8B](https://huggingface.co/swiss-ai/Apertus-v1.5-8B)  |
-| Apertus v1.5 70B | [huggingface.co/swiss-ai/Apertus-v1.5-70B](https://huggingface.co/swiss-ai/Apertus-v1.5-70B) |
-
-## The structure
-
-Keep the files and directories as shown below — don't rename or move them.
-
-| Path | What it is |
+| | |
 | --- | --- |
-| `README.md` | The submission requirements |
-| `technical_report.md` | The deeper write-up: architecture, evaluation, limitations |
-| `challenge_description.md` | Complete Challenge description incl. deliverables |
-| `LICENSE` | Apache-2.0 |
-| `LICENSE-DATA` | CDLA-Permissive-2.0 for the competition data shared in the repository |
-| `src/` | Your code |
-| `utils/` | What we give you to start from: the model of an extraction and the scoring code |
-| `tests/` | The tests of `utils/`, which `make test` runs |
-| `pyproject.toml`, `uv.lock` | The Python environment, managed with [uv](https://docs.astral.sh/uv/) |
-| `Makefile` | The commands; `make help` lists them |
-| `data/` | The data of the competition, on your machine only: Git ignores it |
+| Kaggle public (about 100 test invoices) | **1.00000** (C12); 0.99792 with three OCR readings and no vision model |
+| Dev, 300 training invoices | 0 false pays, 0 false refusals |
+| Apertus 8B alone, one OCR reading, dev | all 300 decisions right, extraction 0.992 (one 24 GB GPU) |
+| Red team, 28 tampered invoices | all 24 attacks refused (injections, overprinted IBANs, fake QR codes) |
+| Pen test, handwriting on phone photos | instructions to the AI (EN, DE), a new total, a new IBAN: refused; a harmless note: paid |
+
+How each number was measured, and what we tried and dropped, is in [technical_report.md](technical_report.md);
+every evaluation run is a row in [eval/runs.csv](eval/runs.csv) with its commit, model and predictions hash.
+
+## How it works
+
+```
+PDF / scan / photo ──> four readings of every page: three open OCR readings (PP-OCR) + one transcription by an
+                       open-weights vision model (Qwen3-VL-32B, transcription only)
+                   ──> Apertus v1.5 70B (8B fallback) reads every field from each reading, temperature 0, JSON schema
+                   ──> code checks: check digits, printed-on-page, VAT arithmetic, strict Swiss QR-bill, injection scan
+                   ──> code decides: 9 rules vs. the vendor master, blacklist and paid invoices
+                   ──> pay / not_pay + reasons, shown next to the page on the demo site (app/web.py)
+```
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/) and the data of the competition in `data/` (see
-[Getting started](#getting-started)). These commands work on Linux, macOS and Windows
-(on Windows, set `PYTHONUTF8=1` first).
+You need [uv](https://docs.astral.sh/uv/) and the data of the competition in `data/` (see [Get the data](#get-the-data)).
+These commands work on Linux, macOS and Windows (on Windows, set `PYTHONUTF8=1` first).
 
 ```shell
 uv sync --group demo
 cp .env.example .env        # then set LLM_API_KEY, and LLM_BASE_URL for your own server
 
-# The 200 test invoices: PDF files in, submission.csv out
-uv run --env-file .env python -m panky.run --split test --out submission.csv
+# The 200 test invoices: PDF files in, submission.csv out (the final model routing)
+LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all \
+    uv run --env-file .env python -m panky.run --split test --out submission.csv
 
 # The site, on http://localhost:8000: works without a key and without the data, from recorded answers
-# (add --env-file .env after "uv run" to try the live tricks: they ask Apertus)
+# (add --env-file .env after "uv run" to try the live tricks and to drop new invoices: they ask Apertus)
 uv run --group demo python app/web.py
 
 # The same results in a simpler demo, as a backup
@@ -83,93 +67,74 @@ uv run --group demo streamlit run app/demo.py
 
 | To do this | Run |
 | --- | --- |
-| Try it on 5 invoices first | add `--limit 5` to the first command |
-| Score the training invoices | `uv run --env-file .env python -m panky.run --split train --out train_submission.csv`, then `uv run python eval/score_tables.py train_submission.csv` |
+| Try it on 5 invoices first | add `--limit 5` to the `panky.run` command |
+| Score the training invoices | `uv run --env-file .env python -m panky.run --split train --out train_submission.csv`, then `make score PREDICTIONS=train_submission.csv` |
 | Attack it with the red-team set | the three commands at the top of [eval/red_team.py](eval/red_team.py) |
+| Run the pen test | [eval/pen_test/README.md](eval/pen_test/README.md) |
 | Run everything on your own server, offline | [docker/compose.yml](docker/compose.yml) |
+| Run the tests (no network, the model is mocked) | `make test` |
 
-## Environment
+## Reproduce the final submissions (Kaggle rule B7)
 
-- Include instructions for running the project in your technical report.
-- Use the following environment variables:
+Apertus on the shared gateway is not bit-deterministic at temperature 0, so every model answer and every page text
+of the final runs is committed in `cache/`. With the model server unreachable and no GPU:
+
+```shell
+make reproduce-c12                               # on main: rebuilds submissions/candidate_c12_test.csv byte for byte
+make reproduce-c11-ocr                           # the same without the vision model (public 0.99792)
+git checkout a2f66f7 && make reproduce-c10       # rebuilds submissions/candidate_c10_test.csv byte for byte
 ```
-LLM_NAME — name and version of the model
-LLM_BASE_URL — endpoint base URL
-LLM_API_KEY — your API key
-```
 
-## 📦 Submission Requirements & Deliverables
+The vision transcriptions were made once with `src/panky/vlm_transcribe_job.py` (Qwen3-VL-32B-Instruct at a pinned
+revision, vLLM, bfloat16, on one H200; one 80 GB GPU is tight) and are read from `cache/ocr/`.
 
-The submission must:
-1. follow the template repo and include all prerequisite files and definitions
-2. run end-to-end when judges try to run it
+## How we follow the rules
 
-### Git repo (URL)
-- Create your repo from this template (**Use this template**).
-- Keep the layout as it is: don't rename or move its files.
-- Set the repo to PUBLIC (Settings --> Collaborators --> Manage Visibility)
-- Submit the URL of YOUR Git repo.
-
-### Technical Report (pdf)
-- Update [technical_report.md](technical_report.md) in this repository with all the details for your submission.
-- Upload a pdf of your technical report to the root of the repo, named as `TeamName_Report.pdf`.
-- Format: pdf, max. 6 pages w/o references
-- Submit the pdf of the technical report.
-
-### Demo video (URL)
-- Max. 2 min demo video of your prototype
-- Add the link to the **Demo** field at the top of [technical_report.md](technical_report.md)
-- Submit the URL of the video.
-
-### Pitch deck (pdf)
-- Max. 10 slides
-
-## Getting started
-
-You need `make` and `curl`, which most machines have. If yours does not:
-
-| System | How to get them |
+| Rule | How |
 | --- | --- |
-| Debian, Ubuntu | `sudo apt install make curl` |
-| macOS | `xcode-select --install` |
-| Windows | Work inside [WSL](https://learn.microsoft.com/en-us/windows/wsl/install), then as on Ubuntu |
+| Apertus at the core (B6 a i) | Apertus v1.5 extracts every field; code only checks, corrects and combines its answers and makes the decision. |
+| Runtime models (B6 a iii) | Only Apertus v1.5 70B / 8B and open-weights helpers: PP-OCR (RapidOCR) for OCR, Qwen3-VL-32B-Instruct for page transcription. No closed model or proprietary AI API at runtime. The `openai` package is only the client for the OpenAI-compatible API of the Apertus gateway. |
+| Infrastructure (B6 a iv) | On premise or air-gapped (`docker/compose.yml`: Apertus on vLLM, OCR models bundled, local SQLite), or the sovereign Swiss cloud: only `LLM_BASE_URL` changes. |
+| Disclosure (B6 a v) | Every model of development and runtime, with version and role: technical report, section 8. |
+| Test invoices (B6 c) | No test answer was written by hand. Once, on 4 Dec, a rule was written from a test page; it was removed (PR #31) before any final and is disclosed in the report. Final picks were fixed in writing before the closest uploads ([submissions/MANIFEST.md](submissions/MANIFEST.md)). |
+| Commit and weights (B7 c, d) | The report names the commit and model revisions of each final; `make reproduce-c12` rebuilds it. |
+| Open source (C6 b) | Code under Apache-2.0 ([LICENSE](LICENSE)); competition data shared here under CDLA-Permissive-2.0 ([LICENSE-DATA](LICENSE-DATA)); the report under CC-BY-4.0. |
+| Secrets | Model settings only from the environment (`LLM_NAME`, `LLM_BASE_URL`, `LLM_API_KEY`); `.env` is ignored by Git. |
 
-1. Click **Use this template** to create your own repository, and clone it.
-2. Run `make install`. It installs [uv](https://docs.astral.sh/uv/) if you do not have it,
-   then the environment into `.venv`. Add what you need with `uv add <package>`.
-3. Join [the competition on Kaggle](https://www.kaggle.com/competitions/hackapertus-artificialy) and accept its rules. Then run `make download-data`, which
-   downloads the data into `data/`. It needs [your Kaggle API token](#your-kaggle-api-token);
-   without one, download the data from the competition's Data tab and unzip it into `data/`.
-4. Write your code in `src/`. A module or a package you put there, and `utils`, can be
-   imported from anywhere in the environment.
-5. Score your answers on train with `make score`, then submit the ones for test on Kaggle.
+## The repository
 
-### Your Kaggle API token
+The template's layout is kept as it is.
 
-`make download-data` downloads the data with Kaggle's command line tool, which acts as your
-Kaggle account and so needs a token of yours.
+| Path | What it is |
+| --- | --- |
+| `README.md`, `technical_report.md`, `challenge_description.md`, `LICENSE` | The template files: this page, the report, the challenge (unchanged), Apache-2.0 |
+| `Panky_Report.pdf`, `Panky_Pitch.pdf` | The report and the pitch deck as PDF; their source is [docs/deliverables/](docs/deliverables/) |
+| `src/panky/` | The pipeline: OCR (`ocr.py`), Apertus (`llm.py`, `extract.py`), QR (`qr.py`), checks, decision (`decide.py`), guardrails (`guard.py`), combining the readings (`second_opinion.py`, `agreement.py`, `vision_codes.py`) |
+| `src/evaluation/` | Dev / holdout split, scoring tables, OCR benchmark, degraded copies |
+| `utils/` | The template's model of an extraction and the scoring code (unchanged) |
+| `tests/` | The tests (`make test`) |
+| `app/` | The demo site (`web.py`) and a simpler demo (`demo.py`) |
+| `eval/` | Evaluation runs (`runs.csv`), the red-team set, the pen test, robustness results |
+| `submissions/` | Every uploaded file and the manifest of commits, hashes and scores |
+| `cache/` | OCR text, QR codes and Apertus answers of the final runs (rule B7 d) |
+| `docker/` | Offline deployment: Apertus on vLLM plus the pipeline |
+| `docs/` | Business value, the clerk's handbook, the demo video, and the team's working notes ([docs/README.md](docs/README.md)) |
+| `CLAUDE.md`, `FINDINGS.md`, `.claude/` | The team's working rules and data notes, and the coding-assistant tooling we brought (development only, [.claude/ECC_PROVENANCE.md](.claude/ECC_PROVENANCE.md)) |
+| `data/` | The competition data, on your machine only: Git ignores it |
 
-1. Open <https://www.kaggle.com/settings/api> and click **Generate New Token**, under
-   **API**. Copy the token Kaggle shows.
-2. Save it in the file the tool reads:
+## Get the data
 
-   ```shell
-   mkdir -p ~/.kaggle
-   echo "<your token>" > ~/.kaggle/access_token
-   chmod 600 ~/.kaggle/access_token
-   ```
+1. Run `make install`. It installs [uv](https://docs.astral.sh/uv/) if you do not have it, then the environment
+   into `.venv`.
+2. Join [the competition on Kaggle](https://www.kaggle.com/competitions/hackapertus-artificialy) and accept its rules.
+   Then run `make download-data`, which downloads the data into `data/`. It needs your Kaggle API token
+   (<https://www.kaggle.com/settings/api>, **Generate New Token**), saved in `~/.kaggle/access_token` with
+   `chmod 600`, or set as `KAGGLE_API_TOKEN`. Without one, download the data from the competition's Data tab and
+   unzip it into `data/`. If the download answers `403 Forbidden`, your account has not accepted the rules.
 
-   To keep it out of a file, set it in the terminal you work in instead:
-   `export KAGGLE_API_TOKEN="<your token>"`.
-3. Run `make download-data`.
+## Utilities (from the template)
 
-The token is a password to your account: keep it out of your repository. If the download
-answers `403 Forbidden`, your account has not joined the competition and accepted its rules.
-
-## 🧰 Utilities
-
-`utils/` holds the code Kaggle scores a submission with, so that you start from the model
-of an answer instead of writing it, and measure yourself before you submit.
+`utils/` holds the code Kaggle scores a submission with.
 
 | Module | What it holds |
 | --- | --- |
@@ -177,56 +142,16 @@ of an answer instead of writing it, and measure yourself before you submit.
 | `models.py` | `InvoiceExtraction`, the model of an extraction, a prediction, a ground truth and the scores |
 | `metric.py` | How a submission is read and scored |
 | `score.py` | The command behind `make score` |
-| `logging_setup.py` | `setup_logger`, the logging of a run: to the console, and to a file when you give it a directory |
+| `logging_setup.py` | `setup_logger`, the logging of a run |
 
-
-### The model of an extraction
-
-`InvoiceExtraction` is the extraction as a Pydantic model, with the fields and the types the
-scoring reads.
-
-```python
-import pandas as pd
-
-from utils.models import InvoiceExtraction
-
-# What to ask the model for, as a JSON Schema.
-schema = InvoiceExtraction.model_json_schema()
-
-# Read an answer of the model; a value of the wrong type raises a ValidationError.
-extraction = InvoiceExtraction.model_validate_json('{"number": "00015", "total": 204.31}')
-
-# Write the rows of a submission. pandas doubles the quotes of the JSON for you.
-row = {"id": "doc-0123456789ab", "extraction": extraction.model_dump_json(), "disposition": "pay"}
-pd.DataFrame([row]).to_csv("submission.csv", index=False)
-```
-
-### Your scores on train
-
-Kaggle returns one number per submission. On train you have the answers, so you can see
-the two scores that number is made of.
-
-```shell
-make score PREDICTIONS=train_submission.csv
-```
-
-`train_submission.csv` is a file of your own, with the columns of `submission.csv` and your
-predictions for invoices of train. Every invoice of train is scored, and one the file does
-not hold scores 0. To score only the invoices the file holds, and so keep a part of train
-aside, add `ONLY_SUBMITTED=true`. The command logs the extraction score, the
-classification score and their product, and warns of the rows it
-could not read. To see each value it could not read, run it with `-v`:
-`uv run python -m utils.score -v train_submission.csv data/train.csv`.
+`make score PREDICTIONS=train_submission.csv` scores predictions for training invoices against `data/train.csv`;
+add `ONLY_SUBMITTED=true` to score only the invoices the file holds.
 
 ## License
 
-All Hack Apertus projects are open-sourced. Please check our Terms & Conditions for specific licensing details (6. What you build is open source): https://hackapertus.ch/terms-and-conditions
+All Hack Apertus projects are open source ([Terms & Conditions](https://hackapertus.ch/terms-and-conditions), 6. What
+you build is open source). Code: Apache-2.0. Competition data shared in this repository: CDLA-Permissive-2.0.
 
 ## Support
 
-### FAQ
-💡 https://hackapertus.ch/faq
-
-### Contact
-
-💬 In case you have questions, join the conversation on Discord. Alternatively, send an email to “hello@hackapertus.ch”.
+FAQ: <https://hackapertus.ch/faq> · Discord, or e-mail hello@hackapertus.ch
