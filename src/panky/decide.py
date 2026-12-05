@@ -498,11 +498,24 @@ def read_number(
         return found, None, None
     if not (x.number or "").strip():
         return None, found, None
-    if found and text and not (found in printed_invoice_numbers(text) or at_invoice_label(found, text)):
+    if found and text and not (
+        found in printed_invoice_numbers(text) or at_invoice_label(found, text) or on_label_line(found, text)
+    ):
         # 167 of 168 training invoices to pay print their number at an invoice-number label (the other has
         # its header rows swapped by the OCR): elsewhere it is another number until the second look finds it
         return None, None, found
     return found, None, None
+
+
+def on_label_line(number: str, text: str) -> bool:
+    """The number has an invoice number's shape (INVOICE_NUMBER) and stands on an OCR line that also holds an
+    invoice-number label, before or after it. The OCR puts a header row and its values on one line in another
+    order ('2026-0020   Invoice No   21.03.2026'), where at_invoice_label finds no label before the number."""
+    if not INVOICE_NUMBER.fullmatch(number):
+        return False
+    value = re.compile(rf"(?<![\w/-]){re.escape(number)}(?![\w/-]|[.,]\d)")
+    label = re.compile(rf"(?<![a-z])(?:{INVOICE_LABEL.pattern}|document\s*no\.?)(?![a-z])", re.IGNORECASE)
+    return any(value.search(line) and label.search(line) for line in text.splitlines())
 
 
 def numbered(x: InvoiceExtraction, text: str, uid: str, rec: "Records | None") -> str | None:
