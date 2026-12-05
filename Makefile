@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11 reproduce-c11-ocr
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11 reproduce-c11-ocr reproduce-qf
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -108,6 +108,16 @@ reproduce-c11-ocr: # rebuild the hedge candidate from the committed caches: C11 
 	uv run python -m panky.second_opinion runs/c11o_first.csv runs/c11o_second.csv runs/c11o_third.csv --out runs/c11o_base.csv
 	uv run python -m panky.agreement runs/c11o_base.csv runs/c11o_first.csv runs/c11o_second.csv runs/c11o_third.csv --out runs/reproduce_c11_ocr.csv
 	@cmp runs/reproduce_c11_ocr.csv $(C11_OCR) && echo "identical to $(C11_OCR)" && shasum -a 256 runs/reproduce_c11_ocr.csv
+
+QF ?= submissions/candidate_qf_test.csv
+reproduce-qf: # rebuild candidate QF, the final without any vision model: three OCR runs read by Apertus, second opinion, agreement (code of this commit)
+	@mkdir -p runs
+	PANKY_READER=m2 $(OFFLINE) uv run python -m panky.run --split test --out runs/qf_first.csv
+	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/qf_second.csv
+	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run python -m panky.run --split test --out runs/qf_third.csv
+	uv run python -m panky.second_opinion runs/qf_first.csv runs/qf_second.csv runs/qf_third.csv --out runs/qf_base.csv
+	uv run python -m panky.agreement runs/qf_base.csv runs/qf_first.csv runs/qf_second.csv runs/qf_third.csv --out runs/reproduce_qf.csv
+	@cmp runs/reproduce_qf.csv $(QF) && echo "identical to $(QF)" && shasum -a 256 runs/reproduce_qf.csv
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv; FROM=train|test|degraded for an old DETAIL
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)" $(if $(FROM),--split $(FROM))
