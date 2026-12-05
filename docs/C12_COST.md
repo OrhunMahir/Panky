@@ -69,15 +69,14 @@ All on one Apple M3 Pro laptop (12 cores, 18 GB), test invoices, counts and seco
 ## What this means for deployment
 
 - **The medium OCR on CPU** took 33 s per invoice as first measured (about 110 invoices per hour on a
-  laptop); with the speed settings above it is about 11–17 s per invoice (about 200–330 per hour). Reaching 1,000 per hour needs about 10 times that: run the OCR on the GPU server that already
-  hosts the vision model and Apertus (PP-OCR models run on GPU through onnxruntime/Paddle), or spread
-  it over about 10 CPU machines **[estimate]**.
+  laptop); with the speed settings above it is about 11–17 s per invoice (about 200–330 per hour).
+  Reaching 1,000 per hour needs 3 to 5 times that: run the OCR on the GPU server that already hosts the
+  vision model and Apertus (PP-OCR models run on GPU through onnxruntime/Paddle), or spread it over 3 to 5
+  such machines **[estimate]**.
 - **Vision model:** about 3,000 invoices per hour on one H200 in batch (measured: 1,225 pages in 11.5 min,
   2.1 pages per invoice). It needs about 67 GB in bf16, so one 80 GB GPU.
 - **Apertus 70B:** 1,000 invoices per hour with the cascade is about 4,600 questions per hour, or 1.3 per
   second at about 1.2k prompt tokens each. That is light load for vLLM on 2×80 GB (bf16) or 1×80 GB (FP8)
   **[estimate]**.
-- **Latency for one invoice** **[estimate]**: run the medium OCR and the vision transcription in parallel,
-  then Apertus on both texts in parallel (about 1.7 questions in sequence, 4.7 s mean each, so about 8 s).
-  An invoice that needs the small readings adds about 3 s of OCR and about 8 s of Apertus. On a laptop CPU
-  that is about 40–50 s, dominated by the medium OCR. With the OCR on a GPU it is about 15–25 s.
+- **Latency for one invoice:** measured above (mean 51 s on a laptop with the shared gateway, steps one
+  after the other); about 27–30 s with the first and the vision reading in parallel **[estimate]**.
