@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon, picker %}
-{% block title %}{{ t("Invoices to Elsinore Research AG") }}{% endblock %}
+{% block title %}Panky{% endblock %}
 {% block side %}{% endblock %}
 {% block body %}
 <header class="band">
-  <p class="title">{{ t("Invoices to Elsinore Research AG") }}</p>
+  <p class="title">Panky</p>
   <form action="/invoices" role="search">
     <input type="search" name="find" required placeholder="{{ t('Find a vendor or invoice number') }}" aria-label="{{ t('Find a vendor or invoice number') }}" autocomplete="off">
     <div class="found" tabindex="-1"></div>

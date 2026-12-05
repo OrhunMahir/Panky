@@ -47,11 +47,6 @@ WORDS = {
     "Language": ("Sprache", "Langue", "Lingua"),
     "{day} {month} {year}": ("{day}. {month} {year}",) + 2 * ("{day} {month} {year}",),
     # Main page
-    "Invoices to Elsinore Research AG": (
-        "Rechnungen an die Elsinore Research AG",
-        "Factures adressées à Elsinore Research AG",
-        "Fatture a Elsinore Research AG",
-    ),
     "Find a vendor or invoice number": (
         "Lieferant oder Nummer suchen",
         "Chercher un fournisseur ou un numéro",
