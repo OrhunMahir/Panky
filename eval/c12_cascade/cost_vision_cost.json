@@ -1,0 +1,12 @@
+{
+ "reader": "q",
+ "rows": "",
+ "questions": {
+  "apertus-v1-5-70b": 330,
+  "apertus-v1-5-8b": 4
+ },
+ "chars": {
+  "prompt": 1649665,
+  "answer": 120885
+ }
+}

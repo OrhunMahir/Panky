@@ -1,0 +1,75 @@
+C12 cost and cascade check, offline replay of committed caches (LLM_BASE_URL=http://127.0.0.1:9), run on 2026-12-05 from commit f59309b
+
+== Step 2: make reproduce-c12 ==
+PANKY_READER=m2 LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/c12_first.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request e9d87e112d03)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 4c890b5092b2)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 221ffc44b072)
+200 invoices -> runs/c12_first.csv (0 errors), detail in logs/c12_first_detail.jsonl
+PANKY_READER=2 LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/c12_second.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request d2fffb7e2fc1)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 550730609746)
+WARNING unanswered: Apertus' answer to the net-line reread (apertus-v1-5-70b) is no JSON and counts as no answer (request 2beeae4b8768)
+200 invoices -> runs/c12_second.csv (0 errors), detail in logs/c12_second_detail.jsonl
+PANKY_READER=2 PANKY_ROWS=level LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/c12_third.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 5678ceb6ce68)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 766a369cc94c)
+WARNING unanswered: Apertus' answer to the net-line reread (apertus-v1-5-70b) is no JSON and counts as no answer (request 2beeae4b8768)
+200 invoices -> runs/c12_third.csv (0 errors), detail in logs/c12_third_detail.jsonl
+PANKY_READER=q LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all uv run python -m panky.run --split test --out runs/c12_vision.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 4ebb53a5a515)
+200 invoices -> runs/c12_vision.csv (0 errors), detail in logs/c12_vision_detail.jsonl
+uv run python -m panky.second_opinion runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv --out runs/c12_base.csv
+200 invoices -> runs/c12_base.csv; 3 answered by another reading
+uv run python -m panky.agreement runs/c12_base.csv runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv runs/c12_vision.csv --out runs/c12_agreed.csv
+200 invoices -> runs/c12_agreed.csv; 0 pays refused for an unconfirmed invoice number
+uv run python -m panky.vision_codes runs/c12_agreed.csv runs/c12_vision.csv --out runs/reproduce_c12.csv
+200 invoices -> runs/reproduce_c12.csv; 4 with a field from the vision reading
+identical to submissions/candidate_c12_test.csv
+4db000afd12d1880515bafc096cc2c4ec57f16ca14862fc3026b00d421316b8c  runs/reproduce_c12.csv
+
+== Step 3: make reproduce-c12-cascade ==
+uv run python -m panky.cascade runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv runs/c12_vision.csv --out runs/reproduce_c12_cascade.csv --check submissions/candidate_c12_test.csv
+200 invoices -> runs/reproduce_c12_cascade.csv; second and third readings needed for 52 (26%), skipped for the others
+  dates: 2
+  empty_field: 1
+  reading_refusal: 50
+identical to submissions/candidate_c12_test.csv
+
+== Step 4: Apertus questions per reading (evaluation.cost calls --split test) ==
+(the first attempt of the third reading failed on a quoting error in my shell loop, PANKY_READER='2 PANKY_ROWS=level'; it was rerun with the exact command below)
+$ env $O PANKY_READER=m2 uv run python -m evaluation.cost calls --split test --out runs/cost_first.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request e9d87e112d03)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 4c890b5092b2)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 221ffc44b072)
+200 invoices -> runs/cost_first.csv (0 errors), detail in logs/cost_first_detail.jsonl
+COST {"reader": "m2", "rows": "", "questions": {"apertus-v1-5-70b": 346, "apertus-v1-5-8b": 1}, "chars": {"prompt": 1698674, "answer": 111032}}
+rc=0
+$ env $O PANKY_READER=2 uv run python -m evaluation.cost calls --split test --out runs/cost_second.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request d2fffb7e2fc1)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 550730609746)
+WARNING unanswered: Apertus' answer to the net-line reread (apertus-v1-5-70b) is no JSON and counts as no answer (request 2beeae4b8768)
+200 invoices -> runs/cost_second.csv (0 errors), detail in logs/cost_second_detail.jsonl
+COST {"reader": "2", "rows": "", "questions": {"apertus-v1-5-70b": 349, "apertus-v1-5-8b": 1}, "chars": {"prompt": 1678324, "answer": 112869}}
+rc=0
+$ env $O PANKY_READER=2 PANKY_ROWS=level uv run python -m evaluation.cost calls --split test --out runs/cost_third.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 5678ceb6ce68)
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 766a369cc94c)
+WARNING unanswered: Apertus' answer to the net-line reread (apertus-v1-5-70b) is no JSON and counts as no answer (request 2beeae4b8768)
+200 invoices -> runs/cost_third.csv (0 errors), detail in logs/cost_third_detail.jsonl
+COST {"reader": "2", "rows": "level", "questions": {"apertus-v1-5-70b": 337, "apertus-v1-5-8b": 1}, "chars": {"prompt": 1629159, "answer": 110860}}
+rc=0
+$ env $O PANKY_READER=q uv run python -m evaluation.cost calls --split test --out runs/cost_vision.csv
+WARNING unanswered: Apertus' answer to the second question for total is no JSON and counts as no answer (request 4ebb53a5a515)
+200 invoices -> runs/cost_vision.csv (0 errors), detail in logs/cost_vision_detail.jsonl
+COST {"reader": "q", "rows": "", "questions": {"apertus-v1-5-70b": 330, "apertus-v1-5-8b": 4}, "chars": {"prompt": 1649665, "answer": 120885}}
+rc=0
+
+== Step 5: OCR seconds per page (evaluation.cost ocr --split train --limit 20) ==
+sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize:
+Apple M3 Pro
+12
+19327352832
+reader 2: 39 pages, 67.0 s, 1.72 s/page, 3.35 s/invoice
+reader m2: 39 pages, 663.0 s, 17.00 s/page, 33.15 s/invoice
+reader 2 level: 39 pages, 62.6 s, 1.61 s/page, 3.13 s/invoice
