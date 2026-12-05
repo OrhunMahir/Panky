@@ -12,7 +12,7 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 
 | What | Where |
 | --- | --- |
-| Technical report, PDF (5 pages) | [Panky_Report.pdf](Panky_Report.pdf) |
+| Technical report, PDF (4 pages, LaTeX source in [docs/report/](docs/report/)) | [Panky_Report.pdf](Panky_Report.pdf) |
 | Technical report, full write-up | [technical_report.md](technical_report.md) |
 | Pitch deck (10 slides) | [Panky_Pitch.pdf](Panky_Pitch.pdf) |
 | Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
@@ -108,7 +108,7 @@ The template's layout is kept as it is.
 | Path | What it is |
 | --- | --- |
 | `README.md`, `technical_report.md`, `challenge_description.md`, `LICENSE` | The template files: this page, the report, the challenge (unchanged), Apache-2.0 |
-| `Panky_Report.pdf`, `Panky_Pitch.pdf` | The report and the pitch deck as PDF; their source is [docs/deliverables/](docs/deliverables/) |
+| `Panky_Report.pdf`, `Panky_Pitch.pdf` | The report (LaTeX source [docs/report/](docs/report/)) and the pitch deck (source [docs/deliverables/](docs/deliverables/)) as PDF |
 | `src/panky/` | The pipeline: OCR (`ocr.py`), Apertus (`llm.py`, `extract.py`), QR (`qr.py`), checks, decision (`decide.py`), guardrails (`guard.py`), combining the readings (`second_opinion.py`, `agreement.py`, `vision_codes.py`) |
 | `src/evaluation/` | Dev / holdout split, scoring tables, OCR benchmark, degraded copies |
 | `utils/` | The template's model of an extraction and the scoring code (unchanged) |
