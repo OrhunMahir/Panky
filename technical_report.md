@@ -4,13 +4,14 @@
 - **Challenge:** To Pay, or Not to Pay, that is the question (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026, on site
 - **Team:** Panky: Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submissions (two):** **C11**, branch `c11` 6a6c5ff, Kaggle public **0.99884** (submission 59373870),
-  and **C10**, branch `c11` a2f66f7, Kaggle public **0.98570** (submission 59372391); private `TODO`. Both were
-  fixed as the two finals in `submissions/MANIFEST.md`, pushed before C11 was uploaded (section 4.5). Apertus
-  `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback answers every field; the open-weights vision model
-  Qwen3-VL-32B-Instruct only transcribes page images, as an OCR does (section 8). Both files rebuild byte for byte
-  from the committed caches with the model server unreachable: `make reproduce-c11` at 6a6c5ff,
-  `make reproduce-c10` at a2f66f7 (C11's rules would change one of C10's decisions).
+- **Final submissions (two):** **C12**, commit 27909dd (in `main`), Kaggle public **1.00000** (submission
+  59374624), and **C10**, commit a2f66f7, Kaggle public **0.98570** (submission 59372391); private `TODO`. C12
+  takes the place of C11 (0.99884, submission 59373870) in the two finals fixed before C11 was uploaded; it makes
+  the same 200 decisions as C11 (section 4.5, `submissions/MANIFEST.md`). Apertus `apertus-v1-5-70b` with
+  `apertus-v1-5-8b` as fallback answers every field; the open-weights vision model Qwen3-VL-32B-Instruct only
+  transcribes page images, as an OCR does (section 8). Both files rebuild byte for byte from the committed caches
+  with the model server unreachable: `make reproduce-c12` on `main`, `make reproduce-c10` at a2f66f7 (C11's rules
+  would change one of C10's decisions).
 - **Demo:** `TODO link` (≤ 2 min, unlisted)
 
 Every score below comes from `eval/runs.csv`, which records the commit, model and predictions hash of each run.
@@ -34,7 +35,7 @@ not_pay / 168 pay), 200 test. Synthetic and fictional, kept out of the repo (`da
 PDF / scan / photo (untrusted)
   ├─ pypdfium2 render, pixel limit ──> RapidOCR (PP-OCR, Apache-2.0) ──> page text        [evidence]
   │     three readings: medium models, small models, small models with rows along the tilt
-  ├─ page image ──> Qwen3-VL-32B-Instruct (Apache-2.0), transcription only ──> page text   [evidence, C10/C11]
+  ├─ page image ──> Qwen3-VL-32B-Instruct (Apache-2.0), transcription only ──> page text   [evidence, C10–C12]
   └─ zxing-cpp ──> strict Swiss QR-bill parser (SPC / 0200 / 1 only) ──> QR fields         [evidence]
         │  both enter the prompt as a delimited, neutralised data block (guard.neutralise)
         v
@@ -198,7 +199,7 @@ public), so we changed no rule for them: loosening the checks on bad pages would
 
 Kaggle public scores of the uploads: C3 **0.97397** (two OCR readings combined, `second_opinion`), c7 combined
 **0.98479** (third reading with rows along the tilt, PR 69), C9 0.97794 (dropped, below), C10 **0.98570**, C11
-**0.99884**. An all-pay upload of C10's fields (0.49826) split its public score into extraction 0.99652 and
+**0.99884**, C12 **1.00000**. An all-pay upload of C10's fields (0.49826) split its public score into extraction 0.99652 and
 decision 0.98914: one wrong decision was left, most likely a good invoice refused.
 
 | Change | Measured on labelled data | Test (counts only) | Kept? |
@@ -208,6 +209,7 @@ decision 0.98914: one wrong decision was left, most likely a good invoice refuse
 | C11: an invoice number at no invoice-number label counts when it is printed in the vendor's own numbering (shape of its paid invoices, or the invoice year) and no customer, order, delivery-note or project label stands with it | the old label test set aside 10 numbers on train-derived sets, all 10 the true number; dev 300, holdout 100, train 400, mild copies: 0 decisions changed; damaged copies: good invoices paid, 0 false pays | 1 refusal becomes a pay (number read by 3 of 4 readings) | Kept |
 | C11: VAT checks allow 5-centime rounding (0.03) and read VAT-table rows | 3,000 constructed correct invoices (4 languages, 1–3 rates, tables, rounding): refused 772 before, 0 after; all 29 VAT frauds of train still refused (smallest fraud gap 0.16) | 0 decisions | Kept |
 | C11: mixed-rate net from the rate rows (PR 48) and `agreement` (a pay needs two readings with its number) | 0 decisions on dev, holdout, train, mild; damaged copies 5 good invoices paid in total, 0 false pays | 0 decisions | Kept |
+| C12: when both dates of the combined OCR answer break the payment terms (every training invoice is due 10, 14, 20, 30, 45 or 60 days after its date, 400 of 400) and both dates of the vision reading keep them, both dates are the vision reading's; the rule `second_opinion` already applies between the OCR readings, extended to the fourth reading | between the OCR readings of 93 damaged dev copies: the condition held 10 times, the reading that kept the terms had both dates right 9 times (in the tenth the base was wrong too), no right date lost; 400 clean train: held 0 times. Vision transcriptions exist for test pages only, so the fourth reading itself was not replayed on labelled data | 0 decisions, the 2 dates of 1 invoice | Kept |
 | Qwen3-VL-4B (4-bit, laptop) as a third opinion for reading-only refusals | paid 4 of 66 dev invoices that must be refused (2 hidden totals 'read' anyway, 2 VAT tables lost their layout) | 0 changes | Dropped |
 | C9: restore OCR-garbled legal forms in names ('Särf' → 'Sàrl') | 0 of 400 train names changed; mild copies 0.9553 → 0.9598 | 8 names; Kaggle public 0.98479 → 0.97794 | Dropped: test vendors print forms train lacks |
 
@@ -218,7 +220,9 @@ fraud rate on train explains); the rule itself was then checked only on labelled
 which we had kept for confirmation, were opened for error analysis on 5 Dec (team decision), so no labelled set
 is untouched: the honest numbers are the Kaggle scores. C11 differs from C10 in one decision. To keep the public
 score from choosing for us (rule B6(c)(iii)), the two finals were fixed as C10 and C11 in
-`submissions/MANIFEST.md` and pushed before C11 was uploaded, and no upload varies that invoice again.
+`submissions/MANIFEST.md` and pushed before C11 was uploaded, and no upload varies that invoice again. C12 was
+proposed in place of C11 in the manifest, with its evidence, before its upload; it changes no decision of C11
+and does not touch the invoice C10 and C11 decide differently. Its public 1.00000 is not used as evidence for it.
 
 ## 5. Decision rules: the clerk's handbook
 
@@ -287,8 +291,8 @@ each with a reason.
 | PP-OCR models bundled in RapidOCR | rapidocr 3.10.0 | Apache-2.0 | runtime, local CPU | OCR text as evidence |
 | zxing-cpp | 3.2.1 | Apache-2.0 | runtime | QR decoding |
 | pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3 | runtime | PDF rendering |
-| Qwen3-VL-32B-Instruct | `Qwen/Qwen3-VL-32B-Instruct` rev 0cfaf48183 (head on 5 Dec 2026), bf16 | Apache-2.0 | runtime (C10, C11), one GPU with ≥ 80 GB | transcribes page images to text for Apertus; answers no field |
-| vLLM | 0.34.0 | Apache-2.0 | runtime (C10, C11) | serves the vision model, greedy decoding |
+| Qwen3-VL-32B-Instruct | `Qwen/Qwen3-VL-32B-Instruct` rev 0cfaf48183 (head on 5 Dec 2026), bf16 | Apache-2.0 | runtime (C10–C12), one GPU with ≥ 80 GB | transcribes page images to text for Apertus; answers no field |
+| vLLM | 0.34.0 | Apache-2.0 | runtime (C10–C12) | serves the vision model, greedy decoding |
 | Qwen3-VL-4B-Instruct | `mlx-community/Qwen3-VL-4B-Instruct-4bit`, mlx-vlm 0.8.3 | Apache-2.0 | development only, dropped | first trial of the transcription reading |
 | Docling, PaddleOCR | 2.156.0, 3.8.0 | MIT / Apache-2.0 | development only | OCR benchmark |
 | Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5 | Dec 2026 | proprietary | development only, never at runtime, never for labels | coding assistants |
@@ -333,8 +337,8 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
   the OCR text of every page in `cache/ocr/`. A fresh clone of `main` ff35e5a, run with the model server
   unreachable, reproduces `submissions/final_test_ocr2.csv` (the 0.95990 upload) byte for byte with 0 model calls.
   Earlier candidates are listed with their producing commits in `submissions/MANIFEST.md`.
-- **Final submissions** (section 4.5): `make reproduce-c11` at 6a6c5ff and `make reproduce-c10` at a2f66f7 (both on
-  branch `c11`) rebuild the two uploaded files byte for byte from `cache/llm/` (Apertus answers) and `cache/ocr/` (OCR text and the vision
+- **Final submissions** (section 4.5): `make reproduce-c12` on `main` (verified at f8ee664, SHA-256 4db000af…)
+  and `make reproduce-c10` at a2f66f7 rebuild the two uploaded files byte for byte from `cache/llm/` (Apertus answers) and `cache/ocr/` (OCR text and the vision
   transcriptions), with the model server unreachable and no GPU: verified on a fresh clone from GitHub. Making the
   transcriptions anew needs the vision model (`uv run src/panky/vlm_transcribe_job.py transcribe data out.jsonl`,
   then `load`); on other hardware single characters may differ.
