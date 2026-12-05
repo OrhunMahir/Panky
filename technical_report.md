@@ -198,7 +198,7 @@ public), so we changed no rule for them: loosening the checks on bad pages would
 
 Kaggle public scores of the uploads: C3 **0.97397** (two OCR readings combined, `second_opinion`), c7 combined
 **0.98479** (third reading with rows along the tilt, PR 69), C9 0.97794 (dropped, below), C10 **0.98570**, C11
-**0.99884**. An all-pay upload of C10's fields (0.49826) split its public score into extraction 0.99652 and
+**0.99884**, C12 **1.00000**. An all-pay upload of C10's fields (0.49826) split its public score into extraction 0.99652 and
 decision 0.98914: one wrong decision was left, most likely a good invoice refused.
 
 | Change | Measured on labelled data | Test (counts only) | Kept? |
@@ -208,6 +208,8 @@ decision 0.98914: one wrong decision was left, most likely a good invoice refuse
 | C11: an invoice number at no invoice-number label counts when it is printed in the vendor's own numbering (shape of its paid invoices, or the invoice year) and no customer, order, delivery-note or project label stands with it | the old label test set aside 10 numbers on train-derived sets, all 10 the true number; dev 300, holdout 100, train 400, mild copies: 0 decisions changed; damaged copies: good invoices paid, 0 false pays | 1 refusal becomes a pay (number read by 3 of 4 readings) | Kept |
 | C11: VAT checks allow 5-centime rounding (0.03) and read VAT-table rows | 3,000 constructed correct invoices (4 languages, 1–3 rates, tables, rounding): refused 772 before, 0 after; all 29 VAT frauds of train still refused (smallest fraud gap 0.16) | 0 decisions | Kept |
 | C11: mixed-rate net from the rate rows (PR 48) and `agreement` (a pay needs two readings with its number) | 0 decisions on dev, holdout, train, mild; damaged copies 5 good invoices paid in total, 0 false pays | 0 decisions | Kept |
+| C12: dates that break the payment terms come from the vision reading when its dates keep them (`vision_codes`; the rule `second_opinion` already applies between the OCR readings) | every training invoice is due 10, 14, 20, 30, 45 or 60 days after its date (400 of 400); 93 damaged dev copies, two OCR readings, each as the base: the condition held 10 times, the reading that kept the terms had both dates right 9 times, no right date lost; clean train 400: held 0 times | the two dates of 1 invoice, 0 decisions | Kept |
+| C12: fields as the page prints them (`decide.corrected`): a payment reference wrapped over two lines, a city slip or lost accent, a postcode read as the city, the final dot of a name | the classes of the holdout's field errors, opened on 5 Dec: small-OCR holdout extraction 0.9953 → 0.9992, dev unchanged, train 400: 0 decisions | 0 fields with the vision reading (1 reference without it) | Kept |
 | Qwen3-VL-4B (4-bit, laptop) as a third opinion for reading-only refusals | paid 4 of 66 dev invoices that must be refused (2 hidden totals 'read' anyway, 2 VAT tables lost their layout) | 0 changes | Dropped |
 | C9: restore OCR-garbled legal forms in names ('Särf' → 'Sàrl') | 0 of 400 train names changed; mild copies 0.9553 → 0.9598 | 8 names; Kaggle public 0.98479 → 0.97794 | Dropped: test vendors print forms train lacks |
 
@@ -219,6 +221,15 @@ which we had kept for confirmation, were opened for error analysis on 5 Dec (tea
 is untouched: the honest numbers are the Kaggle scores. C11 differs from C10 in one decision. To keep the public
 score from choosing for us (rule B6(c)(iii)), the two finals were fixed as C10 and C11 in
 `submissions/MANIFEST.md` and pushed before C11 was uploaded, and no upload varies that invoice again.
+
+C12 came from the same kind of count. A census of value formats on the C11 answers, next to the same counts on
+the training answers (check digits, number shapes, empty fields on paid invoices, postcodes, VAT ratio classes,
+payment terms), showed one thing train never does: 1 of 200 answers whose two dates break the payment terms
+(train 0 of 400). The rule that mends such dates already existed between the OCR readings; C12 lets the fourth
+reading mend them too, and it was checked on labelled data only (table above). C12 makes the same 200 decisions
+as C11, changes the two dates of one invoice, and does not touch the invoice C11 and C10 decide differently. Its
+evidence and the proposal to take it in place of C11, whatever its public score, were written in
+`submissions/MANIFEST.md` before its one upload (Kaggle 59374624, public 1.00000).
 
 ## 5. Decision rules: the clerk's handbook
 
@@ -320,8 +331,8 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
   numbers anyway (hedge A) lowered Kaggle public from 0.947 to 0.907 (`docs/stream_d/B9_risk_report.md`).
 - Kaggle forces a binary answer; production would add HOLD for human review (analysed, not built).
 - The vision model corrects typos the answer key wants as printed, and a model that size can fill in a field an
-  invoice hides. It is therefore never used for names, addresses or dates, never fills an empty field, and never
-  decides; its readings alone would pay hidden-field frauds (the 4B trial did).
+  invoice hides. It is therefore never used for names or addresses, for dates only when the OCR dates break the payment terms and
+  its own keep them (C12), never fills an empty field, and never decides; its readings alone would pay hidden-field frauds (the 4B trial did).
 - The vision reading needs a GPU with at least 80 GB; without one, `make reproduce-c7c` is the OCR-only pipeline.
 
 ## 10. Reproducibility
@@ -337,7 +348,9 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
   branch `c11`) rebuild the two uploaded files byte for byte from `cache/llm/` (Apertus answers) and `cache/ocr/` (OCR text and the vision
   transcriptions), with the model server unreachable and no GPU: verified on a fresh clone from GitHub. Making the
   transcriptions anew needs the vision model (`uv run src/panky/vlm_transcribe_job.py transcribe data out.jsonl`,
-  then `load`); on other hardware single characters may differ.
+  then `load`); on other hardware single characters may differ. `make reproduce-c12` on `main` (183c243 or later)
+  rebuilds C12 the same way, and `make reproduce-c11` there still rebuilds C11 (`vision_codes --no-dates`): both
+  verified byte for byte in a cloud clone and on a laptop with the model server unreachable.
 - **Earlier final** `ff35e5a` (PR #42); models as in section 8; temperature 0. Hardware: Apple M3 laptop, 16 GB (OCR on
   CPU), Apertus on the gateway. Runtime of the final run: 81 s for 400 train and 40 s for 200 test invoices with
   the cache, about 2.5 s per invoice without.
