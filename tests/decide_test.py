@@ -6,6 +6,7 @@ from panky.decide import (
     Records,
     checked,
     closed_name,
+    legal_form_case,
     corrected,
     decide,
     decide_all,
@@ -352,3 +353,14 @@ def test_a_number_in_the_vendors_own_numbering_needs_no_label():
     assert decide(own, RECORDS, page + "Projekt 2024-0007")[1] == ["missing:number"]  # a project number
     assert decide(own, RECORDS, page + "Kundennummer\n2024-0007")[1] == ["missing:number"]  # under a customer label
     assert decide(own, RECORDS, page)[1] == ["missing:number"]  # not printed at all
+
+
+def test_legal_form_case():
+    assert legal_form_case("Moretti S.r.L.s.") == "Moretti S.r.l.s."
+    assert legal_form_case("Moretti S.r.I.s.") == "Moretti S.r.l.s."
+    assert legal_form_case("Placement Schitlz S.à r.L.") == "Placement Schitlz S.à r.l."
+    assert legal_form_case("Telecom Bianchi S.p.A.") == "Telecom Bianchi S.p.A."
+    assert legal_form_case("MORETTI S.R.L.S.") == "MORETTI S.R.L.S."  # capitals as printed
+    assert legal_form_case("Alpha GMBH") == "Alpha GMBH"
+    assert legal_form_case("X S.r.ll.") == "X S.r.ll."  # a slip stays
+    assert legal_form_case(None) is None

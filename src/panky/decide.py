@@ -888,6 +888,30 @@ def closed_name(name: str | None, text: str) -> str | None:
     return name + "." if re.search(re.escape(name) + r"\.", text, re.IGNORECASE) else name
 
 
+# Legal forms with lower-case letters, as every training name prints them (S.à r.l. 14, S.p.A. 11, S.r.l.s. 4, ...).
+LEGAL_FORMS = ("S.à r.l.", "S.à.r.l.", "S.r.l.s.", "S.r.l.", "S.p.A.", "S.a.s.", "S.n.c.", "S.c.a.r.l.", "e.K.", "e.V.", "Lda.", "Sàrl", "Sagl", "GmbH")
+
+
+def legal_form_case(name: str | None) -> str | None:
+    """The issuer's legal form at the end of the name in its fixed spelling, when the reading got one letter's case
+    wrong: the small OCR reads the 'l' of 'S.r.l.s.' or 'S.à r.l.' as 'L' or 'I' ('Moretti S.r.L.s.', holdout).
+    No training name prints a legal form in another spelling (0 of 400; typos on the page are slips, never a case
+    change). Only one letter, differing in case or read as I for l, is put right; a form in capitals, or with a
+    slip, stays as read."""
+    if not name:
+        return name
+    for form in LEGAL_FORMS:
+        cut = name[-len(form) :]
+        if len(name) > len(form) and name[-len(form) - 1].isalnum():
+            continue
+        if len(cut) != len(form) or cut == form:
+            continue
+        differ = [(a, b) for a, b in zip(cut, form) if a != b]
+        if len(differ) == 1 and differ[0][0] in (differ[0][1].upper(), "I" if differ[0][1] == "l" else ""):
+            return name[: -len(form)] + form
+    return name
+
+
 def corrected(
     x: InvoiceExtraction,
     text: str,
@@ -933,7 +957,7 @@ def corrected(
         update={
             "issuer": x.issuer.model_copy(
                 update={
-                    "name": closed_name(x.issuer.name, text),
+                    "name": legal_form_case(closed_name(x.issuer.name, text)),
                     "uid": x.issuer.uid if uid and "uid" in keep else uid,
                     "address": address,
                 }
