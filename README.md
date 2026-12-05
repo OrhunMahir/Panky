@@ -1,6 +1,8 @@
 # Hack Apertus Basel — Challenge Partner: Artificialy
 
-`team name`
+**Panky**: reads supplier invoices (PDF, scan, photo; DE/FR/IT/EN) with OCR, an open vision model and
+Apertus, and decides pay or not pay with a reason a clerk can read. Report: `technical_report.md`; deployment,
+latency and cost: `docs/JUDGING_TECHNICAL.md`; rebuild the submission: `make reproduce-c12`.
 
 Template repository for [Hack Apertus](https://hackapertus.ch/) submissions.
 Every project keeps the same layout, so organizers and judges find the same
