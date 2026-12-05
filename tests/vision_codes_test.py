@@ -58,3 +58,18 @@ def test_the_decision_and_the_order_are_the_base_runs():
     assert [(r["id"], r["disposition"]) for r in rows] == [("b", "not_pay"), ("a", "pay")]
     with pytest.raises(ValueError):
         combine(base, vision[:1])
+
+
+def test_dates_come_from_the_vision_reading_only_when_the_base_breaks_the_payment_terms_and_it_keeps_them():
+    # the base is due 44 days after its date, which no invoice is; the vision reading is due 30 days after
+    broken = BASE | {"issued_on": "2024-03-01", "due_on": "2024-04-14"}
+    kept = VISION | {"issued_on": "2024-03-15", "due_on": "2024-04-14"}
+    answer = merged(broken, kept)
+    assert (answer["issued_on"], answer["due_on"]) == ("2024-03-15", "2024-04-14")
+    # the base keeps the terms: its dates stay, whatever the vision reading says
+    assert merged(BASE, kept)["issued_on"] == BASE["issued_on"]
+    # the vision reading breaks them too, or the base has no date: nothing is taken
+    assert merged(broken, VISION | {"issued_on": "2024-03-02", "due_on": "2024-04-14"})["issued_on"] == "2024-03-01"
+    assert merged(broken | {"due_on": None}, kept)["due_on"] is None
+    # candidates C10 and C11 were built without the rule
+    assert merged(broken, kept, dates=False)["issued_on"] == "2024-03-01"

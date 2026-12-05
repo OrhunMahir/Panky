@@ -798,22 +798,94 @@ def term_dates(
     return issued, due, False
 
 
+def one_slip(a: str, b: str) -> bool:
+    """Whether a and b differ by one typing slip: a letter left out, typed twice or inserted, or two
+    neighbours swapped ('Sarnen' / 'SSarnen', 'Genève' / 'enève', 'Lugano' / 'Lugnao'). A replaced letter
+    is no slip: that is how the OCR misreads ('Locamo' for Locarno)."""
+    if a == b:
+        return False
+    if abs(len(a) - len(b)) == 1:
+        short, long = sorted((a, b), key=len)
+        return any(long[:i] + long[i + 1 :] == short for i in range(len(long)))
+    if len(a) == len(b):
+        differ = [i for i in range(len(a)) if a[i] != b[i]]
+        return len(differ) == 2 and differ[1] == differ[0] + 1 and a[differ[0]] == b[differ[1]] and a[differ[1]] == b[differ[0]]
+    return False
+
+
+def accents(text: str) -> int:
+    return sum(unicodedata.category(c) == "Mn" for c in unicodedata.normalize("NFD", text))
+
+
+def unaccented(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+
+
 def printed_city(city: str | None, postcode: str | None, text: str) -> str | None:
-    """The city as printed after its postcode, where the model wrote it more tidily than the page: the
-    canton dropped ('Ecublens VD') or a typo on the page put right ('Urdofr'; answers are copied as
-    printed, typos included). Only these two: the OCR also misreads cities ('Locamo' for Locarno)."""
+    """The city as printed after its postcode, where the reading is tidier or poorer than the page:
+    - the canton dropped ('Ecublens VD');
+    - a typo on the page put right (answers are copied as printed, typos included): the page prints, after
+      the postcode, a name one typing slip away (one_slip) and never the reading itself;
+    - accents lost: the page prints the same name with more accents after the postcode ('Pfäffikon SZ' in
+      the letterhead, 'Pfaffikon SZ' in the small print). The OCR drops accents, it does not add them.
+    The OCR also misreads cities ('Locamo' for Locarno): a replaced letter is not taken."""
     if not city or not postcode or not text:
         return city
-    word = r"([^\W\d_]+(?: [A-Z]{2}(?![\w]))?)"
+    word = r"([^\W\d_]+(?:[ -][^\W\d_]+)*?(?: [A-Z]{2}(?![\w]))?)(?![^\W\d_])"
     printed = set(re.findall(rf"(?<![\d]){re.escape(postcode)} {word}", text))
+    richer = [n for n in printed if n != city and unaccented(n) == unaccented(city) and accents(n) > accents(city)]
+    if richer:
+        return max(sorted(richer), key=accents)
     if city in printed:
         return city
     for name in sorted(printed):
-        if re.fullmatch(re.escape(city) + " [A-Z]{2}", name) or (
-            name != city and sorted(name) == sorted(city)
-        ):
+        if re.fullmatch(re.escape(city) + " [A-Z]{2}", name) or one_slip(name, city):
             return name
     return city
+
+
+def printed_postcode(postcode: str | None, city: str | None, text: str) -> str | None:
+    """The postcode printed right before the city, when the reading has no digit at all (the city read twice,
+    'Luxemburg' for '2163 Luxemburg'): every postcode of the training data has a digit. Only when the page
+    prints one such postcode before this city; a reading with a digit is never touched, an empty one stays empty."""
+    if not postcode or not city or not text or re.search(r"\d", postcode):
+        return postcode
+    printed = set(re.findall(rf"(?<![\w-])((?:[A-Z]{{1,2}}-)?\d{{4,5}}(?:-\d{{3}})?) {re.escape(city)}(?![^\W\d_])", text))
+    return printed.pop() if len(printed) == 1 else postcode
+
+
+def whole_reference(reference: str | None, text: str) -> str | None:
+    """A payment reference cut off where the page wraps it in a narrow column ('Causale: RF71 0352 4150', and
+    '6555' in the same column of the next line). A reference that fails its check digit (every reference of the
+    training data passes) and is printed at the end of its cell is joined with a cell of the next two lines; it
+    is taken when exactly one such join passes the check digit. Nothing is computed: both parts are printed."""
+    from .checks import compact as squeeze
+    from .checks import reference_valid
+
+    ref = squeeze(reference or "").upper()
+    if not ref or reference_valid(ref) or not text or not re.fullmatch(r"RF\d{2}[A-Z0-9]*|\d{4,26}", ref):
+        return reference
+    spaced = re.compile(r"(?<![A-Za-z0-9])" + r" ?".join(map(re.escape, ref)) + r"(?![A-Za-z0-9])", re.IGNORECASE)
+    lines = text.splitlines()
+    joins = set()
+    for at, line in enumerate(lines):
+        for m in spaced.finditer(line):
+            rest = [c for c in re.split(r"\s{2,}", line[m.end() :].strip()) if c][:1]
+            below = [c for below_line in lines[at + 1 : at + 3] for c in re.split(r"\s{2,}", below_line.strip()) if c]
+            for cell in rest + below:
+                tail = squeeze(cell).upper()
+                if re.fullmatch(r"[A-Z0-9]{1,23}", tail) and re.search(r"\d", tail) and reference_valid(ref + tail):
+                    joins.add(ref + tail)
+    return joins.pop() if len(joins) == 1 else reference
+
+
+def closed_name(name: str | None, text: str) -> str | None:
+    """The issuer's name with the last dot of its legal form ('S.à r.l.', 'S.p.A.'), when the reading lost it and
+    the page prints the same name with it. Every training name whose last word holds a dot also ends with one
+    (58 of 58); the sender line above the address window often prints it without ('S.à r.L')."""
+    if not name or not text or name.endswith(".") or "." not in name.split()[-1]:
+        return name
+    return name + "." if re.search(re.escape(name) + r"\.", text, re.IGNORECASE) else name
 
 
 def corrected(
@@ -853,16 +925,24 @@ def corrected(
         if c.subtotal is not None and "subtotal" in keep
         else c.subtotal
     )
+    postcode = printed_postcode(x.issuer.address.zip, x.issuer.address.city, text)
     address = x.issuer.address.model_copy(
-        update={"city": printed_city(x.issuer.address.city, x.issuer.address.zip, text)}
+        update={"zip": postcode, "city": printed_city(x.issuer.address.city, postcode, text)}
     )
     return x.model_copy(
         update={
             "issuer": x.issuer.model_copy(
-                update={"uid": x.issuer.uid if uid and "uid" in keep else uid, "address": address}
+                update={
+                    "name": closed_name(x.issuer.name, text),
+                    "uid": x.issuer.uid if uid and "uid" in keep else uid,
+                    "address": address,
+                }
             ),
             "payment": x.payment.model_copy(
-                update={"iban": x.payment.iban if iban and "iban" in keep else iban}
+                update={
+                    "iban": x.payment.iban if iban and "iban" in keep else iban,
+                    "reference": whole_reference(x.payment.reference, text),
+                }
             ),
             # a kept reading without an invoice number's shape is another number (a customer code)
             # an unlabelled number is still written as Apertus read it; only the decision sets it aside
