@@ -754,7 +754,11 @@ function applyState(n) {
 
 const vid = $('vid'), vidbg = $('vidbg');
 let demoEnd = null; // set while the demo video plays: next/click ends it early
-fetch('data:video/mp4;base64,' + ($('demomp4')?.textContent || '').trim()).then((r) => r.blob()).then((b) => { vid.src = URL.createObjectURL(b); $('demomp4').remove(); }).catch((e) => console.warn('demo video', e));
+function loadDemo() { // the video data sits after this script in the file: read it once the whole page is in
+  const d = $('demomp4'); if (!d) return;
+  fetch('data:video/mp4;base64,' + d.textContent.trim()).then((r) => r.blob()).then((b) => { vid.src = URL.createObjectURL(b); d.remove(); }).catch((e) => console.warn('demo video', e));
+}
+if (document.readyState === 'complete') loadDemo(); else addEventListener('load', loadDemo);
 function hideDemo() { if (demoEnd) demoEnd(); demoEnd = null; vid.pause(); vid.style.display = 'none'; vidbg.style.opacity = 0; }
 async function playDemo() {
   const my = token, shot = $('demoshot1');

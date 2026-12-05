@@ -122,7 +122,7 @@ ${PAW_DEF}
 </defs>`;
 
 const PAWPNG = 'data:image/png;base64,' + fs.readFileSync('assets/paw.png').toString('base64'); // the team's logo: tab icon and the corner of every slide
-const DEMO_MP4 = fs.readFileSync('../../../demo/panky-demo.mp4').toString('base64'); // played inside the demo slide, offline
+const DEMO_MP4 = fs.readFileSync('assets/panky-demo-deck.mp4').toString('base64'); // docs/demo/panky-demo.mp4 (13:35 recording) re-encoded smaller (x264 crf 23), played inside the demo slide, offline
 const js = await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', legalComments: 'none' });
 const bundle = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 
@@ -163,10 +163,10 @@ ${buildSVG()}
 <div id="flash"></div>
 <div id="vidbg"></div>
 <video id="vid" muted playsinline preload="auto"></video>
-<script id="demomp4" type="application/octet-stream">${DEMO_MP4}</script>
 <div id="hud"><img src="${PAWPNG}" alt=""><span id="count">0 / 9</span> · ← → · N notes · F fullscreen</div>
 <div id="notes"></div>
 <script>${bundle}</script>
+<script id="demomp4" type="application/octet-stream">${DEMO_MP4}</script>
 </body></html>`;
 
 fs.mkdirSync('dist', { recursive: true });
