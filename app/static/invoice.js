@@ -119,6 +119,17 @@ original?.addEventListener("click", async () => {
   const pressed = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
   if (pressed) press(pressed, false);
 });
+// A new invoice is shown as printed until its translation is ready.
+if (original && "late" in original.dataset) {
+  const ready = pages.map((page) => {
+    const image = new Image();
+    image.src = `${page.querySelector("img").src}&to=${original.dataset.lang}`;
+    return image.decode();
+  });
+  let chosen = false;
+  original.addEventListener("click", () => (chosen = true), { once: true });
+  Promise.all(ready).then(() => chosen || original.click(), () => {}); // not translated: it stays as printed
+}
 
 // The email: what the worker writes is kept until the browser tab is closed.
 const email = document.querySelector(".email");

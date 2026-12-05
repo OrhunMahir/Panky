@@ -5,14 +5,15 @@
 It shows saved results (logs/*_detail.jsonl, or the recorded invoices), so it needs no API key.
 """
 
-import ctypes
 import io
 import json
 import os
 import sys
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from datetime import date, datetime
 from functools import lru_cache
 from hashlib import sha256
@@ -32,7 +33,7 @@ import translate
 import tricks
 import uvicorn
 import words
-from boxes import page_boxes
+from boxes import full_speed, page_boxes, start_reader
 from PIL import Image
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -72,7 +73,10 @@ ARTISTS_RULES = [
     sha256(file.read_bytes()).hexdigest()
     for file in (HERE / "repaint.py", HERE / "translate.py", translate.FILE)
 ]
-READERS = ThreadPoolExecutor(6)  # they read the new invoices
+READERS = ThreadPoolExecutor(6)  # they see to the new invoices
+PAGES: dict[
+    str, ProcessPoolExecutor
+] = {}  # the processes that read their pages, while the site goes on
 ARRIVING = Lock()
 NEW: dict = {"batch": "", "files": {}}  # the invoices that were dropped last, by id
 WAITING: dict[str, tuple[dict, str]] = {}  # tampered invoices: what they were made from, and how
@@ -114,7 +118,7 @@ def amount(result: dict) -> float:
 
 
 def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
-    """One pile of invoices, or all of them, largest amount first. Attack tests are left out."""
+    """One pile of invoices, or all of them: what was just dropped, then the largest amounts. Attack tests are left out."""
     chosen = [r for r in list(RESULTS.values()) if not r["id"].startswith("rt-")]
     if show == "done":
         chosen = [r for r in chosen if r["id"] in DECISIONS and pile(r) != "asked"]
@@ -124,7 +128,7 @@ def invoices(show: str, why: str = "", find: str = "") -> list[dict]:
         chosen = [r for r in chosen if why in results.tags(r["reasons"])]
     if find:
         chosen = [r for r in chosen if find.lower() in search_text(r) or find == r["id"]]
-    return sorted(chosen, key=amount, reverse=True)
+    return sorted(chosen, key=lambda r: (r.get("arrived", 0), amount(r)), reverse=True)
 
 
 def search_text(result: dict) -> str:
@@ -135,8 +139,8 @@ def search_text(result: dict) -> str:
 def sums(chosen: list[dict]) -> str:
     totals: Counter = Counter()
     for result in chosen:
-        if amount(result):
-            totals[result["extraction"]["currency"] or "?"] += amount(result)
+        if amount(result) and result["extraction"]["currency"]:
+            totals[result["extraction"]["currency"]] += amount(result)
     return f" {t('and')} ".join(
         f"{currency} {results.money(total, 0)}" for currency, total in sorted(totals.items())
     )
@@ -190,6 +194,7 @@ def home(request: Request) -> Response:
         "asked": len(invoices("asked")),
         "to_approve": sum(not file.get("approved") for file in payments.made()),
         "saved": time_saved(invoices("ready") + invoices("sent")),
+        "new": [row for row in reversed(new_rows()) if row["state"] != "waiting"],
     }
     return templates.TemplateResponse(request, "home.html", context)
 
@@ -231,9 +236,9 @@ def invoice(request: Request) -> Response:
     original = translate.invoice_language(pages)
     mine = words.current.get()
     translated = mine if f"{original}-{mine}" in translate.translations() else ""
-    if translated:  # drawn from now on, also when the browser only asks for the next invoice early
-        for page in range(len(pages)):
-            drawing(result["id"], page, mine)
+    # Drawn from now on, also when the browser only asks for the next invoice early.
+    drawn = [drawing(result["id"], page, mine) for page in range(len(pages)) if translated]
+    late = bool(wait(drawn, timeout=1).not_done)  # shown as printed until it is ready
     ids = [r["id"] for r in invoices(show)]
     place = ids.index(result["id"]) if result["id"] in ids else -1
     x = result.get("extraction")
@@ -260,6 +265,7 @@ def invoice(request: Request) -> Response:
             "unsure": waits == "unsure",
             "original": t(words.NAMES.get(original, "")),
             "translated": translated,
+            "late": late,
             "emails": drafts.emails(result, original) if x and open_to_all and not pay else [],
             "reasons": reasons,
             "checks": results.check_rows(result["reasons"]),
@@ -465,15 +471,33 @@ def take(content: bytes, file: str, batch: str) -> None:
         state = "problem" if problem else "done" if name in SENT else "waiting"
         NEW["files"][name] = {"file": file, "state": state, "problem": problem}
     if state == "waiting":
-        READERS.submit(read_new, name)
+        READERS.submit(read_new, name, words.current.get())
 
 
-def read_new(name: str) -> None:
+def read_pages_aside(how: Callable, pdf: Path) -> None:
+    """Let another process read the pages, so that the site itself stays quick."""
+    for last_try in (False, True):
+        with ARRIVING:
+            if "pool" not in PAGES:
+                PAGES["pool"] = ProcessPoolExecutor(3, initializer=start_reader, initargs=(4,))
+            pool = PAGES["pool"]
+        try:
+            pool.submit(how, pdf).result()
+            return
+        except BrokenProcessPool:  # a file made the OCR crash: the others must still be read
+            with ARRIVING:
+                if PAGES.get("pool") is pool:
+                    del PAGES["pool"]
+            if last_try:
+                raise
+
+
+def read_new(name: str, language: str = "en") -> None:
     """Read a new invoice and decide on it, as `panky.run` does: a busy AI server is asked again."""
     for pause in (0, 10, 30):
         time.sleep(pause)
         try:
-            result = tricks.check(name)
+            result = tricks.check(name, read_pages_aside)
             break
         except Exception as error:  # noqa: BLE001 - the next invoices are read all the same
             print(f"{name} not read: {error!r}", file=sys.stderr)
@@ -483,13 +507,18 @@ def read_new(name: str) -> None:
     with ARRIVING:  # one after the other, so that two scans of an invoice are not both paid
         others = [r for r in with_fields() if r["id"] != name and not r["id"].startswith("rt-")]
         arrivals.refuse_if_twice(result, [r for r in others if pile(r) in ("ready", "sent")])
+        result["arrived"] = time.time()
         RESULTS[name] = result
         arrivals.remember(result)
         NEW["files"][name]["state"] = "done"
+    pages = read_pages(results.find_pdf(name))
+    if f"{translate.invoice_language(pages)}-{language}" in translate.translations():
+        for page in range(len(pages)):
+            drawing(name, page, language)  # translated by the time somebody opens it
 
 
-def new_invoices(request: Request) -> Response:
-    """How far the reading is, and what was decided."""
+def new_rows() -> list[dict]:
+    """What was dropped last, and what was decided on it."""
     verdicts = {"ready": t("Pay"), "unsure": t("Not sure"), "sent": t("In a bank file")}
     rows = []
     for name, entry in list(NEW["files"].items()):
@@ -507,6 +536,12 @@ def new_invoices(request: Request) -> Response:
             row["vendor"] = result["extraction"]["issuer"]["name"] or t("Unknown vendor")
             row["href"], row["pile"] = f"/invoices?show={waits}#{name}", waits
         rows.append(row)
+    return rows
+
+
+def new_invoices(request: Request) -> Response:
+    """How far the reading is."""
+    rows = new_rows()
     read = sum(row["state"] != "waiting" for row in rows)
     sent = request.query_params.get("sent", "")  # some are still on their way
     count = max(len(rows), int(sent) if sent.isdecimal() else 0)
@@ -646,10 +681,7 @@ def check_trick(request: Request) -> Response:
         raise HTTPException(404)
     invoice, trick = WAITING[name]
     try:
-        with ThreadPoolExecutor(1) as pool:  # the highlights are found while Apertus reads
-            highlights = pool.submit(read_pages, results.find_pdf(name))
-            RESULTS[name] = tricks.check(name)
-            highlights.result()
+        RESULTS[name] = tricks.check(name, read_pages_aside)
     except Exception as error:  # noqa: BLE001 - the AI server may be down; the demo goes on and says so
         print(f"Live check failed: {error!r}", file=sys.stderr)
         saved = tricks.SAVED[trick]
@@ -809,17 +841,6 @@ app = Starlette(
         Mount("/static", StaticFiles(directory=HERE / "static")),
     ],
 )
-
-
-def full_speed() -> None:
-    """Windows slows programs without a window down: an invoice then takes over three times as long."""
-    if sys.platform == "win32":
-        kernel = ctypes.WinDLL("kernel32")
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        # PROCESS_POWER_THROTTLING_STATE: version 1, execution speed, not throttled
-        state = (ctypes.c_ulong * 3)(1, 1, 0)
-        process = ctypes.c_void_p(kernel.GetCurrentProcess())
-        kernel.SetProcessInformation(process, 4, state, ctypes.sizeof(state))
 
 
 if __name__ == "__main__":

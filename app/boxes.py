@@ -5,9 +5,14 @@
 A page that was never read is read when somebody opens the invoice, which takes a few seconds.
 """
 
+import ctypes
 import json
+import multiprocessing
+import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from threading import Thread
 
 import numpy as np
 
@@ -17,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "boxes"
 RECORDED = ROOT / "app" / "recorded" / "boxes"
 SCALE = 3.0
+WITH_PLACES = {"return_word_box": True, "return_single_char_box": True}
 
 
 def page_boxes(pdf: Path, page: int) -> list[dict]:
@@ -30,10 +36,13 @@ def page_boxes(pdf: Path, page: int) -> list[dict]:
 
 
 def read_page(pdf: Path, page: int) -> list[dict]:
-    name = f"{pdf.stem}-{page}.json"
     image = ocr.render(pdf, page, SCALE)
-    height, width = image.shape[:2]
-    result = ocr.engine()(image, return_word_box=True, return_single_char_box=True)
+    return keep(pdf, page, image.shape, ocr.engine()(image, **WITH_PLACES))
+
+
+def keep(pdf: Path, page: int, size: tuple, result: object) -> list[dict]:
+    name = f"{pdf.stem}-{page}.json"
+    height, width = size[:2]
     boxes = []
     if result.boxes is not None:
         for box, text, found in zip(result.boxes, result.txts, result.word_results, strict=True):
@@ -50,11 +59,56 @@ def read_page(pdf: Path, page: int) -> list[dict]:
     return boxes
 
 
-def _start_worker() -> None:
-    from rapidocr import RapidOCR
+class Noting:
+    """The OCR of the pipeline, which also remembers where everything was, so that a page is read once."""
 
-    threads = {"EngineConfig.onnxruntime.intra_op_num_threads": 2}
-    ocr._engine = RapidOCR(params=threads)
+    def __init__(self, engine: object) -> None:
+        self.engine, self.seen = engine, None
+
+    def __call__(self, image: np.ndarray, **options: object) -> object:
+        result = self.engine(image, **{**options, **WITH_PLACES})
+        self.seen = image.shape, result
+        return result
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self.engine, name)
+
+
+def read(pdf: Path) -> None:
+    """Read a new invoice, for the pipeline (its text) and for the site (its boxes)."""
+    for page in range(ocr.page_count(pdf)):
+        engine = ocr.engine()
+        if isinstance(engine, Noting):
+            engine.seen = None
+        ocr.read_page(pdf, page)
+        if seen := getattr(engine, "seen", None):
+            keep(pdf, page, *seen)
+        else:
+            page_boxes(pdf, page)
+
+
+def full_speed() -> None:
+    """Windows slows programs without a window down: an invoice then takes over three times as long."""
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        # PROCESS_POWER_THROTTLING_STATE: version 1, execution speed, not throttled
+        state = (ctypes.c_ulong * 3)(1, 1, 0)
+        process = ctypes.c_void_p(kernel.GetCurrentProcess())
+        kernel.SetProcessInformation(process, 4, state, ctypes.sizeof(state))
+
+
+def start_reader(threads: int) -> None:
+    """A process that only reads pages. Several of them, each on a part of the processor, are faster than one."""
+    import rapidocr
+
+    full_speed()
+    site = multiprocessing.parent_process()
+    if site:  # however the site was stopped, its readers end with it
+        Thread(target=lambda: (site.join(), os._exit(0)), daemon=True).start()
+    original, own = rapidocr.RapidOCR, {"EngineConfig.onnxruntime.intra_op_num_threads": threads}
+    rapidocr.RapidOCR = lambda params=None: original(params={**own, **(params or {})})
+    ocr._engine = Noting(ocr.engine())
 
 
 def _read(pdf: Path) -> None:
@@ -69,7 +123,7 @@ def main() -> None:
 
     results = sorted(load_results().values(), key=lambda r: r["disposition"] == "pay")
     pdfs = [find_pdf(result["id"]) for result in results]
-    with ProcessPoolExecutor(5, initializer=_start_worker) as pool:
+    with ProcessPoolExecutor(5, initializer=start_reader, initargs=(2,)) as pool:
         for count, _ in enumerate(pool.map(_read, pdfs), 1):
             if count % 25 == 0:
                 print(f"{count} of {len(pdfs)} invoices", flush=True)

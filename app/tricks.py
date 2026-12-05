@@ -3,7 +3,9 @@
 import random
 import sys
 import time
+from collections.abc import Callable
 
+import boxes
 import results
 from PIL import Image
 from words import t
@@ -68,14 +70,16 @@ def tamper(invoice: dict, trick: str, text: str) -> str:
     return name
 
 
-def check(invoice_id: str) -> dict:
-    """What `panky.run` does, for one invoice."""
+def check(invoice_id: str, read: Callable = lambda how, path: how(path)) -> dict:
+    """What `panky.run` does, for one invoice. The time that Apertus has doesn't start before the pages are read."""
     path = results.find_pdf(invoice_id)
+    read(boxes.read, path)
     fields, raw = with_timeout(lambda: extract(path), TIMEOUT)
     text = document_text(path)
     records = Records.load(results.RECORDS)
     decision = decide_all([(fields, text)], records)[0]
     if triggered(decision[1], raw):  # read again before refusing for a reading problem only
+        read(ocr.view_text, path)
         raw["_reread"] = with_timeout(lambda: ask(path, fields, raw, text, decision[1]), TIMEOUT)
     fields, text, (disposition, reasons), keep = redecided(raw, fields, text, decision, records)
     reasons = reasons + raw.get("_signals", [])
