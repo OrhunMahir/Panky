@@ -13,7 +13,7 @@
   Both files rebuild byte for byte from the committed caches with the model server unreachable, on `main`:
   `make reproduce-c12` and `make reproduce-c11-ocr`.
 - **Demo:** <https://github.com/OrhunMahir/Panky/blob/main/docs/demo/panky-demo.mp4> (1 min 57 s)
-- **PDF report and pitch deck:** [Panky_Report.pdf](Panky_Report.pdf) (5 pages), [Panky_Pitch.pdf](Panky_Pitch.pdf) (10 slides)
+- **PDF report and pitch deck:** [Panky_Report.pdf](Panky_Report.pdf) (4 pages, LaTeX source `docs/report/`), [Panky_Pitch.pdf](Panky_Pitch.pdf) (10 slides)
 
 Every score below comes from `eval/runs.csv`, which records the commit, model and predictions hash of each run.
 
