@@ -14,7 +14,6 @@ import mistakes
 import payments
 import people
 import repaint
-import repaint
 import results
 import translate
 import tricks
