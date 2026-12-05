@@ -15,8 +15,10 @@ from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date, datetime
 from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 import arrivals
 import ask
@@ -64,6 +66,12 @@ templates.env.globals["started"] = int(datetime.now().timestamp())
 templates.env.tests["paid"] = lambda result: is_paid(result)
 RESULTS = results.load_results()
 ARTISTS = ThreadPoolExecutor(3)  # they draw the translated pages
+DRAWN = results.ROOT / "cache" / "pages"  # the pages that were drawn already
+# What decides how a translated page looks: when it changes, the pages are drawn again.
+ARTISTS_RULES = [
+    sha256(file.read_bytes()).hexdigest()
+    for file in (HERE / "repaint.py", HERE / "translate.py", translate.FILE)
+]
 READERS = ThreadPoolExecutor(6)  # they read the new invoices
 ARRIVING = Lock()
 NEW: dict = {"batch": "", "files": {}}  # the invoices that were dropped last, by id
@@ -666,7 +674,25 @@ def waiting(request: Request) -> Response:
 
 @lru_cache(maxsize=200)
 def page_jpeg(invoice_id: str, page: int) -> bytes:
-    return jpeg(Image.fromarray(ocr.render(results.find_pdf(invoice_id), page, 2.0)))
+    pdf = results.find_pdf(invoice_id)
+    file = drawn_before(pdf.name, pdf.stat().st_mtime_ns, page)
+    if not file.exists():
+        keep(file, jpeg(Image.fromarray(ocr.render(pdf, page, 2.0))))
+    return file.read_bytes()
+
+
+def drawn_before(*made_from: object) -> Path:
+    """Where the page drawn from exactly this is kept, so that it is only drawn once."""
+    text = json.dumps(made_from, sort_keys=True, default=str)
+    return DRAWN / f"{sha256(text.encode()).hexdigest()}.jpg"
+
+
+def keep(file: Path, content: bytes) -> None:
+    """Under its name only once it is complete, as somebody else may be about to read it."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    half = file.with_name(f"{uuid4().hex}.half")
+    half.write_bytes(content)
+    half.replace(file)
 
 
 def translated_page(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
@@ -685,14 +711,23 @@ def drawing(invoice_id: str, page: int, language: str) -> Future:
 
 
 def draw(invoice_id: str, page: int, language: str) -> tuple[bytes, list[dict]]:
-    pdf = results.find_pdf(invoice_id)
-    image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
+    pdf, result = results.find_pdf(invoice_id), RESULTS[invoice_id]
+    boxes = page_boxes(pdf, page)
+    file = drawn_before(ARTISTS_RULES, pdf.stat().st_mtime_ns, result, boxes, page, language)
+    places = file.with_suffix(".json")
+    if file.exists():
+        return file.read_bytes(), json.loads(places.read_text(encoding="utf-8"))
     original = translate.invoice_language(read_pages(pdf))
-    boxes, result = page_boxes(pdf, page), RESULTS[invoice_id]
-    if not translate.learn(boxes, translate.own_names(result), original, language):
-        drawing.cache_clear()  # drawn again, with the missing lines, when it is opened again
+    complete = translate.learn(boxes, translate.own_names(result), original, language)
+    image = Image.fromarray(ocr.render(pdf, page, 2.0)).convert("RGB")
     boxes = repaint.paint(image, result, boxes, original, language)
-    return jpeg(image), boxes
+    drawn = jpeg(image)
+    if complete:
+        keep(places, json.dumps(boxes, default=float).encode())
+        keep(file, drawn)
+    else:
+        drawing.cache_clear()  # drawn again, with the missing lines, when it is opened again
+    return drawn, boxes
 
 
 def jpeg(image: Image.Image) -> bytes:
