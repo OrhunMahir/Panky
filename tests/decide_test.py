@@ -5,6 +5,7 @@ from datetime import date
 from panky.decide import (
     Records,
     checked,
+    closed_name,
     corrected,
     decide,
     decide_all,
@@ -12,8 +13,10 @@ from panky.decide import (
     invoice_date,
     invoice_number,
     printed_city,
+    printed_postcode,
     summed_net,
     term_dates,
+    whole_reference,
 )
 from utils.models import InvoiceExtraction
 
@@ -145,6 +148,22 @@ def test_a_shapeless_invoice_number_is_taken_from_the_page_or_missing():
     assert decide(shaped, RECORDS, page) == ("not_pay", ["missing:number"])
     assert corrected(shaped, page + "Projekt 2024-0007", rec=RECORDS).number == "2024-0007"  # written as read
     assert checked(shaped, page + "Projekt 2024-0007", RECORDS).unlabelled_number == "2024-0007"
+
+
+def test_fields_are_written_as_the_page_prints_them():
+    # a city with a typo on the page (one letter doubled, dropped or swapped), accents the OCR lost elsewhere
+    assert printed_city("Sarnen", "6060", "CH-6060 SSarnen\nPlace of jurisdiction: Sarnen") == "SSarnen"
+    assert printed_city("Genève", "1201", "1201 enève") == "enève"
+    assert printed_city("Pfaffikon SZ", "8808", "8808 Pfäffikon SZ\n8808 Pfaffikon SZ") == "Pfäffikon SZ"
+    assert printed_postcode("Luxemburg", "Luxemburg", "2163 Luxemburg   16, Rue de la Montagne") == "2163"
+    assert printed_postcode("8808", "Pfäffikon SZ", "8001 Pfäffikon SZ") == "8808"  # a reading with digits stays
+    assert printed_postcode(None, "Luxemburg", "2163 Luxemburg") is None  # an empty reading stays empty
+    wrapped = "Conto:   CH9521652955810716347   Causale: RF71 0352 4150\nWeb www.ruffoni-   6555\nregazzoni.ch"
+    assert whole_reference("RF7103524150", wrapped) == "RF71035241506555"
+    assert whole_reference("RF7103524150", "Causale: RF71 0352 4150\nWeb   6556") == "RF7103524150"  # no check digit
+    assert whole_reference("RF71035241506555", wrapped) == "RF71035241506555"
+    assert closed_name("Placement Schitlz S.à r.L", "Placement Schitlz S.à r.l.\n133, Route") == "Placement Schitlz S.à r.L."
+    assert closed_name("Alpha AG", "Alpha AG. Danke") == "Alpha AG"
 
 
 def test_the_net_read_as_a_total_the_page_does_not_print_refuses():
