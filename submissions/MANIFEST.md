@@ -20,7 +20,7 @@ Hack Apertus gateway; published weights `swiss-ai/Apertus-v1.5-70B` rev b212ebf8
 | v11, `submission_v11_70b.csv` | 59349848 | 0.94656 | `6047054f2a87485aa05830985ba5fcff0ee7f5f3e9c0b29b4a19efa0beaa03d2` | replay of 8abee64 readings with decide v11 | not committed | no (same test-page branch) |
 | v10, `submission_v10_70b.csv` | 59348135 | 0.94656 | `d4afe5126f7931c2c750fa30e0cfb91f1b5534c303f4dd5292dfd3be9d98223a` | replay with decide v10 (5092cee) | not committed | no |
 
-The previous final file makes the same 200 decisions as the v10 upload; the PR #42 file differs from it in 2 decisions and 6 extractions. Note: `main` at ff35e5a reproduces only the PR #42 file (its OCR text changed); the previous final is reproduced by `main` 132d120. Mark the two picks here once they are chosen on Kaggle.
+The previous final file makes the same 200 decisions as the v10 upload; the PR #42 file differs from it in 2 decisions and 6 extractions. Note: `main` at ff35e5a reproduces only the PR #42 file (its OCR text changed); the previous final is reproduced by `main` 132d120. The two picks selected on Kaggle are named in "Final submissions as selected on Kaggle" at the end of this file.
 
 
 ### Candidate C3: gates (filled in as they are measured)
@@ -63,5 +63,20 @@ common with that difference). Which two files are selected is the team's call (J
 
 Uploaded once on 5 Dec 2026, 05:15 CET, from a clean worktree at 27909dd on Orhun's machine after `make
 reproduce-c12` and `make reproduce-c11` were byte-identical there: Kaggle submission 59374624, public 1.00000.
-The proposal above stands as written before the upload. On Kaggle the selected finals are still C10 and C11
-until the team changes them.
+The proposal above stands as written before the upload.
+
+## Final submissions as selected on Kaggle (5 Dec 2026, about 11:15 CET)
+
+The two files selected on Kaggle are:
+
+1. **C12**, `submissions/candidate_c12_test.csv`, submission 59374624, public 1.00000, `make reproduce-c12` on `main`.
+2. **C11-OCR**, the hedge without any vision model, `submissions/candidate_c11_ocr_only_test.csv`, submission
+   59379405, public 0.99792, `make reproduce-c11-ocr` on `main`.
+
+They make the same 200 decisions and differ in 5 fields of 4 invoices (1 house number, 2 net amounts, the two
+dates of one invoice). C11-OCR was selected because it uses no vision model: one final stands if the vision
+transcription were not accepted as a supporting model.
+
+This replaces the picks written above before C11's upload (C10 and C11). C10 and C11 are not selected. Both
+finals take C11's decision on the one invoice C10 and C11 decide differently. Both selected files had been
+uploaded, and their public scores were known, when the selection was made.

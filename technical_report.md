@@ -4,14 +4,15 @@
 - **Challenge:** To Pay, or Not to Pay, that is the question (Kaggle `hackapertus-artificialy`)
 - **Event:** Hack Apertus Basel, 4–5 Dec 2026, on site
 - **Team:** Panky: Orhun Mahirogullari, Julien Hartzer, Ulaş Salkaya, Batu Dallıağaç
-- **Final submissions (two):** **C12**, commit 27909dd (in `main`), Kaggle public **1.00000** (submission
-  59374624), and **C10**, commit a2f66f7, Kaggle public **0.98570** (submission 59372391); private: after the deadline. C12
-  takes the place of C11 (0.99884, submission 59373870) in the two finals fixed before C11 was uploaded; it makes
-  the same 200 decisions as C11 (section 4.5, `submissions/MANIFEST.md`). Apertus `apertus-v1-5-70b` with
-  `apertus-v1-5-8b` as fallback answers every field; the open-weights vision model Qwen3-VL-32B-Instruct only
-  transcribes page images, as an OCR does (section 8). Both files rebuild byte for byte from the committed caches
-  with the model server unreachable: `make reproduce-c12` on `main`, `make reproduce-c10` at a2f66f7 (C11's rules
-  would change one of C10's decisions).
+- **Final submissions (two, as selected on Kaggle on 5 Dec):** **C12**, commit 27909dd (in `main`), Kaggle public
+  **1.00000** (submission 59374624), and **C11-OCR**, the same pipeline without any vision model (three OCR
+  readings), Kaggle public **0.99792** (submission 59379405); private: after the deadline. The two files make the
+  same 200 decisions and differ in 5 fields of 4 invoices. This selection replaces the picks written down before
+  C11 was uploaded (C10 and C11); how and why is in section 4.5 and `submissions/MANIFEST.md`. Apertus
+  `apertus-v1-5-70b` with `apertus-v1-5-8b` as fallback answers every field; in C12 the open-weights vision model
+  Qwen3-VL-32B-Instruct only transcribes page images, as an OCR does (section 8); C11-OCR uses no vision model.
+  Both files rebuild byte for byte from the committed caches with the model server unreachable, on `main`:
+  `make reproduce-c12` and `make reproduce-c11-ocr`.
 - **Demo:** <https://github.com/OrhunMahir/Panky/blob/main/docs/demo/panky-demo.mp4> (1 min 57 s)
 - **PDF report and pitch deck:** [Panky_Report.pdf](Panky_Report.pdf) (5 pages), [Panky_Pitch.pdf](Panky_Pitch.pdf) (10 slides)
 
@@ -270,6 +271,15 @@ score from choosing for us (rule B6(c)(iii)), the two finals were fixed as C10 a
 proposed in place of C11 in the manifest, with its evidence, before its upload; it changes no decision of C11
 and does not touch the invoice C10 and C11 decide differently. Its public 1.00000 is not used as evidence for it.
 
+**The finals as selected.** On 5 Dec, about 11:15 CET, the team selected **C12** and **C11-OCR** on Kaggle
+(`submissions/candidate_c11_ocr_only_test.csv`, `make reproduce-c11-ocr`: C11's recipe without the fourth
+reading and without `vision_codes`). C11-OCR is there for one reason: it uses no vision model at all, so one
+final stands if the vision transcription were not accepted as a supporting model. It was gated on labelled data
+before its upload (train 400: 0 wrong decisions; 93 damaged copies: 0 false pays). This replaces the picks
+written down before C11's upload: C10 is no longer a final, and both finals take C11's decision on the one
+invoice C10 and C11 decide differently. We say so plainly: both selected files had been uploaded and their
+public scores were known when the selection was made.
+
 C12 came from the same kind of count. A census of value formats on the C11 answers, next to the same counts on
 the training answers (check digits, number shapes, empty fields on paid invoices, postcodes, VAT ratio classes,
 payment terms), showed one thing train never does: 1 of 200 answers whose two dates break the payment terms
@@ -396,9 +406,11 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
   the OCR text of every page in `cache/ocr/`. A fresh clone of `main` ff35e5a, run with the model server
   unreachable, reproduces `submissions/final_test_ocr2.csv` (the 0.95990 upload) byte for byte with 0 model calls.
   Earlier candidates are listed with their producing commits in `submissions/MANIFEST.md`.
-- **Final submissions** (section 4.5): `make reproduce-c12` on `main` (verified at f8ee664, SHA-256 4db000af…)
-  and `make reproduce-c10` at a2f66f7 rebuild the two uploaded files byte for byte from `cache/llm/` (Apertus answers) and `cache/ocr/` (OCR text and the vision
-  transcriptions), with the model server unreachable and no GPU: verified on a fresh clone from GitHub. Making the
+- **Final submissions** (section 4.5): on `main` (verified at f8ee664), `make reproduce-c12` (SHA-256 4db000af…)
+  and `make reproduce-c11-ocr` (SHA-256 a68c8318…) rebuild the two selected files byte for byte from `cache/llm/`
+  (Apertus answers) and `cache/ocr/` (OCR text and, for C12, the vision transcriptions), with the model server
+  unreachable and no GPU: verified on a fresh clone from GitHub. `make reproduce-c10` at a2f66f7 rebuilds C10,
+  an earlier candidate. Making the
   transcriptions anew needs the vision model (`uv run src/panky/vlm_transcribe_job.py transcribe data out.jsonl`,
   then `load`); on other hardware single characters may differ.
 - **Earlier final** `ff35e5a` (PR #42); models as in section 8; temperature 0. Hardware: Apple M3 laptop, 16 GB (OCR on
