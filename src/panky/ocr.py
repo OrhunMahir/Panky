@@ -3,6 +3,8 @@
 The OCR text is evidence that Apertus reads; it never decides anything on its own. Results are cached per page.
 """
 
+import copy
+import dataclasses
 import hashlib
 import json
 import os
@@ -38,6 +40,12 @@ if READER not in ("2", "m2", "v", "q"):
 ROWS = os.environ.get("PANKY_ROWS", "")
 if ROWS not in ("", "level"):
     raise ValueError(f"PANKY_ROWS must be empty or level, not {ROWS!r}")
+# Speed settings for a deployment; neither is part of the cache key, and the defaults are how the committed pages
+# were read. PANKY_OCR_ONE_DETECTION=1: the two readings of a page share one detection (two_readings).
+# PANKY_OCR_THREADS: onnxruntime threads of the medium models (2 suits 8 invoices in parallel; one invoice at a
+# time can use every core).
+ONE_DETECTION = os.environ.get("PANKY_OCR_ONE_DETECTION", "") == "1"
+THREADS = int(os.environ.get("PANKY_OCR_THREADS", "2"))
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
 TILT = 1.0  # degrees: on a page whose text lines lie flatter than this, rows are formed as on a straight page
 STEEP = 0.2  # a slope beyond this is no text line of an upright page (a page lying on its side)
@@ -54,7 +62,7 @@ def reader_params() -> dict:
         "Rec.model_type": ModelType.MEDIUM,
         "Det.ocr_version": OCRVersion.PPOCRV6,
         "Rec.ocr_version": OCRVersion.PPOCRV6,
-        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        "EngineConfig.onnxruntime.intra_op_num_threads": THREADS,
     }
 
 
@@ -214,8 +222,47 @@ def read(image: np.ndarray, fresh: bool = False) -> str:
     'INVOICE DATE 01.04.2025 · PAY BY 11.04.2025 · INVOICE NO 0001/2025' came out as 'IN 20 0 250000 02 000
     002025.'. The second reading skips the guess; on a page that really is upside down the first one wins.
     """
-    boxes, texts = better_lines(engine(fresh)(image), plain_engine(fresh)(image))
+    boxes, texts = better_lines(*both(image, engine(fresh), plain_engine(fresh)))
     return "\n".join(lines_from_boxes(boxes, texts, level=bool(ROWS)))
+
+
+def both(image: np.ndarray, with_cls, without_cls) -> tuple:
+    """The two readings of a page: each engine on its own, as the committed pages were read, or with one
+    detection for both (two_readings) when PANKY_OCR_ONE_DETECTION=1."""
+    if ONE_DETECTION:
+        return two_readings(image, with_cls, without_cls)
+    return with_cls(image), without_cls(image)
+
+
+def two_readings(image: np.ndarray, with_cls, without_cls) -> tuple:
+    """(with_cls(image), without_cls(image)) for about half the work: the page is detected once, and its lines
+    are recognised a second time only when the first reading turned one of them.
+
+    The two engines must hold the same models and settings and differ only in the guess whether a line stands on
+    its head (engine and plain_engine, or the two view engines). Then both find the same boxes and cut out the
+    same line images, and a second recognition can differ from the first only if a line image differs, that
+    is if the guess turned one. Without a turned line the second reading is the first one. With one, the
+    unturned line images are recognised again, all of them, so the recogniser forms the batches a run of
+    without_cls would form. The steps are RapidOCR's own (run_ocr_steps, build_final_output), in its order.
+
+    Measured on dev (4 vCPU): 2.1 s instead of 4.0 s per page, and the same text character for character on
+    every page compared. Anything that is no RapidOCR pipeline (the doubles of the tests) is called as it is.
+    """
+    if not hasattr(with_cls, "run_ocr_steps") or not hasattr(without_cls, "build_final_output"):
+        return with_cls(image), without_cls(image)
+    original = with_cls.load_img(image)
+    page, record = with_cls.preprocess_img(original)
+    found, cls, recognised, lines = with_cls.run_ocr_steps(page, record)
+    if found.boxes is None or cls.img_list is None or recognised.txts is None:
+        # nothing found, or a step gave up: there is no work to share, each engine answers for itself
+        return with_cls.build_final_output(original, found, cls, recognised, lines, record), without_cls(image)
+    turned = any(not np.array_equal(line, kept) for line, kept in zip(lines, cls.img_list, strict=True))
+    # build_final_output filters what it is given in place, so the second reading gets its own copies first
+    again = with_cls.recognize_txt(lines) if turned else dataclasses.replace(recognised, imgs=lines)
+    found_again = copy.deepcopy(found)
+    first = with_cls.build_final_output(original, found, cls, recognised, lines, record)
+    second = without_cls.build_final_output(original, found_again, type(cls)(), again, lines, record)
+    return first, second
 
 
 def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str, bool]:
@@ -330,7 +377,7 @@ def view_page(pdf_path: Path, index: int) -> str:
     if cached.exists():
         return json.loads(cached.read_text())["text"]
     image = view(render(pdf_path, index, VIEW_SCALE))
-    boxes, texts = better_lines(view_engine(True)(image), view_engine(False)(image))
+    boxes, texts = better_lines(*both(image, view_engine(True), view_engine(False)))
     text = "\n".join(lines_from_boxes(boxes, texts))
     if text.strip():
         CACHE.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,33 @@
+C12 deployment numbers, measured 2026-12-05 on commit c5b8811 (branch orhun/c12-cascade)
+Machine: Apple M3 Pro, 12 cores, 18 GB RAM, macOS
+Test set: counts and seconds only. RapidOCR INFO lines left out.
+
+A. One-invoice runner, offline replay from the committed caches
+   env LLM_BASE_URL=http://127.0.0.1:9 LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all \
+     uv run python -m panky.one data/test/*.pdf --csv runs/one_c12.csv
+   200 invoice(s) in 3.4 s; small readings needed for 52
+   steps {'first': 1.3, 'transcription': 0.0, 'vision': 1.28, 'second': 0.38, 'third': 0.37}
+   (plus 10 "unanswered" warning lines: cached Apertus answers that are no JSON, as in the C12 run)
+   cmp runs/one_c12.csv submissions/candidate_c12_test.csv -> IDENTICAL
+
+B. OCR speed settings (uv run python -m evaluation.ocr_speed --cache), compared with the committed page texts
+   F20 = first 20 test PDFs, F60 = first 60 (sorted by name)
+   ## 1 m2 one_det threads8 F60
+   {"reader": "m2", "rows": "", "one_detection": true, "threads": 8, "pages": 124, "s_per_page": 5.08, "ref_s_per_page": null, "compared": 124, "identical": 124}
+   ## 2 m2 one_det threads2 F20
+   {"reader": "m2", "rows": "", "one_detection": true, "threads": 2, "pages": 43, "s_per_page": 11.23, "ref_s_per_page": null, "compared": 43, "identical": 43}
+   ## 3 m2 threads8 F20
+   {"reader": "m2", "rows": "", "one_detection": false, "threads": 8, "pages": 43, "s_per_page": 10.83, "ref_s_per_page": null, "compared": 43, "identical": 43}
+   ## 4 m2 threads12 one_det F20
+   {"reader": "m2", "rows": "", "one_detection": true, "threads": 12, "pages": 43, "s_per_page": 8.32, "ref_s_per_page": null, "compared": 43, "identical": 43}
+   ## 5 small one_det F60
+   {"reader": "2", "rows": "", "one_detection": true, "threads": 2, "pages": 124, "s_per_page": 1.04, "ref_s_per_page": null, "compared": 124, "identical": 124}
+   Wall seconds per run (models loading included): 636 s, 492 s, 476 s, 364 s, 130 s
+   Runs 2-4 read the same 43 pages; run 1 reads 124 pages (those 43 among them), so its s_per_page is not directly comparable with 2-4.
+   All five: identical == compared, so the speed settings do not change the page texts. The extra run without --cache was not needed.
+
+C. End to end, live Apertus calls (gateway), empty caches, one invoice after the other
+   PANKY_OCR_ONE_DETECTION=1 PANKY_OCR_THREADS=8 uv run python -m panky.one <first 15 test PDFs> --fresh --each
+   15 invoice(s) in 765.2 s; small readings needed for 4
+   seconds per invoice: mean 51.0, median 44.3, min 27.6, max 99.8; mean per step {'first': 26.99, 'transcription': 0.0, 'vision': 18.94, 'second': 4.59, 'third': 0.48}
+   unanswered warnings: 0; answers written: 15 of 15. The committed cache was not written.

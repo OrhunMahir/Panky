@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11 reproduce-c12 reproduce-c11-ocr
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11 reproduce-c12 reproduce-c11-ocr reproduce-c12-cascade one
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -110,6 +110,13 @@ reproduce-c12: # rebuild candidate C12 from the committed caches: the runs and s
 	uv run python -m panky.agreement runs/c12_base.csv runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv runs/c12_vision.csv --out runs/c12_agreed.csv
 	uv run python -m panky.vision_codes runs/c12_agreed.csv runs/c12_vision.csv --out runs/reproduce_c12.csv
 	@cmp runs/reproduce_c12.csv $(C12) && echo "identical to $(C12)" && shasum -a 256 runs/reproduce_c12.csv
+
+reproduce-c12-cascade: # C12 with the two small OCR readings asked only where they can change the answer (panky.cascade); must equal C12 byte for byte, and prints how many invoices needed them
+	@test -f runs/c12_vision.csv || $(MAKE) reproduce-c12
+	uv run python -m panky.cascade runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv runs/c12_vision.csv --out runs/reproduce_c12_cascade.csv --check $(C12)
+
+one: # one invoice in, one answer out (panky.one): make one FILE=invoice.pdf [ARGS="--fresh --each"]
+	uv run python -m panky.one $(FILE) $(ARGS)
 
 C11_OCR ?= submissions/candidate_c11_ocr_only_test.csv
 reproduce-c11-ocr: # rebuild the hedge candidate from the committed caches: C11 without the vision transcription (three OCR runs, second opinion, agreement)
