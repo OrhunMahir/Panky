@@ -17,7 +17,7 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 | Technical report, PDF (4 pages, LaTeX source in [docs/report/](docs/report/)) | [Panky_Report.pdf](Panky_Report.pdf) |
 | Technical report, full write-up | [technical_report.md](technical_report.md) |
 | Pitch deck: the invoice on the clerk's desk (7 min, 10 beats; finals 5 min with `#finals`) | [panky_invoice_pitch.html](docs/deliverables/invoice_deck/panky_invoice_pitch.html) (download, open in Chrome), [Panky_Pitch_Invoice.pdf](docs/deliverables/invoice_deck/Panky_Pitch_Invoice.pdf), [speaker notes](docs/deliverables/invoice_deck/speaker_notes.md) |
-| Demo video (1 min 58 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
+| Demo video (1 min 58 s) | [YouTube](https://youtu.be/bZZ_1aXL6hY), file [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
 | Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C11-OCR**, the same pipeline without any vision model (public 0.99792); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
 | The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
 | Jury game "Be the clerk" (QR code, play on a phone) | [docs/game/](docs/game/): <https://julienlmu.github.io/panky-be-the-clerk/> |
@@ -126,6 +126,10 @@ The template's layout is kept as it is.
 | `docs/` | Business value, the clerk's handbook, the demo video, and the team's working notes ([docs/README.md](docs/README.md)) |
 | `CLAUDE.md`, `FINDINGS.md`, `.claude/` | The team's working rules and data notes, and the coding-assistant tooling we brought (development only, [.claude/ECC_PROVENANCE.md](.claude/ECC_PROVENANCE.md)) |
 | `data/` | The competition data, on your machine only: Git ignores it |
+
+## AI tools and template used
+
+Built on the official template [HackApertus/basel-artificialy](https://github.com/HackApertus/basel-artificialy). During development the team used AI coding assistants: Claude Code (Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5) and OpenAI Codex, for writing code, reviews and documents. They were never used at runtime and never to produce labels or test answers; at runtime only Apertus and the open models listed in the technical report (section 8) run.
 
 ## Get the data
 
