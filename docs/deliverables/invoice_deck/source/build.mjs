@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import * as esbuild from 'esbuild';
-import { buildSVG } from './src/svg.js';
+import { buildSVG, PAW_DEF } from './src/svg.js';
 import { PW, PH } from './src/content.js';
 
 const F = (pkg, file) => fs.readFileSync(`node_modules/@fontsource/${pkg}/files/${file}`).toString('base64');
@@ -110,6 +110,7 @@ const defs = `<defs id="defs">
 <linearGradient id="noteg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff07e"/><stop offset="1" stop-color="#f8dc55"/></linearGradient>
 <filter id="f3" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur id="fb3" stdDeviation="0"/></filter>
 <filter id="f3b" x="-5%" y="-60%" width="110%" height="220%"><feGaussianBlur id="fb3b" stdDeviation="0"/></filter>
+${PAW_DEF}
 <clipPath id="pageclip"><rect x="0" y="0" width="${PW}" height="${PH}"/></clipPath>
 <mask id="grunge" maskUnits="userSpaceOnUse" x="-1800" y="-600" width="3600" height="1200"><rect x="-1800" y="-600" width="3600" height="1200" fill="#fff"/><g fill="#000">${holes}</g></mask>
 </defs>`;
