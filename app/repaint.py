@@ -12,6 +12,8 @@ import results
 import translate
 from PIL import Image, ImageDraw, ImageFont
 
+from panky import ocr
+
 CAPITALS = 0.7  # the height of a capital letter or digit, as a share of the font size
 
 
@@ -20,6 +22,20 @@ def font(size: int) -> ImageFont.FreeTypeFont:
     face = ImageFont.truetype(str(results.ROOT / "app/static/fonts/hanken-grotesk.woff2"), size)
     face.set_variation_by_axes([600])
     return face
+
+
+def level(boxes: list[dict], size: tuple[int, int]) -> list[dict]:
+    """The boxes as if the photo were straight: only then can rows and columns be compared."""
+    corners = np.array([box["corners"] for box in boxes]).reshape(-1, 4, 2) * size
+    lie = ocr.tilt(corners)
+    if lie is None:
+        return boxes
+    a, b, top, bottom = lie
+    slope = (a + b * np.clip(corners[:, :, 1].mean(axis=1), top, bottom))[:, None]
+    middle = np.array(size) / 2
+    x, y = np.moveaxis(corners - middle, 2, 0)
+    turned = (np.stack([x + slope * y, y - slope * x], axis=2) + middle) / size
+    return [box | {"corners": quad.tolist()} for box, quad in zip(boxes, turned, strict=True)]
 
 
 def room(box: dict, boxes: list[dict]) -> tuple[float, float]:
@@ -116,6 +132,7 @@ def paint(
     """Translate the page. Returns the boxes as they are now: a translated line has another length."""
     original, names, now = page.copy(), translate.own_names(result), []
     boxes = apart(np.asarray(original), boxes)
+    printed = level(boxes, page.size)
     for box in boxes:
         line = translate.translated(box["text"], names, source, target)
         corners = np.array(box["corners"]) * page.size
@@ -183,9 +200,11 @@ def paint(
         unit, margins = along / np.hypot(*along), [int(inked[0]), int(width - 1 - inked[-1])]
         spare = [0, 0]  # how far the text may go on to the left and to the right
         if abs(along[0]) > abs(along[1]):  # not a line that runs up the page
-            for side, end in enumerate(room(box, now + boxes[len(now) :])):
-                beyond = int(abs(end * page.width - corners[side][0]))
-                if (end * page.width > corners[side][0]) != bool(side) or beyond < 1:
+            straight = level(now + boxes[len(now) :], page.size)
+            here = straight[len(now)]
+            for side, end in enumerate(room(here, straight)):
+                beyond = int((end - here["corners"][side][0]) * page.width * (1 if side else -1))
+                if beyond < 1:
                     continue
                 # Nothing else may be painted over: no line of a table, and no trace of a forgery.
                 inner = corners[side], corners[3 - side]
@@ -198,7 +217,9 @@ def paint(
                 )
                 spare[side] = max(0, int(np.argmax(taken)) - 2) if taken.any() else beyond
         missing = needed - width
-        to_left = at_the_right(box, boxes) or missing + margins[0] > spare[1] < spare[0]
+        to_left = (
+            at_the_right(printed[len(now)], printed) or missing + margins[0] > spare[1] < spare[0]
+        )
         grow = max(0, missing + margins[to_left])
         first = min(grow, spare[0]) if to_left else max(0, min(grow - spare[1], spare[0]))
         last = min(grow - first, spare[1])

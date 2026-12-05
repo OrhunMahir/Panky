@@ -14,6 +14,7 @@ import mistakes
 import payments
 import people
 import repaint
+import repaint
 import results
 import translate
 import tricks
@@ -95,7 +96,10 @@ def test_the_email_is_in_the_language_of_the_vendor_but_a_possible_fraudster_get
 
 
 def test_a_vendor_who_writes_in_another_language_gets_an_english_email():
-    unnumbered = {"extraction": RESULT["extraction"] | {"number": None}, "reasons": ["missing:number"]}
+    unnumbered = {
+        "extraction": RESULT["extraction"] | {"number": None},
+        "reasons": ["missing:number"],
+    }
     assert [text["language"] for text in drafts.emails(RESULT | unnumbered, "unknown")] == ["en"]
 
 
@@ -283,3 +287,14 @@ def test_a_person_checks_what_was_not_found_but_not_what_is_wrong():
     assert not results.is_unsure([])
     assert results.tags(["missing:uid", "vat"]) == ["Wrong VAT"]
     assert results.tags(["missing:uid"]) == ["No company number"]
+
+
+def test_on_a_tilted_photo_the_words_of_a_column_start_at_the_same_place_again():
+    def lying(x: float, y: float) -> list[list[float]]:  # on a page that is turned by 3 degrees
+        corners = [(x, y), (x + 0.3, y), (x + 0.3, y + 0.01), (x, y + 0.01)]
+        return [[a - 0.052 * (b - 0.5), b + 0.052 * (a - 0.5)] for a, b in corners]
+
+    boxes = [{"text": "Erdgas", "corners": lying(0.2, 0.1 * n)} for n in range(1, 10)]
+    starts = [box["corners"][0][0] for box in repaint.level(boxes, (1000, 1000))]
+    assert boxes[0]["corners"][0][0] - boxes[-1]["corners"][0][0] > 0.04
+    assert max(starts) - min(starts) < 0.002
