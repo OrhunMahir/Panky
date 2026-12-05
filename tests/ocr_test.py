@@ -1,5 +1,6 @@
 """Tests of src/panky/ocr.py without the OCR models: an empty reading of a printed page is never kept."""
 
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -188,3 +189,81 @@ def test_rows_along_the_tilt_have_a_cache_entry_of_their_own(invoice, monkeypatc
     calls = answers(monkeypatch, "Rechnung 2024-0007")
     ocr.page_text(invoice, 0)
     assert len(calls) == 1 and len(list(ocr.CACHE.glob("*.json"))) == 2
+
+
+@dataclass
+class Found:
+    boxes: list | None = None
+
+
+@dataclass
+class Guess:
+    img_list: list | None = None
+
+
+@dataclass
+class Recognised:
+    imgs: list | None = None
+    txts: tuple | None = None
+    scores: tuple = ()
+
+
+class Pipeline:
+    """A double of a RapidOCR pipeline with its steps. A line image holds one number and is read as that number;
+    the guess turns the lines in `turns` (a turned line holds the negative number). Counts the work done."""
+
+    def __init__(self, turns=(), lines=3):
+        self.turns, self.lines, self.detections, self.recognitions, self.calls = set(turns), lines, 0, 0, 0
+
+    def load_img(self, image):
+        return image
+
+    def preprocess_img(self, image):
+        return image, {}
+
+    def run_ocr_steps(self, page, record):
+        self.detections += 1
+        if not self.lines:
+            return Found(), Guess(), Recognised(), []
+        lines = [np.full((2, 4), at + 1) for at in range(self.lines)]
+        kept = [-line if at in self.turns else line.copy() for at, line in enumerate(lines)]
+        return Found([[at] for at in range(self.lines)]), Guess(kept), self.recognize_txt(kept), lines
+
+    def recognize_txt(self, lines):
+        self.recognitions += 1
+        return Recognised(lines, tuple(str(int(line[0, 0])) for line in lines), tuple(0.9 for _ in lines))
+
+    def build_final_output(self, original, found, guess, recognised, lines, record):
+        if found.boxes is None:
+            return NOTHING
+        answer = SimpleNamespace(boxes=list(found.boxes), txts=recognised.txts, scores=recognised.scores)
+        found.boxes, recognised.txts = None, None  # like RapidOCR, it changes what it was given
+        return answer
+
+    def __call__(self, image):
+        self.calls += 1
+        return self.build_final_output(image, *self.run_ocr_steps(image, {}), {})
+
+
+def test_a_page_without_a_turned_line_is_detected_and_recognised_once():
+    with_guess, without = Pipeline(), Pipeline()
+    first, second = ocr.two_readings(PRINTED, with_guess, without)
+    assert first.txts == second.txts == ("1", "2", "3") and first.boxes == second.boxes == [[0], [1], [2]]
+    assert (with_guess.detections, with_guess.recognitions) == (1, 1)
+    assert (without.detections, without.recognitions, without.calls) == (0, 0, 0)
+
+
+def test_a_turned_line_is_recognised_again_as_it_stands_without_a_second_detection():
+    with_guess, without = Pipeline(turns={1}), Pipeline()
+    first, second = ocr.two_readings(PRINTED, with_guess, without)
+    assert first.txts == ("1", "-2", "3")  # the reading with the guess read the turned line
+    assert second.txts == ("1", "2", "3")  # the reading without it read the line as it stands
+    assert (with_guess.detections, with_guess.recognitions) == (1, 2)
+    assert (without.detections, without.calls) == (0, 0)
+
+
+def test_a_page_on_which_nothing_is_found_is_left_to_each_engine():
+    with_guess, without = Pipeline(lines=0), Pipeline(lines=0)
+    first, second = ocr.two_readings(BLANK, with_guess, without)
+    assert first is NOTHING and second is NOTHING
+    assert with_guess.detections == 1 and without.calls == 1
