@@ -754,7 +754,6 @@ def corrected(
         if c.subtotal is not None and "subtotal" in keep
         else c.subtotal
     )
-    subtotal = summed_net(subtotal, total, text)
     address = x.issuer.address.model_copy(
         update={"city": printed_city(x.issuer.address.city, x.issuer.address.zip, text)}
     )
