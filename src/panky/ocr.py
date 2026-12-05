@@ -25,8 +25,10 @@ _plain_engine = None
 # RapidOCR downloads on first use (sha256 det 92078b73..., rec eef44482...; about 2.5 times slower). On damaged
 # copies of dev the medium models read 0.933 of the fields against 0.919 and refuse 11 good invoices against 15.
 READER = os.environ.get("PANKY_READER", "2")
-if READER not in ("2", "m2", "v"):
-    raise ValueError(f"PANKY_READER must be 2, m2 or v, not {READER!r}")
+if READER not in ("2", "m2", "v", "q"):
+    raise ValueError(f"PANKY_READER must be 2, m2, v or q, not {READER!r}")
+# "q": the page as transcribed by an open-weight vision model (Qwen3-VL-4B-Instruct, Apache-2.0, 4-bit MLX) with
+# panky/vlm_transcribe.py; Apertus still extracts every field from that text (rule 6a(i)). Only read from the cache.
 # "v": the first reading is the second look's view of each page (view_text: 4.5x, grey, contrast stretched,
 # straightened, small models), so a third run reads the invoices from a different image of them.
 MARGIN = 0.05  # how much more confident the OCR must be of the other reading of a line to take it
@@ -163,6 +165,13 @@ def read_page(pdf_path: Path, page_index: int, scale: float = 3.0) -> tuple[str,
     if READER == "v":  # the third reader reads the second look's view (view_text)
         text = view_page(pdf_path, page_index)
         return text, bool(text.strip()) or not has_ink(render(pdf_path, page_index, scale))
+    if READER == "q":
+        name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:q"
+        cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
+        if not cached.exists():  # the vision model runs outside the pipeline; a missing page is an error, never a guess
+            raise OcrError(f"{pdf_path.name} page {page_index + 1}: no vision-model transcription in {CACHE}")
+        text = json.loads(cached.read_text())["text"]
+        return text, bool(text.strip())
     name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{page_index}:{scale}:{READER}"
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / f"{key}.json"
