@@ -68,13 +68,17 @@ decision made in code is auditable and repeatable, and invoice text cannot talk 
 **Target architecture:** (a) on premise and (b) air-gapped: Apertus weights on a local vLLM server, OCR models
 bundled in the wheel (verified with the network blocked), local SQLite. During the event Apertus ran on the Swiss
 Keera gateway at CSCS, which is (c) the sovereign Swiss cloud variant of the same code: only `LLM_BASE_URL`
-changes. Sizing (estimate): the 70B needs about 140 GB of GPU memory in bf16 (two 80 GB GPUs) or one 80 GB GPU
-with FP8 weights; the 8B fits one 24 GB GPU. The vision model (33.4B parameters, about 67 GB in bf16) runs on one
-80 GB GPU with vLLM; its weights are public and self-hostable, so it fits all three architectures. **During the
+changes. Sizing (estimate): the 70B (about 72B parameters) needs about 144 GB of GPU memory in bf16 (two 80 GB GPUs) or one 80 GB GPU
+with FP8 weights; the 8B fits one 24 GB GPU. The vision model (33.4B parameters, about 67 GB in bf16) ran on one
+H200 (141 GB) with vLLM (one 80 GB GPU is tight); both models together need about 211 GB in bf16 (2 × H200)
+or about 110 GB in FP8 (untested). Its weights are public and self-hostable, so it fits all three architectures. **During the
 event** the transcriptions were made once on a rented Nvidia H200 on Hugging Face Jobs (1,225 pages in 11.5
 minutes): the competition invoices were uploaded to private Hugging Face repositories for this and deleted
-afterwards. The data is synthetic (CDLA-Permissive-2.0); real invoices would be transcribed on premise. Measured: about 2.5 s per invoice with 8 parallel requests from an
-empty cache; OCR runs on CPU.
+afterwards. The data is synthetic (CDLA-Permissive-2.0); real invoices would be transcribed on premise. Latency and throughput of the four-reading pipeline (`docs/JUDGING_TECHNICAL.md`, sections 3–5): about
+25–35 s for one 2-page invoice from an empty cache with the readings run side by side, and 1,000 invoices per hour
+with about 32 CPU cores for OCR, one H200 for the vision model (measured about 3,000 invoices per hour) and one
+Apertus 70B server (estimates from measured parts). The older "about 2.5 s per invoice" was throughput with 8
+parallel requests on the single-reading pipeline, not the time of one document.
 
 ## 3. Use of Apertus
 
