@@ -426,9 +426,14 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
             extraction = to_extraction(raw)
     # Every training invoice prints its issuer's name and full address and its currency. One of them that the
     # first pass left empty gets the focused question too (Apertus answers; nothing is filled in by code).
+    customer = customer_address(raw)
+    for key in customer:  # Elsinore's own address is never the issuer's: read as not found, asked again below
+        raw[f"_customer_{key}"], raw[key] = raw[key], None
     overlooked = [key for key in ALWAYS_PRINTED if not (raw.get(key) or "").strip()]
     for key in overlooked:
         answer = reask(key, prompt, model)
+        if key in CUSTOMER_ONLY and key in customer and answer and flat(answer) == flat(raw[f"_customer_{key}"]):
+            answer = None  # the customer's address again: the field stays empty (rule 6a(i))
         offer = (getattr(bill, QR_TEXT.get(key, ""), "") or "").strip() if bill else ""
         if (not answer or answer.strip().lower() in NULLS) and offer:
             # still nothing, and the QR bill holds the field: Apertus is shown that value and says whether it is it
@@ -445,12 +450,25 @@ def extract_once(pdf_path: Path, model: str | None = None, images: bool = False)
             raw["payment_terms_days"] = raw["_terms_reasked"]
             extraction = to_extraction(raw)
     extraction, raw = repair_dates(extraction, raw, text)
-    extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model)
+    extraction, raw = correct_by_checksum(extraction, raw, prompt, page, model, view=lambda: ocr.view_text(pdf_path))
     raw["_signals"] = signals(raw, text, page, bill)
     extraction, raw = confirm_with_page(extraction, raw, prompt, text, model)
     extraction, raw = confirm_gross_total(extraction, raw, text, model)
     extraction, raw = correct_by_qr(extraction, raw, bill)
     return extraction, raw
+
+
+CUSTOMER_ADDRESS = {"issuer_street": "Austrasse", "issuer_house_number": "39", "issuer_zip": "4052",
+                    "issuer_city": "Basel", "issuer_country": "CH"}
+CUSTOMER_ONLY = ("issuer_street", "issuer_zip")  # a vendor may well be in Basel, CH; never at Austrasse, 4052
+
+
+def customer_address(raw: dict) -> list[str]:
+    """The address fields read as the issuer's that are Elsinore Research AG's own (Austrasse 39, 4052 Basel,
+    CH), when the street and the postcode both are: then Apertus took the customer's address block."""
+    if not all(flat(raw.get(k) or "") == flat(CUSTOMER_ADDRESS[k]) for k in CUSTOMER_ONLY):
+        return []
+    return [k for k, v in CUSTOMER_ADDRESS.items() if flat(raw.get(k) or "") == flat(v)]
 
 
 ALWAYS_PRINTED = ("issuer_name", "issuer_street", "issuer_house_number", "issuer_zip", "issuer_city",
@@ -841,7 +859,7 @@ CHECKED = {  # field of the answer: (raw key, check digits, finder on the page t
 
 
 def correct_by_checksum(extraction: InvoiceExtraction, raw: dict, prompt: str, page: str,
-                        model: str | None) -> tuple[InvoiceExtraction, dict]:
+                        model: str | None, view=None) -> tuple[InvoiceExtraction, dict]:
     """Second reading of an identifier that came back empty or with failing check digits.
 
     Code finds the strings on the page that look like that identifier; Apertus chooses among them (or
@@ -858,6 +876,9 @@ def correct_by_checksum(extraction: InvoiceExtraction, raw: dict, prompt: str, p
         candidates = find(page)  # valid ones first; an empty answer may also be a value printed invalid
         if value is not None:  # invalid as read: only a valid look-alike reading of the same string may replace it
             candidates = [c for c in candidates if c.valid and flat(c.value) == flat(value)]
+            if not candidates and view is not None:
+                # none on this reading: the same spot on the sharper, enlarged view (ocr.view_text) may show it
+                candidates = [c for c in find(view()) if c.valid and flat(c.value) == flat(value)]
         if not candidates:
             continue
         answer = choose(key, candidates, prompt, model)

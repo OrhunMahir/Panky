@@ -496,3 +496,22 @@ def test_dates_stay_when_the_terms_hold_are_unknown_or_point_nowhere():
     both = "Datum 01.03.2026  11.03.2026  21.03.2026"
     assert _dates(both, issued_on="2026-03-01", due_on="2026-03-21", payment_terms_days="10")[0] == (
         "2026-03-01", "2026-03-21")
+
+
+def test_the_customer_address_is_never_the_issuer_address():
+    raw = {"issuer_street": "Austrasse", "issuer_house_number": "39", "issuer_zip": "4052",
+           "issuer_city": "Basel", "issuer_country": "CH"}
+    assert extract.customer_address(raw) == list(raw)
+    assert extract.customer_address({**raw, "issuer_street": "Steinenvorstadt"}) == []  # a vendor in Basel
+
+
+def test_a_failing_code_is_looked_for_on_the_sharper_view(monkeypatch):
+    good, bad = "CH9300762011623852957", "CH9300762O116238S2957"  # the view reads it; the page has look-alikes
+    x = extract.to_extraction({"iban": bad, "currency": "CHF"})
+    monkeypatch.setattr(extract, "choose", lambda key, candidates, prompt, model: candidates[0].value)
+    fixed, _ = extract.correct_by_checksum(x, {"iban": bad}, "p", "IBAN " + bad, None, view=lambda: "IBAN " + good)
+    assert fixed.payment.iban == good
+    printed_wrong = "CH9300762011623852958"  # printed with a wrong check digit, read the same on the view: stays
+    y = extract.to_extraction({"iban": printed_wrong, "currency": "CHF"})
+    kept, _ = extract.correct_by_checksum(y, {"iban": printed_wrong}, "p", printed_wrong, None, view=lambda: printed_wrong)
+    assert kept.payment.iban == printed_wrong
