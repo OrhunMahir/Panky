@@ -17,7 +17,7 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 | Technical report, PDF (4 pages, LaTeX source in [docs/report/](docs/report/)) | [Panky_Report.pdf](Panky_Report.pdf) |
 | Technical report, full write-up | [technical_report.md](technical_report.md) |
 | Pitch deck: the invoice on the clerk's desk (7 min, 10 beats; finals 5 min with `#finals`) | [panky_invoice_pitch.html](docs/deliverables/invoice_deck/panky_invoice_pitch.html) (download, open in Chrome), [Panky_Pitch_Invoice.pdf](docs/deliverables/invoice_deck/Panky_Pitch_Invoice.pdf), [speaker notes](docs/deliverables/invoice_deck/speaker_notes.md) |
-| Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
+| Demo video (1 min 58 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
 | Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C11-OCR**, the same pipeline without any vision model (public 0.99792); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
 | The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
 | Jury game "Be the clerk" (QR code, play on a phone) | [docs/game/](docs/game/): <https://julienlmu.github.io/panky-be-the-clerk/> |
