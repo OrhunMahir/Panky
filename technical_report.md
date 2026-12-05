@@ -77,6 +77,43 @@ minutes): the competition invoices were uploaded to private Hugging Face reposit
 afterwards. The data is synthetic (CDLA-Permissive-2.0); real invoices would be transcribed on premise. Measured: about 2.5 s per invoice with 8 parallel requests from an
 empty cache; OCR runs on CPU.
 
+### 2.1 Deployment and operations
+
+Measured on 5 Dec 2026 at `main` f8ee664 (data in `eval/deployment/`); estimates are marked as such.
+
+| | Measured |
+|---|---|
+| One reading of one invoice, cold caches, one at a time (20 train invoices, medium OCR on an Apple M3 CPU, 70B on the gateway; `src/evaluation/timing.py`) | OCR 36 s median (77 s p90; the CPU was shared with another run, so an upper bound); Apertus, checks and decision 6.5 s median (11 s p90); 1.4 Apertus calls per invoice on average |
+| Apertus 70B, one call (401 calls) | 5.0 s median, 6.6 s p90, about 1,400 prompt tokens |
+| Apertus 8B, one call (412 calls) | 2.4 s median |
+| 8B, 8 parallel requests, 300 dev invoices × 2 readings | 662 calls in 304 s (2.2 calls per second through the shared gateway) |
+| Vision transcription, one H200 | 1,225 pages in 11.5 min (about 6,400 pages per hour) |
+| Pages per invoice | 2.08 on test |
+
+**8B or 70B.** On the 300 dev invoices, with the two small-model OCR readings combined (`second_opinion`,
+`agreement`) and the code of `main`: the 8B alone scores extraction 0.993 and decides all 300 invoices right
+(0 false pays, 0 false refusals); the 70B scores 0.9996 with the same 300 decisions. The 70B was tuned on dev, so
+its number flatters. The decisions do not need the 70B; the last fields do.
+
+**Three configurations.**
+
+| | Lean | Standard | Full (C12) |
+|---|---|---|---|
+| Readings | 1 OCR reading | 3 OCR readings (C7c, public 0.98479) | 3 OCR + vision transcription (public 1.00000) |
+| Apertus | 8B | 70B, 8B fallback | 70B, 8B fallback |
+| GPU memory (estimate) | one 24 GB GPU | 2 × 80 GB (bf16) or 1 × 80 GB (FP8) | + one 80 GB GPU for Qwen3-VL-32B |
+| Time per invoice (estimate, on GPUs) | about 4–5 s | about 8 s | about 8–10 s |
+
+OCR is the bottleneck on a CPU, not Apertus: on a GPU the PP-OCR models read a page in about a second, and the
+readings of one invoice run in parallel, so the time per invoice is the Apertus calls of the slowest reading.
+**1,000 invoices per hour (estimate):** 1,400 Apertus calls per hour for the lean configuration, about 5,600 for
+the full one (1.6 per second), against the 2.2 per second the shared gateway gave the 8B with 8 parallel
+requests; vLLM on dedicated GPUs batches these. Not measured: a load test on our own GPUs.
+
+**In daily use.** Most invoices are paid without a person; each refusal names its reasons (failed check digit,
+blacklist, duplicate, a field that is not printed, VAT that does not add up), which the demo app shows next to
+the page. The clerk reviews refusals instead of every invoice.
+
 ## 3. Use of Apertus
 
 **Model choice: Apertus 70B for every question, 8B as fallback** when the 70B returns broken JSON (2 of 400 train

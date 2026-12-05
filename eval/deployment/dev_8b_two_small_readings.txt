@@ -1,0 +1,11 @@
+| Run | Commit | Model | Split | Extraction | Decision | Product | False pays | False refusals | s/invoice |
+|---|---|---|---|---|---|---|---|---|---|
+| previous best | 3e6d21f | apertus-v1-5-70b | dev | 0.9986 | 1.0 | 0.9986 | 0 | 0 |  |
+| this run | f8ee664 | apertus-v1-5-8b | dev | 0.993 | 1.0 | 0.993 | 0 | 0 |  |
+| delta | | | | -0.0056 | +0 | -0.0056 | +0 | +0 |  |
+
+Product 95% interval (bootstrap over the 300 invoices): 0.9901-0.9956.
+Biggest per-field movement: total -0.0167.
+
+Per format: {"digital": {"n": 34, "extraction": 0.9955, "decision": 1.0}, "image": {"n": 266, "extraction": 0.9927, "decision": 1.0}}
+Not logged (peek).
