@@ -140,6 +140,37 @@ def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[lis
     return lines, pairs, printed_vats
 
 
+def vat_explained(subtotal: float | None, total: float | None, page: str) -> bool:
+    """Whether the page itself explains the step from the net to the total, whatever its labels, language and
+    line breaks: up to three printed amounts, each a printed base times a rate printed on the page, add up to
+    total - net, and their bases (with at most one base at a printed 0% rate) add up to the net.
+
+    printed_vat_wrong reads the VAT lines by their words (VAT_WORD) and line by line; a VAT word it does not
+    know, or two rows the OCR joined, made it refuse sound invoices (train pages with the VAT words replaced:
+    7 of 167 to pay refused; with neighbouring lines joined: 6). An explanation found here needs no words. A
+    changed net, VAT amount or total has none, so tampered amounts stay refused."""
+    if subtotal is None or total is None:
+        return False
+    vat = round(total - subtotal, 2)
+    printed = sorted(set(amounts(page, before_percent=True)))
+    if vat < 0.005 or not all(any(abs(a - v) <= 0.005 for a in printed) for v in (subtotal, total)):
+        return False
+    rates = {float(r.replace(",", ".")) for r in RATE.findall(page)}
+    parts = sorted({(base, part) for rate in rates if 0 < rate <= 30 for base in printed if base <= subtotal + 0.005
+                    for part in printed if abs(base * rate / 100 - part) <= 0.02})
+    if len(parts) > 40:
+        return False
+    untaxed = [a for a in printed if a < subtotal] if 0.0 in rates else []
+    for count in (1, 2, 3):
+        for chosen in combinations(parts, count):
+            if abs(sum(part for _, part in chosen) - vat) > 0.011:
+                continue
+            rest = subtotal - sum(base for base, _ in chosen)
+            if abs(rest) <= 0.005 or any(abs(rest - a) <= 0.005 for a in untaxed):
+                return True
+    return False
+
+
 def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) -> bool:
     """The VAT lines on the page do not add up. Dev, correct fields: 17 of 174 refusals, 0 of 126 to pay.
 
@@ -148,6 +179,8 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     page does not print cannot fire it; a printed but wrong net (one rate's base) is let through below.
     """
     page = page_view(text)
+    if vat_explained(subtotal, total, page):
+        return False
     lines, pairs, printed_vats = vat_lines(page)
     explained = {round(base * rate / 100, 2) for base, rate in pairs}
     if any(all(abs(v - e) > 0.02 for v in small for e in explained) for small in printed_vats):
