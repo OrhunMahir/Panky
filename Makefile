@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11 reproduce-c11-ocr
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11 reproduce-c12 reproduce-c11-ocr
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -84,7 +84,7 @@ reproduce-c10: # rebuild candidate C10 from the committed caches: the three OCR 
 	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run python -m panky.run --split test --out runs/c10_third.csv
 	PANKY_READER=q $(OFFLINE) uv run python -m panky.run --split test --out runs/c10_vision.csv
 	uv run python -m panky.second_opinion runs/c10_first.csv runs/c10_second.csv runs/c10_third.csv --out runs/c10_base.csv
-	uv run python -m panky.vision_codes runs/c10_base.csv runs/c10_vision.csv --out runs/reproduce_c10.csv
+	uv run python -m panky.vision_codes runs/c10_base.csv runs/c10_vision.csv --no-dates --out runs/reproduce_c10.csv
 	@cmp runs/reproduce_c10.csv $(C10) && echo "identical to $(C10)" && shasum -a 256 runs/reproduce_c10.csv
 
 C11 ?= submissions/candidate_c11_test.csv
@@ -96,8 +96,20 @@ reproduce-c11: # rebuild candidate C11 from the committed caches: the four runs 
 	PANKY_READER=q $(OFFLINE) uv run python -m panky.run --split test --out runs/c11_vision.csv
 	uv run python -m panky.second_opinion runs/c11_first.csv runs/c11_second.csv runs/c11_third.csv --out runs/c11_base.csv
 	uv run python -m panky.agreement runs/c11_base.csv runs/c11_first.csv runs/c11_second.csv runs/c11_third.csv runs/c11_vision.csv --out runs/c11_agreed.csv
-	uv run python -m panky.vision_codes runs/c11_agreed.csv runs/c11_vision.csv --out runs/reproduce_c11.csv
+	uv run python -m panky.vision_codes runs/c11_agreed.csv runs/c11_vision.csv --no-dates --out runs/reproduce_c11.csv
 	@cmp runs/reproduce_c11.csv $(C11) && echo "identical to $(C11)" && shasum -a 256 runs/reproduce_c11.csv
+
+C12 ?= submissions/candidate_c12_test.csv
+reproduce-c12: # rebuild candidate C12 from the committed caches: the runs and steps of C11; vision codes also takes both dates when the base breaks the payment terms and the vision reading keeps them
+	@mkdir -p runs
+	PANKY_READER=m2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c12_first.csv
+	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c12_second.csv
+	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run python -m panky.run --split test --out runs/c12_third.csv
+	PANKY_READER=q $(OFFLINE) uv run python -m panky.run --split test --out runs/c12_vision.csv
+	uv run python -m panky.second_opinion runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv --out runs/c12_base.csv
+	uv run python -m panky.agreement runs/c12_base.csv runs/c12_first.csv runs/c12_second.csv runs/c12_third.csv runs/c12_vision.csv --out runs/c12_agreed.csv
+	uv run python -m panky.vision_codes runs/c12_agreed.csv runs/c12_vision.csv --out runs/reproduce_c12.csv
+	@cmp runs/reproduce_c12.csv $(C12) && echo "identical to $(C12)" && shasum -a 256 runs/reproduce_c12.csv
 
 C11_OCR ?= submissions/candidate_c11_ocr_only_test.csv
 reproduce-c11-ocr: # rebuild the hedge candidate from the committed caches: C11 without the vision transcription (three OCR runs, second opinion, agreement)
