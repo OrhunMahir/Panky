@@ -16,12 +16,13 @@ raw["_reread"] records the answers, so evaluation.replay decides the same way wi
 """
 
 import json
+import unicodedata
 from pathlib import Path
 
 from utils.models import InvoiceExtraction
 
 from . import guard, ocr
-from .checks import iban_valid, uid_valid
+from .checks import IBAN_LENGTHS, iban_valid, uid_valid
 from .decide import (
     INVOICE_NUMBER,
     Records,
@@ -33,7 +34,6 @@ from .decide import (
 )
 from .extract import (
     FIELDS,
-    IBAN_LENGTHS,
     NET_LABEL,
     amounts_on_page,
     flat,
@@ -94,7 +94,8 @@ def shaped(key: str, value: str) -> bool:
 
 
 def lines_of(text: str) -> list[str]:
-    return [flat(line) for line in text.splitlines() if flat(line)]
+    # The model can restore an accent that OCR dropped. Decompose it before flat strips marks.
+    return [line for raw in text.splitlines() if (line := flat(unicodedata.normalize("NFD", raw)))]
 
 
 def supported(key: str, value: str, evidence: str, second: str) -> bool:
@@ -194,7 +195,8 @@ def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[
         return first
     if not decision[1] or not set(decision[1]) <= READING.keys():
         return first  # the current decision has a firm reason (a replay with newer rules): no second look
-    if not all(any(key in fields for key in READING[reason]) for reason in record.get("reasons", [])):
+    reasons_to_resolve = set(decision[1]) | set(record.get("reasons", []))
+    if not all(any(key in fields for key in READING.get(reason, ())) for reason in reasons_to_resolve):
         # every reason must be answered with a printed value: a VAT row split over two lines in the second
         # reading, or a UID the regex finds there while Apertus answered null, would otherwise drop a reason
         return first
