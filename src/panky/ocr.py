@@ -27,8 +27,9 @@ _plain_engine = None
 READER = os.environ.get("PANKY_READER", "2")
 if READER not in ("2", "m2", "v", "q"):
     raise ValueError(f"PANKY_READER must be 2, m2, v or q, not {READER!r}")
-# "q": the page as transcribed by an open-weight vision model (Qwen3-VL-4B-Instruct, Apache-2.0, 4-bit MLX) with
-# panky/vlm_transcribe.py; Apertus still extracts every field from that text (rule 6a(i)). Only read from the cache.
+# "q": the page as transcribed by an open-weights vision model; Apertus still extracts every field from that text
+# (rule B6(a)(i)). Only read from the cache. The committed transcriptions of the test pages are those of
+# Qwen3-VL-32B-Instruct (panky/vlm_transcribe_job.py); panky/vlm_transcribe.py is the first trial with the 4B model.
 # "v": the first reading is the second look's view of each page (view_text: 4.5x, grey, contrast stretched,
 # straightened, small models), so a third run reads the invoices from a different image of them.
 # How the lines of a page are put into rows, part of the cache key as well. "": by their height on the page, as

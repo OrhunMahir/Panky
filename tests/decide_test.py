@@ -324,3 +324,12 @@ def test_on_label_line_takes_only_the_number_next_to_the_label():
     line = "Invoice No   2024-0007   2024-0008"
     assert on_label_line("2024-0007", line)
     assert not on_label_line("2024-0008", line)
+
+
+def test_a_number_in_the_vendors_own_numbering_needs_no_label():
+    page = PAGE + "Total CHF 108.10\n"
+    own = invoice(number="2024-0007")  # vendor 1 numbers its invoices dddd-dddd
+    assert decide(own, RECORDS, page + "2024-0007   04.12.2024") == ("pay", [])  # at no label, in the vendor's shape
+    assert decide(own, RECORDS, page + "Projekt 2024-0007")[1] == ["missing:number"]  # a project number
+    assert decide(own, RECORDS, page + "Kundennummer\n2024-0007")[1] == ["missing:number"]  # under a customer label
+    assert decide(own, RECORDS, page)[1] == ["missing:number"]  # not printed at all
