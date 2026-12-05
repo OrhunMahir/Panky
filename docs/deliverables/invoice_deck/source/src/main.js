@@ -1151,7 +1151,8 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 addEventListener('keydown', (e) => {
-  if (demoEnd && ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); demoEnd(); return; } // next ends the video early
+  if (demoEnd && e.key === ' ') { e.preventDefault(); if (vid.paused) vid.play().catch(() => {}); else vid.pause(); return; } // Space pauses the demo video while the presenter talks
+  if (demoEnd && ['ArrowRight', 'ArrowDown', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); demoEnd(); return; } // next ends the video early
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(cur + 1); }
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(cur - 1); }
   else if (e.key === 'Home') go(0, true);
