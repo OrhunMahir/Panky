@@ -303,3 +303,24 @@ def test_the_net_is_the_sum_of_the_bases_the_vat_lines_name():
     # bases that do not give the total: unchanged
     assert summed_net(100.0, 999.0, "VAT 8.1% on 100.00 8.10") == 100.0
     assert summed_net(50.0, 113.5, "VAT 8.1% on 60.00\nVAT 2.6% on 50.00\nTotal 113.50") == 50.0
+
+
+def test_on_label_line_skips_a_customer_number_next_to_the_invoice_label():
+    from panky.decide import on_label_line
+
+    assert not on_label_line("66285", "Invoice No 2024-0007   Kunden-Nr. 66285")
+    assert on_label_line("2024-0007", "Invoice No 2024-0007   Kunden-Nr. 66285")
+
+
+def test_on_label_line_takes_a_number_before_its_label():
+    from panky.decide import on_label_line
+
+    assert on_label_line("2026-0020", "2026-0020   Invoice No   21.03.2026")
+
+
+def test_on_label_line_takes_only_the_number_next_to_the_label():
+    from panky.decide import on_label_line
+
+    line = "Invoice No   2024-0007   2024-0008"
+    assert on_label_line("2024-0007", line)
+    assert not on_label_line("2024-0008", line)

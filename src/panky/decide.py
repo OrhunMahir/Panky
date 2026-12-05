@@ -508,14 +508,35 @@ def read_number(
 
 
 def on_label_line(number: str, text: str) -> bool:
-    """The number has an invoice number's shape (INVOICE_NUMBER) and stands on an OCR line that also holds an
+    """The number has an invoice number's shape (INVOICE_NUMBER) and stands on an OCR line next to an
     invoice-number label, before or after it. The OCR puts a header row and its values on one line in another
-    order ('2026-0020   Invoice No   21.03.2026'), where at_invoice_label finds no label before the number."""
-    if not INVOICE_NUMBER.fullmatch(number):
+    order ('2026-0020   Invoice No   21.03.2026'), where at_invoice_label finds no label before the number.
+    The invoice label must be the label nearest to the number, with no other number between them, and the label
+    right before the number must not be a customer, order or delivery-note label ('Invoice No 2024-0007
+    Kunden-Nr. 66285' gives no invoice number 66285)."""
+    if not INVOICE_NUMBER.fullmatch(number) or denied_number(number, text):
         return False
     value = re.compile(rf"(?<![\w/-]){re.escape(number)}(?![\w/-]|[.,]\d)")
-    label = re.compile(rf"(?<![a-z])(?:{INVOICE_LABEL.pattern}|document\s*no\.?)(?![a-z])", re.IGNORECASE)
-    return any(value.search(line) and label.search(line) for line in text.splitlines())
+    document = re.compile(r"(?<![a-z])document\s*no\.?(?![a-z])")
+    for line in plain_lines(text):
+        labels = [(m.lastgroup, m.start(), m.end()) for m in LABEL_WORD.finditer(line)
+                  if m.lastgroup in ("invoice", "not_number")]
+        labels += [("invoice", m.start(), m.end()) for m in document.finditer(line)]
+        for m in value.finditer(line):
+            if not any(kind == "invoice" for kind, _, _ in labels):
+                continue
+            before = [lab for lab in labels if lab[2] <= m.start()]
+            if before and max(before, key=lambda lab: lab[2])[0] == "not_number":
+                continue
+            kind, start, end = min(labels, key=lambda lab: m.start() - lab[2] if lab[2] <= m.start()
+                                   else lab[1] - m.end())
+            if kind != "invoice":
+                continue
+            gap = line[end:m.start()] if end <= m.start() else line[m.end():start]
+            if NUMBER_ON_PAGE.search(gap):
+                continue
+            return True
+    return False
 
 
 def numbered(x: InvoiceExtraction, text: str, uid: str, rec: "Records | None") -> str | None:
