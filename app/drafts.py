@@ -77,6 +77,8 @@ def emails(result: dict, original: str) -> list[dict]:
         return []
     if not result["reasons"] or any(kind(reason) in SUSPICIONS for reason in result["reasons"]):
         return []
+    if original not in words.LANGUAGES:  # such as Dutch
+        original = "en"
     texts = []
     for language in dict.fromkeys([original, words.current.get()]):
         with words.speaking(language):

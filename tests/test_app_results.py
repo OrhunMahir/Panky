@@ -94,6 +94,11 @@ def test_the_email_is_in_the_language_of_the_vendor_but_a_possible_fraudster_get
     assert drafts.emails(RESULT | {"reasons": ["missing:iban", "injection:x"]}, "de") == []
 
 
+def test_a_vendor_who_writes_in_another_language_gets_an_english_email():
+    unnumbered = {"extraction": RESULT["extraction"] | {"number": None}, "reasons": ["missing:number"]}
+    assert [text["language"] for text in drafts.emails(RESULT | unnumbered, "unknown")] == ["en"]
+
+
 def test_only_the_accountant_can_pay_what_was_refused():
     refused, ready_to_pay = {"disposition": "not_pay"}, {"disposition": "pay"}
     question = {"disposition": "ask", "by": "worker"}
