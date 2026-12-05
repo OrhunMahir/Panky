@@ -129,6 +129,7 @@ addEventListener('resize', resize);
 /* ---------------------------------------------------- animation plumbing */
 const ABORT = Symbol('abort');
 let token = 0;
+const TICKS = new Set(); // animation steps run inside the render loop, before drawing: SVG, desk and props never disagree by a frame
 function tween(dur, fn, e = ease.io) {
   const my = token;
   if (STATIC) { fn(1, 1); return Promise.resolve(); }
@@ -139,9 +140,9 @@ function tween(dur, fn, e = ease.io) {
       if (my !== token) return rej(ABORT);
       const t = clamp((now - t0) / dur);
       fn(e(t), t);
-      if (t < 1) requestAnimationFrame(step); else res();
+      if (t < 1) TICKS.add(step); else res();
     };
-    requestAnimationFrame(step);
+    TICKS.add(step);
   });
 }
 const wait = (ms) => tween(ms, () => {});
@@ -171,7 +172,8 @@ function camTo(t, dur = 1500, veilTo = undefined) {
     applyCam();
     if (veilTo !== undefined) {
       const [rect, op] = veilTo;
-      if (rect && h0) setVeil(h0.map((v, i) => lerp(v, rect[i], k)), lerp(v0, op, k));
+      const same = rect && h0 && rect.every((v, i) => Math.abs(v - h0[i]) < 1);
+      if (rect && h0 && !same) setVeil(raw < .5 ? h0 : rect, raw < .5 ? lerp(v0, 0, ease.io(seg(raw, 0, .45))) : lerp(0, op, ease.io(seg(raw, .55, 1))));
       else setVeil(rect || h0, lerp(v0, op, k));
     }
   }, ease.io5);
@@ -377,6 +379,34 @@ D.coffee = {
   },
 };
 
+// A pen's whole motion as one timeline: draw stroke 1, lift and travel to stroke 2, draw it, ...
+// set(p) reveals ink exactly up to where point(p) puts the tip, so the tip never jumps.
+function strokePlan(strokes, travelK = .55) {
+  const segs = []; let T = 0;
+  strokes.forEach((st, i) => {
+    if (i) {
+      const [x0, y0] = strokes[i - 1].at(1), [x1, y1] = st.at(0), d = Math.hypot(x1 - x0, y1 - y0);
+      segs.push({ kind: 't', a: T, len: d * travelK + 40, x0, y0, x1, y1, h: Math.min(140, 30 + d * .25) }); T += d * travelK + 40;
+    }
+    segs.push({ kind: 's', a: T, len: st.len, st }); T += st.len;
+  });
+  const find = (p) => { const L = clamp(p) * T; let g = segs[0]; for (const q of segs) if (L >= q.a) g = q; return [g, clamp((L - g.a) / g.len)]; };
+  return {
+    set(p) { const L = clamp(p) * T; strokes.forEach((st) => { const g = segs.find((q) => q.st === st); st.show(clamp((L - g.a) / g.len)); }); },
+    point(p) {
+      const [g, u] = find(p);
+      if (g.kind === 's') { const [x, y] = g.st.at(u); return [x, y, 0]; }
+      const e = ease.io(u);
+      return [lerp(g.x0, g.x1, e), lerp(g.y0, g.y1, e), Math.sin(Math.PI * u) * g.h];
+    },
+  };
+}
+const pathStroke = (path) => {
+  const len = path.getTotalLength();
+  path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+  return { len, at: (u) => { const q = path.getPointAtLength(u * len); return [q.x, q.y]; }, show: (u) => { path.style.strokeDashoffset = len * (1 - u); } };
+};
+
 D.hl = {
   build() {
     const g = this.g = el('g', { class: 'hl' }, $('ink'));
@@ -387,21 +417,10 @@ D.hl = {
       p.style.strokeWidth = w;
       return p;
     });
-    this.lens = this.paths.map((p) => p.getTotalLength());
-    this.paths.forEach((p, i) => { p.style.strokeDasharray = this.lens[i]; });
-    this.tot = this.lens.reduce((a, b) => a + b, 0);
+    this.plan = strokePlan(this.paths.map(pathStroke));
   },
-  set(p) {
-    let L = p * this.tot;
-    this.paths.forEach((pa, i) => { const l = clamp(L, 0, this.lens[i]); pa.style.strokeDashoffset = this.lens[i] - l; L -= this.lens[i]; });
-    this.g.style.display = p > 0 ? '' : 'none';
-  },
-  point(p) {
-    let L = p * this.tot, i = 0;
-    while (i < this.paths.length - 1 && L > this.lens[i]) { L -= this.lens[i]; i++; }
-    const q = this.paths[i].getPointAtLength(clamp(L, 0, this.lens[i]));
-    return [q.x, q.y, i];
-  },
+  set(p) { this.plan.set(p); this.g.style.display = p > 0 ? '' : 'none'; },
+  point(p) { return this.plan.point(p); },
 };
 
 D.drops = {
@@ -436,7 +455,7 @@ D.crease = {
       return { nx: Math.cos(a), ny: Math.sin(a), px, py, amp: (rnd() * .8 + .4) * (rnd() < .5 ? -1 : 1) };
     });
     // short secondary creases, the way a ball of paper really breaks
-    this.minor = Array.from({ length: 46 }, () => {
+    this.minor = Array.from({ length: 72 }, () => {
       const a = rnd() * Math.PI, px = rnd() * PW, py = rnd() * PH;
       return { nx: Math.cos(a), ny: Math.sin(a), px, py, amp: (rnd() * .5 + .2) * (rnd() < .5 ? -1 : 1), len: 180 + rnd() * 620 };
     });
@@ -446,7 +465,7 @@ D.crease = {
   // height field -> lit relief, baked once into an image (no per-frame cost, light-catching ridges, soft valleys)
   bake() {
     const S = 2, w = Math.round(PW / S), h = Math.round(PH / S), H = new Float32Array(w * h), N = new Float32Array(w * h);
-    const K = .03, R2 = 4;
+    const K = .036, R2 = 4;
     for (const f of this.folds) {
       const tx = -f.ny, ty = f.nx, p1 = rnd() * 6.28, p2 = rnd() * 6.28, p3 = rnd() * 6.28;
       for (let j = 0; j < h; j++) {
@@ -495,11 +514,12 @@ D.crease = {
       const fac = (-gx * Lx - gy * Ly + Lz) * n - Lz;
       const sh = Math.tanh(fac * 9) * .06 - lap * 1.7;
       const q = o * 4;
-      if (sh < 0) { px[q] = 40; px[q + 1] = 30; px[q + 2] = 18; px[q + 3] = Math.min(105, -sh * 1300); }
-      else { px[q] = 255; px[q + 1] = 252; px[q + 2] = 244; px[q + 3] = Math.min(80, sh * 1000); }
+      if (sh < 0) { px[q] = 40; px[q + 1] = 30; px[q + 2] = 18; px[q + 3] = Math.min(150, -sh * 1900); }
+      else { px[q] = 255; px[q + 1] = 252; px[q + 2] = 244; px[q + 3] = Math.min(115, sh * 1450); }
     }
     g.putImageData(im, 0, 0);
     this.img.setAttribute('href', c.toDataURL('image/png'));
+    this.tex = new THREE.CanvasTexture(c);
   },
   set(p) { this.img.style.opacity = p; this.img.style.display = p > 0 ? '' : 'none'; },
 };
@@ -527,13 +547,15 @@ D.note = {
   set(p, flag = p >= 1) { this.g.style.display = p > 0 ? '' : 'none'; this.flag.style.display = flag ? '' : 'none'; },
 };
 
-const CAT_PTS = [[3300, -500], [2500, 200], [1660, 820], [1250, 1150], [450, 1205], [-500, 1300], [-2100, 1560]];
+const CAT_PTS = [[6200, -2200], [4400, -1300], [3300, -500], [2500, 200], [1660, 820], [1250, 1150], [450, 1205], [-500, 1300], [-2100, 1560], [-4400, 2000]];
 D.cat = {
   build() {
     this.curve = new THREE.CatmullRomCurve3(CAT_PTS.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal');
     this.L = this.curve.getLength();
     let best = 0, bd = 1e9;
     for (let i = 0; i <= 400; i++) { const p = this.curve.getPointAt(i / 400); const dd = Math.hypot(p.x - D.coffee.cx, p.y - D.coffee.cy); if (dd < bd) { bd = dd; best = i / 400; } }
+    this.best = best; this.exit = 1;
+    for (let i = Math.round(best * 400); i <= 400; i++) if (this.curve.getPointAt(i / 400).x < 150) { this.exit = i / 400; break; }
     const g = this.g = el('g', { class: 'paws' }, $('ink'));
     this.prints = [];
     const step = 250 / this.L;
@@ -571,32 +593,21 @@ D.pen = {
     this.circle = el('path', { class: 'pen-l', d: `M${cx + rx * .92} ${cy - ry * .5} C ${cx + rx * 1.08} ${cy + ry * .8}, ${cx + rx * .3} ${cy + ry * 1.12}, ${cx - rx * .35} ${cy + ry * 1.02} C ${cx - rx * 1.05} ${cy + ry * .9}, ${cx - rx * 1.1} ${cy - ry * .7}, ${cx - rx * .2} ${cy - ry * 1.08} C ${cx + rx * .5} ${cy - ry * 1.3}, ${cx + rx * 1.12} ${cy - ry * .9}, ${cx + rx * .98} ${cy - ry * .05}` }, g);
     const lx = cx + rx + 80, ly = cy - ry - 24;
     const ax = cx + rx * 1.02, ay = cy - ry * .55, sx0 = lx - 18, sy0 = ly - 6;
-    this.arrow = el('path', { class: 'pen-l', d: `M${sx0} ${sy0} C ${sx0 - 50} ${sy0 + 10}, ${ax + 40} ${ay - 40}, ${ax + 6} ${ay - 4} M${ax + 4} ${ay - 34} L${ax + 4} ${ay - 2} L${ax + 36} ${ay - 8}` }, g);
+    this.arrow = el('path', { class: 'pen-l', d: `M${sx0} ${sy0} C ${sx0 - 50} ${sy0 + 10}, ${ax + 40} ${ay - 40}, ${ax + 6} ${ay - 4}` }, g);
+    this.head = el('path', { class: 'pen-l', d: `M${ax + 4} ${ay - 34} L${ax + 4} ${ay - 2} L${ax + 36} ${ay - 8}` }, g);
     const clip = el('clipPath', { id: 'penclip' }, $('defs'));
     this.text = el('text', { x: lx, y: ly, class: 'hand red', 'clip-path': 'url(#penclip)' }, g);
     this.text.style.fontSize = '74px';
     this.text.textContent = t.dataset.penlabel;
     this.tw = this.text.getComputedTextLength() + 30;
     this.clipR = el('rect', { x: lx - 20, y: ly - 90, width: 0, height: 130 }, clip);
-    this.tx = lx; this.ty = ly - 22;
-    this.lens = [this.circle.getTotalLength(), this.arrow.getTotalLength()];
-    [this.circle, this.arrow].forEach((p, i) => p.style.strokeDasharray = this.lens[i]);
+    const tw = this.tw, n = t.dataset.penlabel.length;
+    // the tip rides the edge of the ink as the label is written, bobbing through the letters
+    const write = { len: tw * 1.6, at: (u) => [lx - 20 + tw * u, ly - 26 + Math.sin(u * n * Math.PI * 2.2) * 20 + Math.sin(u * n * 5.1) * 6], show: (u) => this.clipR.setAttribute('width', tw * u) };
+    this.plan = strokePlan([pathStroke(this.circle), write, pathStroke(this.arrow), pathStroke(this.head)]);
   },
-  set(p) {
-    this.g.style.display = p > 0 ? '' : 'none';
-    const a = seg(p, 0, .42), b = seg(p, .42, .6), c = seg(p, .6, 1);
-    this.circle.style.strokeDashoffset = this.lens[0] * (1 - a);
-    this.arrow.style.strokeDashoffset = this.lens[1] * (1 - b);
-    this.clipR.setAttribute('width', this.tw * c);
-    this.prog = [a, b, c];
-  },
-  point(p) {
-    this.set(p);
-    const [a, b, c] = this.prog;
-    if (a < 1) { const q = this.circle.getPointAtLength(this.lens[0] * a); return [q.x, q.y]; }
-    if (b < 1 || c === 0) { const q = this.arrow.getPointAtLength(this.lens[1] * b); return [q.x, q.y]; }
-    return [this.tx + (this.tw - 30) * c, this.ty + Math.sin(c * 40) * 22];
-  },
+  set(p) { this.g.style.display = p > 0 ? '' : 'none'; this.plan.set(p); },
+  point(p) { this.set(p); return this.plan.point(p); },
 };
 
 D.copy = {
@@ -640,10 +651,10 @@ function rasterPage(px = 1500) {
   const s = `<svg xmlns="${NS}" width="${px}" height="${h}" viewBox="0 0 ${PW} ${PH}">${$('svgstyle').outerHTML}${$('defs').outerHTML}<g class="${page.getAttribute('class') || ''}" id="page">${inner}</g></svg>`;
   return svgToTexture(s, px, h);
 }
-function crumpleMesh(tex, folds) {
+function crumpleMesh(tex, folds, ctex) {
   const geo = new THREE.PlaneGeometry(PW, PH, 160, 300);
   const uni = {
-    map: { value: tex }, c: { value: 0 },
+    map: { value: tex }, c: { value: 0 }, cmap: { value: ctex }, cr: { value: 0 },
     fp: { value: folds.map((f) => new THREE.Vector4(f.px - PW / 2, PH / 2 - f.py, f.nx, -f.ny)) },
     fa: { value: folds.map((f) => f.amp) },
     light: { value: new THREE.Vector3(-.5, .45, .74).normalize() },
@@ -669,7 +680,7 @@ function crumpleMesh(tex, folds) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vPos, 1.);
       }`,
     fragmentShader: `
-      uniform sampler2D map; uniform vec3 light; uniform float c; varying vec2 vUv; varying vec3 vPos;
+      uniform sampler2D map; uniform sampler2D cmap; uniform float cr; uniform vec3 light; uniform float c; varying vec2 vUv; varying vec3 vPos;
       void main(){
         vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
         if(!gl_FrontFacing) n = -n;
@@ -677,6 +688,8 @@ function crumpleMesh(tex, folds) {
         vec3 base = gl_FrontFacing ? texture2D(map, vUv).rgb : vec3(.92,.9,.85);
         float ao = mix(1., clamp(0.8 + vPos.z/1600., 0.8, 1.), smoothstep(0., .4, c));
         vec3 col = base * vec3(1.,.985,.96) * mix(1., 0.8 + 0.3*l, smoothstep(0., .25, c) * .85 + .15) * ao + vec3(1.,.95,.86)*pow(max(0., dot(reflect(-light, n), vec3(0,0,1))), 12.)*.035;
+        vec4 cz = texture2D(cmap, vUv);
+        if (gl_FrontFacing) col = mix(col, cz.rgb, cz.a * cr);
         gl_FragColor = vec4(col, 1.);
       }`,
   });
@@ -735,6 +748,7 @@ function applyState(n) {
   const [r, o] = beatVeil(n); setVeil(r, o);
 }
 
+const DAMAGE_DELAY_MS = 6000; // camera arrives, then the damage starts this much later
 let cur = 0;
 async function go(n, instant = false) {
   n = clamp(n, 0, LAST);
@@ -752,7 +766,11 @@ async function go(n, instant = false) {
     return;
   }
   applyState(n - 1);
-  try { await BEATS[n].fx(); } catch (e) { if (e !== ABORT) { console.error(e); applyState(n); } }
+  try {
+    // the audience first sees the clean box, then watches it get wrecked
+    if (BEATS[n].dmg !== 'finale') { await flyIn(n, 1600); await wait(DAMAGE_DELAY_MS); }
+    await BEATS[n].fx();
+  } catch (e) { if (e !== ABORT) { console.error(e); applyState(n); } }
 }
 const flyIn = (n = cur, dur = 1600) => camTo(beatCam(n), dur, beatVeil(n));
 
@@ -805,22 +823,30 @@ async function fxCoffee() {
   await camP; c.set(1); clearFx();
 }
 
+// a pen enters from beyond the edge of the final frame, writes, and leaves the frame again: it never pops in or out
+function offFrame(sx, sy) {
+  const t = beatCam(cur), h = t.w / aspect();
+  return [t.x + sx * t.w * .62, t.y + sy * h * .62];
+}
+async function penRun(tool, plan, drawMs, wob = 4) {
+  const at = (k) => { const [x, y, z] = plan(k); const [sx, sy] = toSvg(x, y); return W(sx, sy, z); };
+  const p0 = at(0), [ix, iy] = offFrame(1, 1), inW = W(ix, iy, 500);
+  tool.position.copy(inW); fx.add(tool);
+  const camP = flyIn(cur, 1500);
+  await tween(1500, (k) => { tool.position.lerpVectors(inW, p0, k); tool.position.z = lerp(500, 0, k) + Math.sin(Math.PI * k) * 160; });
+  await camP;
+  await tween(drawMs, (k) => { tool.position.copy(at(k)); tool.position.z += Math.abs(Math.sin(k * 60)) * wob; }, ease.lin);
+  const p1 = tool.position.clone(), [ox, oy] = offFrame(1.1, -1), outW = W(ox, oy, 600);
+  await tween(900, (k) => { tool.position.lerpVectors(p1, outW, k); tool.position.z = lerp(p1.z, 600, k) + Math.sin(Math.PI * k) * 200; }, ease.in);
+  clearFx();
+}
+
 async function fxHighlighter() {
   const h = D.hl;
   { const [hx, hy] = h.point(.5); aimSun(hx, hy, 1600); }
-  const mk = makeMarker(); fx.add(mk);
-  const camP = flyIn(cur, 1500);
-  const [x0, y0] = h.point(0);
-  await tween(1500, (k) => mk.position.copy(W(lerp(x0 + 900, x0, k), lerp(y0 - 700, y0, k), (1 - k) * 600)));
-  await camP;
-  await tween(2600, (k) => {
-    h.set(k);
-    const [x, y, i] = h.point(k);
-    mk.position.copy(W(x, y, Math.sin(k * 70) * 4));
-    mk.rotation.z = Math.sin(k * 9) * .08 + i * .05;
-  }, ease.lin);
-  await tween(520, (k) => { mk.position.z = k * 700; mk.position.x += 18; });
-  clearFx();
+  h.set(0);
+  await penRun(makeMarker(), (k) => { h.set(k); return h.point(k); }, 3000);
+  h.set(1);
 }
 
 async function fxDrops() {
@@ -851,14 +877,14 @@ async function fxCrumple() {
   await camTo(PAGE_CAM(1.95, 1.16), 1100, [null, 0]);
   const tex = await texP;
   if (!tex) { D.crease.set(1); await flyIn(cur, 1200); return; }
-  const m = crumpleMesh(tex, D.crease.folds); fx.add(m);
+  const m = crumpleMesh(tex, D.crease.folds, D.crease.tex); fx.add(m);
   aimSun(PW / 2, PH / 2, 4200);
   page.style.opacity = 0; desk?.setPage(false); deskDirty = true;
   const u = m.userData.u;
   await tween(2700, (k, tt) => {
     const ms = tt * 2700;
-    const c = ms < 1150 ? ease.io(seg(ms, 0, 1150)) : ms < 1450 ? 1 : 1 - ease.io(seg(ms, 1450, 2700)) * .96;
-    u.c.value = c;
+    const c = ms < 1150 ? ease.io(seg(ms, 0, 1150)) : ms < 1450 ? 1 : 1 - ease.io(seg(ms, 1450, 2700));
+    u.c.value = c; u.cr.value = ms < 1150 ? c : 1;
     m.rotation.z = Math.sin(c * 2.2) * .35 * c; m.rotation.x = c * .5; m.rotation.y = -c * .3;
     m.position.z = c * 380;
   }, ease.lin);
@@ -892,8 +918,9 @@ async function fxNote() {
   await shake(200, 10);
   await camP;
   await wait(450);
-  await tween(380, (k) => { n.flag.style.display = k > .6 || (k * 10 | 0) % 2 ? '' : 'none'; }, ease.lin);
-  n.set(1, true);
+  n.flag.style.opacity = 0; n.flag.style.display = '';
+  await tween(450, (k) => { n.flag.style.opacity = k; });
+  n.flag.style.opacity = ''; n.set(1, true);
 }
 
 async function fxCat() {
@@ -902,7 +929,7 @@ async function fxCat() {
   aimSun(1100, 900, 3200);
   const cat = makeCat(); fx.add(cat);
   const { legs, tail, body, head } = cat.userData;
-  const T = 6200;
+  const T = 9000;
   await tween(T, (k, tt) => {
     const u = tt;
     const p = c.curve.getPointAt(u), t = c.curve.getTangentAt(u);
@@ -911,10 +938,10 @@ async function fxCat() {
     const ph = (u * c.L) / 520 * Math.PI * 2;
     legs.forEach(({ hip, off }) => { hip.rotation.y = Math.sin(ph + off) * .45; });
     body.position.z = 470 + Math.abs(Math.sin(ph)) * 14;
-    head.rotation.z = Math.sin(ph * .5) * .08 + .35 * Math.sin(seg(u, .25, .36) * Math.PI);
+    head.rotation.z = Math.sin(ph * .5) * .08 + .35 * Math.sin(seg(u, c.best - .07, c.best + .05) * Math.PI);
     tail.forEach((m, i) => { const f = i / tail.length; m.position.y = Math.sin(tt * 7 - f * 4) * f ** 1.4 * 300; });
     c.set(1, u - .02);
-    c.rot(u > .62 ? -2.2 * ease.out(seg(u, .62, .7)) : 0);
+    c.rot(u > c.exit ? -2.2 * ease.out(seg(u, c.exit, c.exit + .06)) : 0);
   }, ease.lin);
   c.set(1); clearFx();
   await flyIn(cur, 1500);
@@ -924,15 +951,9 @@ async function fxPen() {
   const p = D.pen;
   const [tx, ty] = toSvg(...p.c);
   aimSun(tx, ty, 1600);
-  const pen = makeMarker({ body: 0xb3221a, len: 640, r: 22, chisel: false, band: 0xd8d8dc }); fx.add(pen);
-  const pos = (k) => { const [x, y] = p.point(k); const [sx, sy] = toSvg(x, y); return W(sx, sy, 0); };
-  const camP = flyIn(cur, 1500);
-  const start = pos(0); p.set(0);
-  await tween(1500, (k) => pen.position.copy(start).add(new THREE.Vector3((1 - k) * 900, (1 - k) * 700, (1 - k) * 600)));
-  await camP;
-  await tween(2700, (k) => { pen.position.copy(pos(k)); pen.position.z = 2 + Math.abs(Math.sin(k * 50)) * 3; }, ease.lin);
-  await tween(420, (k) => { pen.position.z = k * 700; pen.position.x += 25; });
-  p.set(1); clearFx();
+  p.set(0);
+  await penRun(makeMarker({ body: 0xb3221a, len: 640, r: 22, chisel: false, band: 0xd8d8dc }), (k) => p.point(k), 3400, 3);
+  p.set(1);
 }
 
 async function fxCopy() {
@@ -974,27 +995,23 @@ function finaleSet(p) {
 async function fxFinale() {
   finaleSet(0);
   await camTo(FINALE_CAM(), 2200, [null, 0]);
-  desk?.setReport(true);
   const rep = $('report');
-  await tween(900, (k) => { rep.style.opacity = 1; rep.setAttribute('transform', `translate(${(1 - k) * 2600} ${(1 - k) * -300}) rotate(${(1 - k) * 6} ${REPORT.x + REPORT.w / 2} ${REPORT.y + REPORT.h / 2})`); }, ease.out);
+  await tween(900, (k) => { rep.style.opacity = Math.min(1, k * 2.5); rep.setAttribute('transform', `translate(${(1 - k) * 2600} ${(1 - k) * -300}) rotate(${(1 - k) * 6} ${REPORT.x + REPORT.w / 2} ${REPORT.y + REPORT.h / 2})`); }, ease.out);
   rep.removeAttribute('transform');
-  const beam = new THREE.Mesh(new THREE.PlaneGeometry(2600, 560), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'varying vec2 vUv; void main(){ float a = pow(vUv.y,6.)*.55 + smoothstep(.985,1.,vUv.y)*.9; gl_FragColor=vec4(.3,.95,.85,clamp(a,0.,1.)); }',
-  }));
-  const line = new THREE.Mesh(new THREE.BoxGeometry(2600, 12, 12), new THREE.MeshBasicMaterial({ color: 0xc8fff5 }));
-  fx.add(beam, line);
+  desk?.setReport(true); deskDirty = true;
+  // a document scanner's light bar grazing the paper: soft warm light on the page itself, no hologram
   const sb = $('scanboxes'); sb.replaceChildren();
+  const glow = el('rect', { x: -40, width: PW + 80, height: 640, fill: 'url(#scang)', class: 'scanl' }, sb);
+  const bar = el('rect', { x: -40, width: PW + 80, height: 5, fill: '#fffdf6', opacity: .85, class: 'scanl' }, sb);
   const boxes = FIELDS.map((f) => { const [x, y, w, h] = SRC_BOX(f.src); return el('rect', { x, y, width: w, height: h, rx: 12, class: 'sbox' }, sb); });
-  await tween(2200, (k) => {
-    const y = lerp(-200, PH + 200, k);
-    const [sx, sy] = toSvg(PW / 2, y);
-    beam.position.copy(W(sx, sy - 280, 60)); line.position.copy(W(sx, sy, 70));
-    beam.rotation.z = line.rotation.z = -Math.atan2(pageM.b, pageM.a);
-    FIELDS.forEach((f, i) => { if (y > R[f.src][1]) boxes[i].classList.add('seen'); });
+  await tween(2600, (k) => {
+    const y = lerp(-120, PH + 120, k);
+    glow.setAttribute('y', (y - 600).toFixed(1)); bar.setAttribute('y', (y - 3).toFixed(1));
+    const fade = Math.min(1, k * 10, (1 - k) * 10);
+    glow.style.opacity = fade; bar.style.opacity = .85 * fade;
+    FIELDS.forEach((f, i) => { if (y > R[f.src][1] + 40) boxes[i].classList.add('seen'); });
   }, ease.io);
-  fx.remove(beam, line);
+  glow.remove(); bar.remove();
   const fly = $('fly');
   for (let i = 0; i < FIELDS.length; i++) {
     const f = FIELDS[i], [x, y, w, h] = SRC_BOX(f.src);
@@ -1005,8 +1022,11 @@ async function fxFinale() {
     tween(820, (k) => {
       // lifts off the invoice small, lands at exactly the report's size and spot: the hand-off is invisible
       const px = lerp(sx - 300, tx, k), py = lerp(sy, ty, k) - Math.sin(k * Math.PI) * 420;
-      chip.setAttribute('transform', `translate(${px} ${py}) scale(${lerp(.5, 1, k) + Math.sin(k * Math.PI) * .12})`);
-      chip.style.strokeWidth = `${16 * (1 - k)}px`;
+      chip.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(lerp(.5, 1, k) + Math.sin(k * Math.PI) * .12).toFixed(4)})`);
+      chip.style.strokeWidth = `${(16 * Math.max(0, 1 - k * 4)).toFixed(1)}px`;
+      const land = seg(k, .82, 1);
+      chip.style.opacity = Math.min(1, k * 8) * (1 - land);
+      $('pf' + i).style.opacity = land;
       if (k >= 1) { $('pf' + i).style.opacity = 1; chip.remove(); }
     }, ease.io).catch(() => {});
     await wait(200);
@@ -1043,13 +1063,15 @@ async function fxFinale() {
 const T0 = performance.now();
 let deskLow = false;
 function loop(now) {
+  if (TICKS.size) { const run = [...TICKS]; TICKS.clear(); for (const f of run) f(); }
   dust((now - T0) / 1000);
   if (desk) {
     const moving = now - camMoved < 160;
     if (deskDirty) { if (moving && desk.quality(false)) deskLow = true; desk.render(camera); deskDirty = false; if (moving) deskLow = true; }
     else if (deskLow && !moving) { desk.quality(true); desk.render(camera); deskLow = false; }
   }
-  renderer.shadowMap.autoUpdate = fx.children.length > 0;
+  const live = fx.children.length > 0;
+  catcher.visible = live; renderer.shadowMap.autoUpdate = live;
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

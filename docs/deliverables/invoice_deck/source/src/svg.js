@@ -51,7 +51,7 @@ export function buildSVG() {
   o.push(`<g id="pay" opacity="0" transform="translate(${x0 + 840} ${ry + 600}) rotate(-4) scale(.66)"><g id="payIn">
     <rect x="-1180" y="-300" width="2360" height="600" rx="70" class="stamp" stroke-width="44" mask="url(#grunge)"/>
     <rect x="-1095" y="-215" width="2190" height="430" rx="40" class="stamp" stroke-width="14" mask="url(#grunge)"/>
-    <text x="0" y="150" text-anchor="middle" class="payt" mask="url(#grunge)">PAY!</text></g></g>`);
+    <text x="30" y="155" text-anchor="middle" class="payt" mask="url(#grunge)">PAY</text></g></g>`);
   o.push(`<g id="close" opacity="0">`);
   o.push(`<text x="${x0}" y="${ry + 1000}" class="cap2">WHAT'S NEXT</text>`);
   NEXT.forEach((s, i) => o.push(`<text x="${x0}" y="${ry + 1100 + i * 98}" class="nx">${esc(s)}</text>`));

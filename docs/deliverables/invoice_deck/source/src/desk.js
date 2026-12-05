@@ -98,7 +98,7 @@ function lcdTexture(text) {
 
 export function makeDesk(canvas, { PW, PH, REPORT }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  const HI = Math.min(window.devicePixelRatio || 1, 2), LO = Math.min(window.devicePixelRatio || 1, 1);
+  const HI = Math.min(window.devicePixelRatio || 1, 2), LO = Math.max(1, HI * .75); // gentle step: no visible sharpness pop when the camera stops
   let hi = true, sw = 1, sh = 1;
   renderer.setPixelRatio(HI);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -219,10 +219,10 @@ export function makeDesk(canvas, { PW, PH, REPORT }) {
   // leather notebook, right of the page, below the report spot
   {
     const g = new THREE.Group();
-    const leather = new THREE.MeshPhysicalMaterial({ color: 0x3b2418, roughness: .55, clearcoat: .25, sheen: .6, sheenColor: 0x6a4a36 });
+    const leather = new THREE.MeshPhysicalMaterial({ color: 0x1f4a3a, roughness: .62, clearcoat: .35, clearcoatRoughness: .3, sheen: .5, sheenColor: 0x7fb59a }); // bottle-green cloth: reads apart from the wood
     const cover = new THREE.Mesh(new RoundedBoxGeometry(1500, 2100, 150, 6, 40), leather);
-    const pages = new THREE.Mesh(new THREE.BoxGeometry(1440, 2040, 130), new THREE.MeshStandardMaterial({ color: 0xece4d0, roughness: .9 }));
-    pages.position.set(16, 0, 0);
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(1470, 2060, 120), new THREE.MeshStandardMaterial({ color: 0xf1ead8, roughness: .9 }));
+    pages.position.set(40, 0, 0);
     const band = new THREE.Mesh(new THREE.BoxGeometry(40, 2120, 156), new THREE.MeshPhysicalMaterial({ color: 0x15100c, roughness: .6 }));
     band.position.x = 520;
     g.add(pages, cover, band);
