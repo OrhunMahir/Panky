@@ -7,6 +7,7 @@
 - Open `panky_invoice_pitch.html` in Chrome (offline, one file).
 - **Pitch 1 (15:00, 7 min + 2 min Q&A):** open the file as it is. 10 beats = 10 PDF pages (`Panky_Pitch_Invoice.pdf`).
 - **Finals (~17:35, 5 min):** open the same file with `#finals` at the end of the address (`.../panky_invoice_pitch.html#finals`). 8 beats: 1, 2, 3, 5, 7, 9 (Sovereign + scalable), Value + who buys, 10.
+- Demo beat (5): the camera zooms onto the middle still and the 2-minute demo video plays inside the deck (offline, embedded); → or a click ends it early; it zooms back out and the paper crumples 3 s later.
 - Keys: → / Space / clicker = next, ← = back, N = these notes on screen, F = fullscreen, 0–9 = jump without animation, Home / End.
 - Test once on the presenting laptop and projector before going on stage.
 

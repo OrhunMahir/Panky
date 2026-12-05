@@ -150,7 +150,7 @@ const wait = (ms) => tween(ms, () => {});
 /* ---- focus veil: everything but the active box sinks back into the paper */
 let hole = null, veilOp = 0;
 const veilP = $('veilp');
-const feather = [el('path', { class: 'veilf', 'stroke-width': 90 }), el('path', { class: 'veilf', 'stroke-width': 40 })];
+const feather = [el('path', { class: 'veilf', 'stroke-width': 90, 'clip-path': 'url(#pageclip)' }), el('path', { class: 'veilf', 'stroke-width': 40, 'clip-path': 'url(#pageclip)' })];
 feather.forEach((f) => page.insertBefore(f, veilP.nextSibling));
 function rrect([x, y, w, h], r = 26) { return `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`; }
 function setVeil(rect, op) {
@@ -189,6 +189,7 @@ function clearFx() {
   }
   $('flash').style.opacity = 0;
   $('fly').replaceChildren();
+  hideDemo();
 }
 
 /* ---------------------------------------------------- props */
@@ -524,7 +525,7 @@ D.crease = {
   set(p) { this.img.style.opacity = p; this.img.style.display = p > 0 ? '' : 'none'; },
 };
 
-const NOTE_SVG = `<path d="M-205 -190 H225 V215 Q 120 236 -205 222 Z" fill="#000" opacity=".16" transform="translate(12 18)"/>
+let NOTE_SVG = `<path d="M-205 -190 H225 V215 Q 120 236 -205 222 Z" fill="#000" opacity=".16" transform="translate(12 18)"/>
 <rect x="-215" y="-215" width="430" height="420" fill="url(#noteg)"/>
 <rect x="-215" y="-215" width="430" height="420" fill="url(#fiber)" opacity=".35"/>
 <rect x="-215" y="-215" width="430" height="46" fill="#000" opacity=".04"/>
@@ -539,6 +540,9 @@ D.note = {
   build() {
     const g = this.g = el('g', { transform: `translate(${this.x} ${this.y}) rotate(${this.rot})` }, dmg);
     g.innerHTML = NOTE_SVG;
+    const end = -180 + g.querySelector('.hand.big').getComputedTextLength(), tk = Math.min(.85, (206 - end - 34) / 98);
+    const tick = `M${(end + 34).toFixed(1)} ${(102 - 4 * tk).toFixed(1)} l${(28 * tk).toFixed(1)} ${(30 * tk).toFixed(1)} l${(70 * tk).toFixed(1)} ${(-86 * tk).toFixed(1)}`;
+    NOTE_SVG = NOTE_SVG.replace('M60 102 l28 30 l70 -86', tick); g.innerHTML = NOTE_SVG; // the flying note's texture uses the same markup
     this.flag = el('g', { class: 'guard' }, dmg);
     el('rect', { x: this.x - 260, y: this.y - 262, width: 520, height: 530, rx: 10, class: 'guard-box' }, this.flag);
     el('rect', { x: this.x - 260, y: this.y + 286, width: 470, height: 64, rx: 6, class: 'guard-tag' }, this.flag);
@@ -748,6 +752,30 @@ function applyState(n) {
   const [r, o] = beatVeil(n); setVeil(r, o);
 }
 
+const vid = $('vid'), vidbg = $('vidbg');
+let demoEnd = null; // set while the demo video plays: next/click ends it early
+fetch('data:video/mp4;base64,' + ($('demomp4')?.textContent || '').trim()).then((r) => r.blob()).then((b) => { vid.src = URL.createObjectURL(b); $('demomp4').remove(); }).catch((e) => console.warn('demo video', e));
+function hideDemo() { if (demoEnd) demoEnd(); demoEnd = null; vid.pause(); vid.style.display = 'none'; vidbg.style.opacity = 0; }
+async function playDemo() {
+  const my = token, shot = $('demoshot1');
+  if (!vid.src || !shot) return;
+  const b = shot.getBBox(), [cx, cy] = toSvg(b.x + b.width / 2, b.y + b.height / 2);
+  await camTo({ x: cx, y: cy, w: Math.max(b.width * 1.25, b.height * 1.25 * aspect()) }, 1500, [[b.x - 14, b.y - 14, b.width + 28, b.height + 28], .85]);
+  const r0 = shot.getBoundingClientRect();
+  const fw = Math.min(innerWidth, innerHeight * 16 / 9), fh = fw * 9 / 16, r1 = { left: (innerWidth - fw) / 2, top: (innerHeight - fh) / 2, width: fw, height: fh };
+  const put = (k) => { for (const p of ['left', 'top', 'width', 'height']) vid.style[p] = lerp(r0[p], r1[p], k).toFixed(1) + 'px'; vidbg.style.opacity = (.92 * k).toFixed(3); };
+  vid.currentTime = 0; put(0); vid.style.display = 'block'; vid.style.opacity = 1;
+  await tween(900, put, ease.io);
+  const ended = new Promise((res) => { demoEnd = res; vid.onended = res; });
+  vid.play().catch(() => demoEnd && demoEnd());
+  await ended; demoEnd = null; vid.onended = null;
+  if (my !== token) throw ABORT;
+  vid.pause();
+  await tween(900, (k) => put(1 - k), ease.io);
+  vid.style.display = 'none'; vidbg.style.opacity = 0;
+  await camTo(beatCam(cur), 1500, beatVeil(cur));
+}
+
 const DAMAGE_DELAY_MS = 6000; // camera arrives, then the damage starts this much later
 let cur = 0;
 async function go(n, instant = false) {
@@ -768,7 +796,8 @@ async function go(n, instant = false) {
   applyState(n - 1);
   try {
     // the audience first sees the clean box, then watches it get wrecked
-    if (BEATS[n].dmg !== 'finale') { await flyIn(n, 1600); await wait(DAMAGE_DELAY_MS); }
+    if (BEATS[n].key === 'demo' && !STATIC) { await flyIn(n, 1600); await wait(1200); await playDemo(); await wait(3000); } // the video, then the crumple 3 s after the zoom out
+    else if (BEATS[n].dmg !== 'finale') { await flyIn(n, 1600); await wait(DAMAGE_DELAY_MS); }
     await BEATS[n].fx();
   } catch (e) { if (e !== ABORT) { console.error(e); applyState(n); } }
 }
@@ -879,6 +908,8 @@ async function fxCrumple() {
   if (!tex) { D.crease.set(1); await flyIn(cur, 1200); return; }
   const m = crumpleMesh(tex, D.crease.folds, D.crease.tex); fx.add(m);
   aimSun(PW / 2, PH / 2, 4200);
+  try { await renderer.compileAsync(fx, camera, scene); } catch (e) { /* older GPUs: compiled on first draw */ }
+  await wait(1); await wait(1); // the flat mesh is on screen, on top of the page, before the page goes
   page.style.opacity = 0; desk?.setPage(false); deskDirty = true;
   const u = m.userData.u;
   await tween(2700, (k, tt) => {
@@ -983,7 +1014,30 @@ const SRC_BOX = (src) => { // frame what is really printed in that box, measured
   if (!BOXC[src]) { const b = $('g-' + src).getBBox(), p = 16; BOXC[src] = [b.x - p, b.y - p, b.width + 2 * p, b.height + 2 * p]; }
   return BOXC[src];
 };
+// A field leaves the invoice as a torn piece of the paper, with the value on it, and leaves a hole behind.
+const tears = el('g', { id: 'tears' }); $('scanboxes').before(tears);
+const PIECES = [];
+function tornPath(w, h, sd) { // a paper outline with ragged edges around [0 0 w h]
+  rs(sd); const pts = [];
+  const edge = (x0, y0, x1, y1) => {
+    const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(3, Math.round(L / 20)), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+    for (let i = 0; i < n; i++) { const t = i / n, a = (rnd() - .5) * 14 + (rnd() < .12 ? (rnd() - .5) * 18 : 0); pts.push([x0 + (x1 - x0) * t + nx * a, y0 + (y1 - y0) * t + ny * a]); }
+  };
+  edge(0, 0, w, 0); edge(w, 0, w, h); edge(w, h, 0, h); edge(0, h, 0, 0);
+  return 'M' + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
+}
+function piece(i) { // size from the value's real width; where it tears from: its box on the invoice
+  if (PIECES[i]) return PIECES[i];
+  const f = FIELDS[i], probe = el('text', { class: 'pv' }, $('fly')); probe.textContent = f.v;
+  const tw = probe.getComputedTextLength(); probe.remove();
+  const same = FIELDS.filter((g) => g.src === f.src), j = same.indexOf(f);
+  const [x, y, w, h] = SRC_BOX(f.src);
+  return (PIECES[i] = { tw, d: tornPath(tw + 80, 150, 900 + i * 37), s0: .5, cx: x + w / 2, cy: y + h / 2 + (j - (same.length - 1) / 2) * 92 });
+}
+const holeAt = (i) => { const q = piece(i); return el('path', { d: q.d, class: 'tear-hole', transform: `translate(${(q.cx - q.s0 * (q.tw / 2 + 40)).toFixed(1)} ${(q.cy - q.s0 * 75).toFixed(1)}) scale(${q.s0})` }, tears); };
 function finaleSet(p) {
+  tears.replaceChildren();
+  if (p) FIELDS.forEach((_, i) => holeAt(i));
   $('report').style.opacity = p ? 1 : 0;
   desk?.setReport(!!p);
   document.querySelectorAll('.pf').forEach((e) => e.style.opacity = p);
@@ -999,39 +1053,60 @@ async function fxFinale() {
   await tween(900, (k) => { rep.style.opacity = Math.min(1, k * 2.5); rep.setAttribute('transform', `translate(${(1 - k) * 2600} ${(1 - k) * -300}) rotate(${(1 - k) * 6} ${REPORT.x + REPORT.w / 2} ${REPORT.y + REPORT.h / 2})`); }, ease.out);
   rep.removeAttribute('transform');
   desk?.setReport(true); deskDirty = true;
-  // a document scanner's light bar grazing the paper: soft warm light on the page itself, no hologram
+  // a document scanner: the invoice dims and a bright bar of light sweeps down it. Everything starts hidden:
+  // these SVG nodes are painted in the same frame they are made, before the first tween step moves them.
   const sb = $('scanboxes'); sb.replaceChildren();
-  const glow = el('rect', { x: -40, width: PW + 80, height: 640, fill: 'url(#scang)', class: 'scanl' }, sb);
-  const bar = el('rect', { x: -40, width: PW + 80, height: 5, fill: '#fffdf6', opacity: .85, class: 'scanl' }, sb);
+  const dim = el('rect', { x: -60, y: -60, width: PW + 120, height: PH + 120, fill: '#1c130a', mask: 'url(#scanmask)', class: 'scanl', opacity: 0 }, sb);
+  const glow = el('rect', { x: -40, y: -4000, width: PW + 80, height: 700, fill: 'url(#scang)', class: 'scanl', opacity: 0 }, sb);
+  const bar = el('rect', { x: -40, y: -4000, width: PW + 80, height: 14, fill: '#fffef6', class: 'scanl', opacity: 0 }, sb);
+  const hole = $('scanhole');
   const boxes = FIELDS.map((f) => { const [x, y, w, h] = SRC_BOX(f.src); return el('rect', { x, y, width: w, height: h, rx: 12, class: 'sbox' }, sb); });
-  await tween(2600, (k) => {
+  await tween(450, (k) => dim.setAttribute('opacity', (.42 * k).toFixed(3)), ease.out);
+  await tween(2800, (k) => {
     const y = lerp(-120, PH + 120, k);
-    glow.setAttribute('y', (y - 600).toFixed(1)); bar.setAttribute('y', (y - 3).toFixed(1));
-    const fade = Math.min(1, k * 10, (1 - k) * 10);
-    glow.style.opacity = fade; bar.style.opacity = .85 * fade;
+    hole.setAttribute('y', (y - 520).toFixed(1));
+    glow.setAttribute('y', (y - 660).toFixed(1)); bar.setAttribute('y', (y - 7).toFixed(1));
+    const fade = Math.min(1, k * 12, (1 - k) * 12);
+    glow.setAttribute('opacity', fade.toFixed(3)); bar.setAttribute('opacity', fade.toFixed(3));
     FIELDS.forEach((f, i) => { if (y > R[f.src][1] + 40) boxes[i].classList.add('seen'); });
   }, ease.io);
-  glow.remove(); bar.remove();
+  glow.remove(); bar.remove(); hole.setAttribute('y', -4000);
+  tween(500, (k) => dim.setAttribute('opacity', (.42 * (1 - k)).toFixed(3))).then(() => dim.remove(), () => {});
   const fly = $('fly');
+  const pageRot = Math.atan2(pageM.b, pageM.a) * 180 / Math.PI;
   for (let i = 0; i < FIELDS.length; i++) {
-    const f = FIELDS[i], [x, y, w, h] = SRC_BOX(f.src);
+    const f = FIELDS[i], q = piece(i);
     boxes[i].classList.add('on');
-    const [sx, sy] = toSvg(x + w / 2, y + h / 2);
-    const tx = REPORT.x + 1000, ty = REPORT.y + 520 + i * 170 + 2;
-    const chip = el('text', { class: 'chip', x: 0, y: 0 }, fly); chip.textContent = f.v;
-    tween(820, (k) => {
-      // lifts off the invoice small, lands at exactly the report's size and spot: the hand-off is invisible
-      const px = lerp(sx - 300, tx, k), py = lerp(sy, ty, k) - Math.sin(k * Math.PI) * 420;
-      chip.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(lerp(.5, 1, k) + Math.sin(k * Math.PI) * .12).toFixed(4)})`);
-      chip.style.strokeWidth = `${(16 * Math.max(0, 1 - k * 4)).toFixed(1)}px`;
-      const land = seg(k, .82, 1);
-      chip.style.opacity = Math.min(1, k * 8) * (1 - land);
+    const [c0x, c0y] = toSvg(q.cx, q.cy);
+    const tx = REPORT.x + 1000, ty = REPORT.y + 520 + i * 170 + 2, c1x = tx + q.tw / 2, c1y = ty - 27;
+    // the piece: its shadow, the torn paper (tone + fibres), the value printed on it
+    const g = el('g', { class: 'tear' }, fly);
+    const sh = el('path', { d: q.d, class: 'tear-sh' }, g);
+    const paper = el('g', {}, g);
+    el('path', { d: q.d, class: 'tear-p', transform: 'translate(-40 -102)' }, paper);
+    el('path', { d: q.d, class: 'tear-f', transform: 'translate(-40 -102)' }, paper);
+    el('text', { class: 'pv', x: 0, y: 0 }, g).textContent = f.v;
+    const wob = i % 2 ? 7 : -6;
+    const place = (k) => {
+      const up = Math.sin(k * Math.PI), e = ease.io(k);
+      const cx = lerp(c0x, c1x, e), cy = lerp(c0y, c1y, e) - up * 420;
+      const sc = lerp(q.s0, 1, e) + up * .12, rot = lerp(pageRot, 0, e) + up * wob;
+      g.setAttribute('transform', `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${rot.toFixed(2)}) scale(${sc.toFixed(4)}) translate(${(-q.tw / 2).toFixed(1)} 27)`);
+      const lift = Math.min(1, k * 6) * (1 - seg(k, .8, 1));
+      sh.setAttribute('transform', `translate(${(-40 + 14 + 60 * up).toFixed(1)} ${(-102 + 18 + 90 * up).toFixed(1)})`);
+      sh.setAttribute('opacity', (lift * (.22 + .18 * up)).toFixed(3));
+    };
+    place(0); holeAt(i);
+    tween(1000, (k) => {
+      place(k);
+      const land = seg(k, .84, 1);
+      paper.setAttribute('opacity', (1 - land).toFixed(3)); // lands as the report's own line: the paper melts away
       $('pf' + i).style.opacity = land;
-      if (k >= 1) { $('pf' + i).style.opacity = 1; chip.remove(); }
-    }, ease.io).catch(() => {});
-    await wait(200);
+      if (k >= 1) { $('pf' + i).style.opacity = 1; g.remove(); }
+    }, ease.lin).catch(() => {});
+    await wait(300);
   }
-  await wait(850);
+  await wait(1050);
   boxes.forEach((b) => { b.classList.remove('on', 'seen'); b.classList.add('done'); });
   await camTo(REPORT_CAM(), 1600, [null, 0]); // close in: the report has to be readable
   const stamp = new THREE.Group();
@@ -1076,6 +1151,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 addEventListener('keydown', (e) => {
+  if (demoEnd && ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); demoEnd(); return; } // next ends the video early
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(cur + 1); }
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(cur - 1); }
   else if (e.key === 'Home') go(0, true);
@@ -1084,7 +1160,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'f' || e.key === 'F') { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.(); }
   else if (/^[0-9]$/.test(e.key)) go(+e.key, true);
 });
-addEventListener('click', (e) => { if (e.target.closest('#hud')) return; go(cur + (e.clientX < innerWidth * .2 ? -1 : 1)); });
+addEventListener('click', (e) => { if (e.target.closest('#hud')) return; if (demoEnd) { demoEnd(); return; } go(cur + (e.clientX < innerWidth * .2 ? -1 : 1)); });
 window.__pitch = { go, get cur() { return cur; }, BEATS };
 document.fonts.ready.then(() => {
   for (const k of DMG_ALL) D[k].build();
