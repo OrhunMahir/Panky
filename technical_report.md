@@ -12,7 +12,7 @@
   Qwen3-VL-32B-Instruct only transcribes page images, as an OCR does (section 8); C11-OCR uses no vision model.
   Both files rebuild byte for byte from the committed caches with the model server unreachable, on `main`:
   `make reproduce-c12` and `make reproduce-c11-ocr`.
-- **Demo:** <https://github.com/OrhunMahir/Panky/blob/main/docs/demo/panky-demo.mp4> (1 min 58 s)
+- **Demo:** <https://youtu.be/bZZ_1aXL6hY> (1 min 58 s; also [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4))
 - **PDF report and pitch deck:** [Panky_Report.pdf](Panky_Report.pdf) (4 pages, LaTeX source `docs/report/`), pitch deck [docs/deliverables/invoice_deck/](docs/deliverables/invoice_deck/) (`panky_invoice_pitch.html`, `Panky_Pitch_Invoice.pdf`, 10 beats)
 
 Every score below comes from `eval/runs.csv`, which records the commit, model and predictions hash of each run.
