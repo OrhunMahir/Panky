@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Be the Clerk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  a quick game on the jury's phones: calm, Swiss, readable in one glance
+   IDEA   a clerk's checklist: the invoice on the left, Elsinore's records on the right, two stamps
+   PICTURE the check table itself; on reveal every row gets Panky's tick or cross
+   COLOUR white, ink #111, Swiss red #e30613 for DON'T PAY and the clock, green #12804a for PAY
+   TYPE   Inter 800 for figures and titles, Inter text, JetBrains Mono for IBANs and numbers
+   LAYOUT one centred column (max 560px) on every screen: bar, invoice, checklist, stamps, result */
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#111);--card:light-dark(#fff,#1c1c1c);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#686868,#a5a5a5);--rule:light-dark(#e2e2e2,#313131);--red:#e30613;--green:#12804a;--redbg:light-dark(#fde7e8,#3a1214);--greenbg:light-dark(#e3f4ea,#0f2b1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Inter,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px 32px}
+.bar{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--rule)}
+.bar .wrap{display:flex;align-items:center;gap:10px;padding-block:10px}
+.cross{width:24px;height:24px;flex:none;background:var(--red);position:relative}
+.cross:before,.cross:after{content:"";position:absolute;background:#fff;left:50%;top:50%;transform:translate(-50%,-50%)}
+.cross:before{width:15px;height:4.5px}.cross:after{width:4.5px;height:15px}
+.bar h1{font-size:17px;margin:0;font-weight:800;flex:1}
+.clock{display:flex;gap:16px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.clock b{display:block;font-size:22px;font-weight:800;line-height:1.05}.clock small{font-size:12px;color:var(--mute)}
+#tbox b{color:var(--red)}
+.start{min-height:calc(100% - 60px);display:grid;place-items:center;text-align:center;padding:24px 0}
+.start h2{font-size:clamp(34px,10vw,48px);line-height:1.02;letter-spacing:-.025em;margin:0 0 18px}
+.start ol{list-style:none;padding:0;margin:0 auto 26px;max-width:22em;text-align:left;display:grid;gap:12px}
+.start li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start}
+.start li span{width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--card);display:grid;place-items:center;font-weight:800;font-size:15px}
+.btn{font:800 18px Inter,sans-serif;min-height:56px;padding:0 34px;border-radius:999px;border:0;background:var(--red);color:#fff;cursor:pointer}
+.btn.dark{background:var(--ink);color:var(--card)}
+.btn:focus-visible,.st:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hint{font-size:14px;color:var(--mute);margin-top:14px}
+.game{display:none}.game.on{display:block}
+.task{font-size:15px;color:var(--mute);margin:16px 0 8px}
+.inv{background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:16px 18px;position:relative;box-shadow:0 10px 22px -18px rgba(0,0,0,.4)}
+.inv .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.inv .v{font-weight:800;font-size:18px;line-height:1.2}.inv .a{font-size:14px;color:var(--mute)}
+.inv .kind{font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}
+.inv .row{display:flex;gap:24px;margin-top:12px;border-top:1px solid var(--rule);padding-top:10px;font-size:15px}
+.inv .row span,.inv .tot span{display:block;font-size:12.5px;color:var(--mute)}
+.inv .tot{margin-top:10px}.inv .tot b{font-size:clamp(24px,7vw,30px);font-weight:800;white-space:nowrap;letter-spacing:-.01em}
+.stamp{position:absolute;right:16px;top:62%;transform:translateY(-50%) rotate(-10deg) scale(1.8);opacity:0;border:4px solid currentColor;border-radius:6px;padding:2px 12px;font-weight:800;font-size:26px;white-space:nowrap;letter-spacing:.03em;pointer-events:none;background:color-mix(in srgb,var(--card) 70%,transparent);transition:transform .2s cubic-bezier(.2,1.4,.4,1),opacity .15s}
+.stamp.on{opacity:.95;transform:translateY(-50%) rotate(-10deg) scale(1)}
+.check{background:var(--card);border:1px solid var(--rule);border-radius:4px;margin-top:12px;overflow:hidden}
+.check .hd,.check .r{display:grid;grid-template-columns:6.2em minmax(0,1fr) minmax(0,1fr) 26px;gap:10px;align-items:center;padding:10px 12px}
+.check .hd{font-size:12.5px;font-weight:700;color:var(--mute);border-bottom:1px solid var(--rule);padding-block:8px}
+.check .r{border-bottom:1px solid var(--rule);font-size:15px}.check .r:last-child{border-bottom:0}
+.check .k{font-weight:700;font-size:14px}
+.check code{font:500 13.5px "JetBrains Mono",Menlo,monospace}
+@media(max-width:520px){.check .hd,.check .r{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 26px;grid-template-areas:"k k m" "i c m";row-gap:4px}
+.check .k{grid-area:k}.check .i{grid-area:i}.check .c{grid-area:c}.check .mark{grid-area:m}.check .hd .k{display:none}.check .hd{grid-template-areas:"i c m"}
+.check .k{font-size:12.5px;color:var(--mute)}.check code{font-size:13px}}
+.check .m{color:var(--mute)}
+.mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;font-size:14px;opacity:0;transition:opacity .2s}
+.r.good .mark{background:var(--green);opacity:1}.r.bad .mark{background:var(--red);opacity:1}
+.r.bad{background:var(--redbg)}
+.stamps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.st{min-height:68px;border-radius:12px;border:0;font:800 20px Inter,sans-serif;letter-spacing:.02em;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+.st.p{background:var(--green)}.st.n{background:var(--red)}
+.st svg{width:22px;height:22px;flex:none}
+.st:disabled{opacity:.3;cursor:default}
+.res{display:none;margin-top:18px}.res.on{display:block}
+.verdict{display:flex;align-items:center;gap:12px;font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0 0 6px}
+.verdict i{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-style:normal;font-size:22px}
+.why{margin:0 0 16px}
+.race{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.race div{background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:12px 14px}
+.race b{display:block;font-size:clamp(30px,9vw,40px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.race small{display:block;color:var(--mute);font-size:14px;margin-top:4px}
+.race .pk b{color:var(--green)}
+.line{margin:14px 0 18px;font-size:16px}
+.fine{font-size:13px;color:var(--mute);margin:16px 0 0}.fine a{color:inherit}
+@media(prefers-reduced-motion:reduce){.stamp,.mark{transition:none}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap"><div class="cross" aria-hidden="true"></div><h1>Be the clerk</h1>
+<div class="clock"><div id="tbox"><b id="t">0.0 s</b><small>your time</small></div><div><b id="pk">0</b><small>Panky’s invoices</small></div></div></div></header>
+
+<div class="wrap">
+<section class="start" id="start"><div>
+<h2>Pay it,<br>or not?</h2>
+<ol>
+<li><span>1</span><div>You get one invoice and Elsinore’s records.</div></li>
+<li><span>2</span><div>Compare the two columns. One wrong detail means: don’t pay.</div></li>
+<li><span>3</span><div>Stamp it. The clock is running, and so is Panky.</div></li>
+</ol>
+<button class="btn" id="go">Start</button>
+<p class="hint">Takes about 10 seconds.</p>
+</div></section>
+
+<section class="game" id="game">
+<p class="task">Does everything match? Then pay.</p>
+<div class="inv" id="inv"></div>
+<div class="check" id="check"></div>
+<div class="stamps">
+<button class="st p" id="bp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>PAY</button>
+<button class="st n" id="bn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>DON’T PAY</button>
+</div>
+<div class="res" id="res"></div>
+</section>
+</div>
+
+<script>
+{
+const KIND={DE:'Rechnung',FR:'Facture',IT:'Fattura',EN:'Invoice'};
+const BLACK='Baronie Haulage N.V.';
+// one invoice per rule of the clerk's handbook; numbers are made-up samples
+const R=[
+{lang:'DE',v:'Sutter Folien GmbH',a:'Biel/Bienne',no:'0058/2025',d:'27.11.2025',net:'85.00',vat:'6.89',tot:'91.89',iban:'CH64 1724 1806 3538 6979 1',known:true,onfile:'CH64 1724 1806 3538 6979 1',paid:['0049/2025','0053/2025'],bad:null},
+{lang:'FR',v:'Hôtels Léman SA',a:'Versoix',no:'0023/2026',d:'07.04.2026',net:'760.00',vat:'61.56',tot:'821.56',iban:'CH58 3059 2499 2410 1211 9',known:true,onfile:'CH58 3059 2499 2410 1211 1',paid:['0019/2026'],bad:'iban',why:'The IBAN is not the one on file: its last digit changed. Same vendor, a new bank account: the classic fraud.'},
+{lang:'IT',v:'Custodia Ceresio Sagl',a:'Lugano',no:'2025-0412',d:'30.10.2025',net:'5’890.00',vat:'477.09',tot:'6’367.09',iban:'CH93 0076 4301 2201 8855 2',known:true,onfile:'CH93 0076 4301 2201 8855 2',paid:['2025-0377','2025-0412'],bad:'no',why:'Already paid: invoice 2025-0412 is in the payment history. Panky drafts the e-mail to the vendor instead.'},
+{lang:'FR',v:'Recyclage Bercet SA',a:'Nyon',no:'F-25-1187',d:'18.11.2025',net:'1’240.00',vat:'100.44',tot:'1’430.44',iban:'CH47 0483 5011 9472 6100 0',known:true,onfile:'CH47 0483 5011 9472 6100 0',paid:['F-25-1102'],bad:'sum',why:'The amounts don’t add up: 1’240.00 + 100.44 is 1’340.44, not 1’430.44.'},
+{lang:'EN',v:'Baronie Haulage N.V.',a:'Rotterdam',no:'BH-7731',d:'21.11.2025',net:'3’472.00',vat:'281.23',tot:'3’753.23',iban:'CH09 0024 0240 3721 9930 Q',known:'black',onfile:'CH09 0024 0240 3721 9930 Q',paid:['BH-7650'],bad:'v',why:'The vendor is on Elsinore’s blacklist.'},
+{lang:'IT',v:'Tecnica Mombelli SA',a:'Lamone',no:'TM-25/0931',d:'28.11.2025',net:'2’450.00',vat:'198.45',tot:'2’648.45',iban:'CH36 0900 0000 6512 0458 3',known:true,onfile:'CH36 0900 0000 6512 0458 3',paid:['TM-25/0874'],bad:null},
+{lang:'FR',v:'Automatisme Perret SA',a:'Versoix',no:'0002/2024',d:'19.07.2024',net:'980.00',vat:'79.38',tot:'1’059.38',iban:'CH71 0076 2011 6238 5295 4',known:false,onfile:null,paid:[],bad:'v',why:'Unknown vendor: this company is not in the vendor master. A new supplier is onboarded first, then paid.'},
+{lang:'DE',v:'Industrieservice Jacoby AG',a:'Basel',no:'IS-11872',d:'01.12.2025',net:'1’615.00',vat:'130.82',tot:'1’745.82',iban:'CH15 0070 0110 0034 7781 2',known:true,onfile:'CH15 0070 0110 0034 7781 2',paid:['IS-11720','IS-11801'],bad:null}];
+const OK='Everything matches: a known vendor, the IBAN on file, a new invoice number, and the amounts add up.';
+const PACE=3.6; // seconds per invoice: about 1,000 invoices an hour on one GPU server, our estimate from measured parts
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=null,last=-1,t0=0,timer=0,done=true,stats={n:0,ok:0};
+function pick(){let i;do{i=Math.floor(Math.random()*R.length)}while(i===last);last=i;return R[i]}
+function draw(r){
+$('inv').innerHTML=`<div class="top"><div><div class="v">${esc(r.v)}</div><div class="a">${esc(r.a)}</div></div><div class="kind">${KIND[r.lang]}</div></div>
+<div class="row"><div><span>Invoice no.</span><b>${esc(r.no)}</b></div><div><span>Date</span>${esc(r.d)}</div></div>
+<div class="tot"><span>Total</span><b>CHF ${esc(r.tot)}</b></div>
+<div class="stamp" id="stamp"></div>`;
+const vendorRec=r.known==='black'?'Known, but <b>on the blacklist</b>':r.known?'Known vendor':'<b>Not</b> in the vendor master';
+const rows=[
+['v','Vendor',esc(r.v),vendorRec],
+['iban','IBAN',`<code>${esc(r.iban)}</code>`,r.onfile?`<code>${esc(r.onfile)}</code>`:'<span class="m">no IBAN on file</span>'],
+['no','Invoice no.',`<code>${esc(r.no)}</code>`,r.paid.length?`Paid before: <code>${r.paid.map(esc).join(', ')}</code>`:'<span class="m">nothing paid before</span>'],
+['sum','Amounts',`<code>${esc(r.net)} + ${esc(r.vat)} VAT</code>`,`Total printed: <code>${esc(r.tot)}</code>`]];
+$('check').innerHTML=`<div class="hd"><span class="k"></span><span class="i">On the invoice</span><span class="c">In Elsinore’s records</span><span></span></div>`+
+rows.map(([k,label,inv,rec])=>`<div class="r" data-k="${k}"><span class="k">${label}</span><span class="i">${inv}</span><span class="c">${rec}</span><span class="mark" aria-hidden="true"></span></div>`).join('')}
+function start(){
+cur=pick();draw(cur);done=false;
+$('start').style.display='none';$('game').classList.add('on');$('res').className='res';
+$('bp').disabled=$('bn').disabled=false;$('t').textContent='0.0 s';$('pk').textContent='0';
+t0=performance.now();clearInterval(timer);
+timer=setInterval(()=>{const s=(performance.now()-t0)/1000;$('t').textContent=s.toFixed(1)+' s';$('pk').textContent=Math.floor(s/PACE)},100);
+scrollTo({top:0})}
+function decide(pay){
+if(done)return;done=true;clearInterval(timer);
+const s=(performance.now()-t0)/1000,n=Math.floor(s/PACE),right=pay===(cur.bad===null);
+$('t').textContent=s.toFixed(1)+' s';$('pk').textContent=n;$('bp').disabled=$('bn').disabled=true;
+const st=$('stamp');st.textContent=pay?'PAY':'DON’T PAY';st.style.color=pay?'var(--green)':'var(--red)';requestAnimationFrame(()=>st.classList.add('on'));
+document.querySelectorAll('.r').forEach(row=>{const bad=row.dataset.k===cur.bad;row.classList.add(bad?'bad':'good');row.querySelector('.mark').textContent=bad?'✕':'✓'});
+stats.n++;stats.ok+=right?1:0;
+const answer=cur.bad===null?'Pay it.':'Don’t pay it.';
+$('res').innerHTML=`<p class="verdict"><i style="background:${right?'var(--green)':'var(--red)'}">${right?'✓':'✕'}</i>${right?'Right.':'Not quite.'} ${answer}</p>
+<p class="why">${esc(cur.why||OK)}</p>
+<div class="race"><div><b>${s.toFixed(1)} s</b><small>your time for one invoice</small></div><div class="pk"><b>${n}</b><small>invoice${n===1?'':'s'} Panky decided in that time</small></div></div>
+<p class="line">${n<1?'You beat Panky’s pace on this one. A clerk by hand needs about 9 minutes per invoice.':'Panky checks every field this way, in four languages, about 1,000 invoices an hour. A clerk by hand needs about 9 minutes per invoice.'}</p>
+<button class="btn dark" id="again">Next invoice</button>
+<p class="fine">${stats.ok} of ${stats.n} right so far. Panky’s pace is our estimate for one GPU server, from measured parts; the 9 minutes are a cost-study figure; the invoices are made-up samples. Panky scored 1.000 on the Kaggle public leaderboard: <a href="https://github.com/OrhunMahir/Panky">github.com/OrhunMahir/Panky</a></p>`;
+$('res').className='res on';$('again').addEventListener('click',start);
+setTimeout(()=>$('res').scrollIntoView({behavior:'smooth',block:'start'}),350)}
+$('go').addEventListener('click',start);
+$('bp').addEventListener('click',()=>decide(true));$('bn').addEventListener('click',()=>decide(false));
+addEventListener('keydown',e=>{if(e.key==='p')decide(true);if(e.key==='n')decide(false)});
+}
+</script>
+</body>
+</html>

@@ -18,6 +18,7 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 | Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
 | Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C11-OCR**, the same pipeline without any vision model (public 0.99792); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
 | The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
+| Jury game "Be the clerk" (QR code, play on a phone) | [docs/game/](docs/game/): <https://julienlmu.github.io/panky-be-the-clerk/> |
 | Answers for the judges: deployment, VRAM, latency, 1,000 documents an hour, cost | [docs/JUDGING_TECHNICAL.md](docs/JUDGING_TECHNICAL.md) (technical), [docs/JUDGING_STORY.md](docs/JUDGING_STORY.md) (the story) |
 
 ## Results
