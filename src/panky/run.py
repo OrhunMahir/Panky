@@ -22,6 +22,7 @@ import pandas as pd
 from utils.metric import SubmissionReader
 from utils.models import InvalidSubmission
 
+from . import region
 from .decide import Records, corrected, decide_all
 from .extract import extract, kept, to_extraction
 from .ocr import document_text, page_count, read_page
@@ -164,6 +165,28 @@ def main() -> None:
     if still := [results[i]["id"] for i in failed if "error" in results[i]["raw"]["_reread"]]:
         # a refusal that stands only because Apertus could not be asked is no decision: no CSV is written
         raise SystemExit(f"the second look failed on {len(still)} invoice(s): {', '.join(still)}")
+
+    # A third look by region when the second look left a refusal for reading problems only (panky.region).
+    def third_look(i: int) -> None:
+        r = results[i]
+        if "extraction" not in r:
+            return
+        after = redecided(r["raw"], r["extraction"], texts[i], decisions[i], rec)[2]
+        if region.triggered(after, r["raw"]):
+            try:
+                r["raw"]["_region"] = with_timeout(lambda: region.ask(
+                    files[i], r["extraction"], r["raw"], texts[i], decisions[i], rec, model=args.model), args.timeout)
+            except Exception as error:  # noqa: BLE001 - no third look: the refusal stands
+                r["raw"]["_region"] = {"error": repr(error)}
+
+    with ThreadPoolExecutor(max(1, args.workers // 2)) as pool:
+        list(pool.map(third_look, range(len(results))))
+    failed = [i for i, r in enumerate(results) if "error" in (r.get("raw", {}).get("_region") or {})]
+    for i in failed:  # once more (gateway timeouts, 429s)
+        del results[i]["raw"]["_region"]
+        third_look(i)
+    if still := [results[i]["id"] for i in failed if "error" in results[i]["raw"]["_region"]]:
+        raise SystemExit(f"the third look failed on {len(still)} invoice(s): {', '.join(still)}")
     for r, t, decision in zip(results, texts, decisions, strict=True):
         keep = kept(r["raw"]) if "extraction" in r else frozenset()
         if "extraction" in r:

@@ -51,7 +51,7 @@ document.querySelector(".list").addEventListener("click", (event) => {
 });
 
 // The list follows every letter that is typed, and what others decide in the meantime.
-window.updateList = async (typed = false) => {
+if (filter) window.updateList = async (typed = false) => {
   if (typed) clearTimeout(soonShown);
   const search = ++searches;
   const address = `${location.pathname}?${new URLSearchParams(new FormData(filter))}`;
@@ -78,8 +78,8 @@ window.updateList = async (typed = false) => {
     preview.contentWindow.location.replace("about:blank");
   }
 };
-filter.addEventListener("input", (event) => event.target.name === "find" && updateList(true));
-filter.addEventListener("submit", (event) => event.preventDefault());
+filter?.addEventListener("input", (event) => event.target.name === "find" && updateList(true));
+filter?.addEventListener("submit", (event) => event.preventDefault());
 
 previous.addEventListener("click", () => step(-1));
 next.addEventListener("click", () => step(1));

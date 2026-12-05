@@ -1,0 +1,66 @@
+[page 1 band 1]
+Page1 sur 2
+Zufferey Conciergerie Sàrl
+Ruedu Simplon26
+2300 LaChaux-de-Fonds
+Suisse
+IDE/TV,
+Téléphone +41(0)490 2372
+E facturation@zufferey-concirrgerie.ch
+Webwww.zufferey-coniergerie.ch
+Commande du   4décembre 2025   Elsinore Reseach AG
+Date delivraison 5décembre 2025   Austrasse 39
+4052Base
+Suisse
+
+[page 1 band 2]
+Commande du   4décembre 2025   ElsinoreReseach AG
+Date delivraison 5décembre 2025   Austrasse 39
+4052Base
+Suisse
+Facture
+Date   Date d'échéance   Numéro de facture
+17 décembre 2025   15 février2026   2025-0001
+N°   Code   article   Désignation   Qté.   unit.   Prix   CHF   Taux   TVA   Montant   CHF
+1   ZUF-251   Nettoyage en profondeur halle de   24.6m2   4.95   8.1%   121.77
+production
+Récapitulatif TVA   Montantnet   121.77
+Taux TVA   Base HT   Montant TVA   Montant TVA   9.86
+8.1%   121.77   9.86
+Total TTC   CHF 131.63
+
+[page 1 band 3]
+production
+Récapitulatif TVA   Montant net   121.77
+Taux TVA   Base HT   Montant TVA   Montant TVA   9.86
+8.1%   121.77   9.86
+Total TTC   CHF 131.63
+Meilleuressalutations
+For juridique : La Chaux-de-Fonds.
+
+[page 2 band 1]
+
+
+[page 2 band 2]
+Récépissé   Section paiement   Compte / Payable à
+Zufferey Conciergerie Sárt   CH67 1973 9267 1055 7246 4   Compte / Payable à   口   Rue du Simplon 26   CH67 1973 9267 1055 7246 4   Zufferey Conciergerie Sàrt
+
+[page 2 band 3]
+Récépissé   Section paiement   Compte / Payable à
+Compte / Payable à   CH67 1973 9267 1055 7246 4
+CH67 1973 9267 1055 7246 4   Zufferey Conciergerie Särt
+Zufferey Conciergerie Sart   Rue du Simplon 26
+Rue du Simplon 26   CH-2300 La Chaux-de-Fonds
+CH-2300 La Chaux-de-Fonds   Rétérence
+Référence   RF79 7319 9827 6553
+RF79 7319 9827 6553
+Payabie par   Informations supplémentaires
+Elsinore Research AG   Facture 2025-0001
+Austrasse 39
+CH-4052 Basel   Payabie par
+Elsinore Research AG
+Austrasse 39
+CH-4052 Basel
+Monnaie   Montant   Monnaie Montant
+CHF   131.63   CHF   131.63
+Point de dépôt

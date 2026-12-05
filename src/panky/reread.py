@@ -16,6 +16,8 @@ raw["_reread"] records the answers, so evaluation.replay decides the same way wi
 """
 
 import json
+import os
+import re
 import unicodedata
 from pathlib import Path
 
@@ -72,6 +74,8 @@ SCHEMA = {
     "required": ["value", "evidence"],
     "additionalProperties": False,
 }
+BAND_QUOTE = re.compile(r"^page ([1-9]\d*) band ([1-3]):[ \t]*", re.IGNORECASE)
+BAND_MARKER = re.compile(r"(?m)^\[page [1-9]\d* band [1-3]\]$")
 
 
 def triggered(reasons: list[str], raw: dict) -> bool:
@@ -112,6 +116,14 @@ def supported(key: str, value: str, evidence: str, second: str) -> bool:
     - Any other value stands on one line of the span."""
     if not value or not evidence or not shaped(key, value):
         return False
+    if key in ("subtotal", "total") and (marker := BAND_QUOTE.match(evidence)):
+        # Apertus may copy the location as a prose prefix. Verify the quote at that exact band.
+        tag = f"[page {marker[1]} band {marker[2]}]"
+        locations = [match for match in BAND_MARKER.finditer(second) if match[0] == tag]
+        if len(locations) != 1:
+            return False
+        second = BAND_MARKER.split(second[locations[0].end():], maxsplit=1)[0]
+        evidence = evidence[marker.end():]
     page, spans = lines_of(second), lines_of(evidence)
     if not spans or not all(any(span in line for line in page) for span in spans):
         return False
@@ -158,9 +170,9 @@ def parsed(content: str) -> tuple[dict, str | None]:
 
 
 def ask(pdf: Path, reading: InvoiceExtraction, raw: dict, text: str, reasons: list[str],
-        model: str | None = None) -> dict:
+        model: str | None = None, *, alternate_text: str | None = None) -> dict:
     """Read the fields behind the reasons again; the record for raw["_reread"]."""
-    second = ocr.view_text(pdf)
+    second = ocr.view_text(pdf) if alternate_text is None else alternate_text
     model = model or route()[1]
     keys = sorted({key for reason in reasons for key in READING[reason]})
     answers, fields = {}, {}
@@ -192,8 +204,20 @@ def redecided(raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[
     """(reading, text, decision, kept fields) after the second reading recorded in raw["_reread"], if any.
 
     The invoice is paid only when every first reason was answered with a printed value and the second reading
-    with these values leaves no reason at all."""
-    record = raw.get("_reread") or {}
+    with these values leaves no reason at all.
+
+    When the second look does not pay, the third look by region (panky.region, raw["_region"]) is applied the
+    same way, unless PANKY_REGION=0."""
+    first = (reading, text, decision, kept(raw))
+    again = applied(raw.get("_reread") or {}, raw, reading, text, decision, records)
+    if again[2][0] != "pay" and raw.get("_region") and os.environ.get("PANKY_REGION", "1") != "0":
+        again = applied(raw["_region"], raw, reading, text, decision, records)
+    return again if again[2][0] == "pay" else first
+
+
+def applied(record: dict, raw: dict, reading: InvoiceExtraction, text: str, decision: tuple[str, list[str]],
+            records: Records) -> tuple[InvoiceExtraction, str, tuple[str, list[str]], frozenset[str]]:
+    """redecided for one recorded look (the second, or the third by region)."""
     first = (reading, text, decision, kept(raw))
     fields = record.get("fields") or {}
     if not fields or raw.get("_signals"):

@@ -1,0 +1,64 @@
+[page 1 band 1]
+Studer Specialty Preducts AG   10231028822
+Kasernenstrasse 130   Eaccountsistuder specialty productsch
+CH-6460 Altdorf UR   www.studer specialty products.ch
+BILLING PERIOD: 01.09.25-30.09.25   Ealnore fResearch AG
+ORDERED ON:   13.09.25   Austrasse 39
+DELIVERY NO:   LS-989745   CH-4052 Basel
+Altdorf UR 12.10.25
+Invoice
+INVOICE NO. 2025-0058 PAY BY 11.12.25
+
+[page 1 band 2]
+Altdorf UR 12.10.25
+Invoice
+INVOICE NO. 2025-0058 PAY BY 11.12.25
+Dear Sir or Madam,
+Thank you for your order. We invoice you as follows:
+LINE   CODE   PRODUCT   PARTICULARS   QTY UNITS   RATE   FR.   VAT   AMOUNTFR.   NET
+1   STU-550   Water-miscible cutting fluid   208 litres   7.70 8.10%   160
+02.10.25 Delveryno 15-735218
+2   STU-930   Gear oil CLP 220   10litres   6.35 8.10%   63.50
+11.1025 Delivery no 15-953182
+STU-803   Nitrogen 5.0, cylinder bundle   250 units 845.00 8.10%   211250.-
+12.10.25 Delivery na 15 392036
+NET TOTAL   212915.10
+PLUSVAT 8.10%ON 212915.10   17246.12
+AMOUMIT DUE   230161.22 Ec
+
+[page 1 band 3]
+STU-803   Nitrogen 5.0. cylinder bundle   250 units 845.00 8.10%   211250.-
+12.10.25 Delivery na 15 392036
+NET TOTAL   212915.10
+PLUSVAT 8.10% ON 212915.10   17246.12
+AMOUNT DUE   230161.22 Fr.
+peciaity produtsch vaT wO.
+Sce al pradction Abduf uR
+
+[page 2 band 1]
+
+
+[page 2 band 2]
+Receipt   Payment part   Account / Payabie to   CH76 3043 3743 5911 5059 5
+Account / Payabie to   Studer Specialty Products AG
+CH76 3043 3743 5911 5059 5   Kasernenstrasse 130
+Studer Specialty Products AG   CH-6460 Altdort UR
+Kasemenstrasse 130
+CH646O ARdoTLR
+
+[page 2 band 3]
+Receipt   Payment part   Account / Payabie to   CH76 3043 3743 5911 5059 5
+Account / Payabie to   Studer Specialty Products AG
+CH76 3043 3743 5911 5059 5   Kasernenstrasse 130
+Studer Specialty Products AG   CH-6460 Altdort UR
+Kasemenstrasse 130
+CH-6460 Altdorf UR   Reference
+Reference   10 68001 57907 46220 53765 80302
+10 68001 57907 46220 53765 80302
+Elsinore Research AG   Payable by   Invoice 2025-0058   Additional intormation
+CH-4052 Basel   Austrasse 39   Payable by   Elsinore Research AG
+Austrasse 39
+CH-4052 Basel
+Currency   Amount   Currency Amount
+CHF   230 161.22   CHF   230 161.22
+Acceptance point

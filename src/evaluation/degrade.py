@@ -4,6 +4,9 @@
 
 Each page is rendered, then rotated (a quarter turn or a half turn, plus a small skew), stained,
 struck through, blurred and JPEG-compressed. The same id and seed give the same copy.
+
+--mild writes data/mild/ instead: upright pages like the real train and test pages (no quarter or half turn),
+a skew of up to 2.5 degrees, rendered at 100 dpi, one light stain, light blur and JPEG compression.
 """
 
 import argparse
@@ -43,11 +46,28 @@ def degrade_page(page: Image.Image, rng: random.Random) -> Image.Image:
     return Image.open(io.BytesIO(buffer.getvalue()))
 
 
-def degrade(invoice_id: str, seed: int, dpi: int = 150) -> None:
+def mild_page(page: Image.Image, rng: random.Random) -> Image.Image:
+    page = page.convert("RGB")
+    width, height = page.size
+    stain = Image.new("RGBA", page.size, (0, 0, 0, 0))
+    x, y, radius = rng.randint(0, width), rng.randint(0, height), rng.randint(width // 12, width // 6)
+    ImageDraw.Draw(stain).ellipse((x - radius, y - radius, x + radius, y + radius), fill=(150, 100, 40, 45))
+    page = Image.alpha_composite(page.convert("RGBA"), stain).convert("RGB")
+    page = page.rotate(rng.uniform(-2.5, 2.5), expand=True, fillcolor=(255, 255, 255), resample=Image.BICUBIC)
+    page = page.filter(ImageFilter.GaussianBlur(rng.uniform(0.2, 0.7)))
+    buffer = io.BytesIO()
+    page.save(buffer, "JPEG", quality=rng.randint(50, 80))
+    return Image.open(io.BytesIO(buffer.getvalue()))
+
+
+def degrade(invoice_id: str, seed: int, dpi: int = 150, mild: bool = False) -> None:
     rng = random.Random(seed * 1_000_003 + zlib.crc32(invoice_id.encode()))
     pdf = pdfium.PdfDocument(invoice_pdf(invoice_id))
-    pages = [degrade_page(page.render(scale=dpi / 72).to_pil(), rng) for page in pdf]
+    dpi = 100 if mild else dpi
+    pages = [(mild_page if mild else degrade_page)(page.render(scale=dpi / 72).to_pil(), rng) for page in pdf]
     target = invoice_pdf(invoice_id, degraded=True)
+    if mild:
+        target = target.parent.parent / "mild" / target.name
     target.parent.mkdir(parents=True, exist_ok=True)
     fixed = time.gmtime(
         1_767_225_600
@@ -68,13 +88,15 @@ def main() -> None:
     parser.add_argument("--split", default="dev", choices=["dev", "holdout", "all"])
     parser.add_argument("--limit", type=int, default=0, help="0 means every invoice of the split")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--mild", action="store_true", help="upright, slightly skewed, 100 dpi copies in data/mild/")
     arguments = parser.parse_args()
 
     ids = sorted(split_ids(arguments.split))
     ids = ids[: arguments.limit] if arguments.limit else ids
     for invoice_id in ids:
-        degrade(invoice_id, arguments.seed)
-    print(f"Degraded {len(ids)} invoices into {invoice_pdf('x', degraded=True).parent}.")
+        degrade(invoice_id, arguments.seed, mild=arguments.mild)
+    folder = invoice_pdf("x", degraded=True).parent
+    print(f"Degraded {len(ids)} invoices into {folder.parent / 'mild' if arguments.mild else folder}.")
 
 
 if __name__ == "__main__":

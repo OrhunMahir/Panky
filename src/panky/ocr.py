@@ -339,6 +339,81 @@ def view_page(pdf_path: Path, index: int) -> str:
     return text
 
 
+BANDS = ((0.0, 0.41), (0.29, 0.71), (0.59, 1.0))  # three overlapping horizontal bands of a page
+BAND_VIEW = "bands1"  # part of the cache key of band_text
+
+
+def quarter_turn(image: np.ndarray) -> int:
+    """The counter-clockwise quarter turn (0/90/180/270) that makes the page upright: the turn whose
+    small-scale OCR is most confident."""
+    from PIL import Image
+
+    small = Image.fromarray(image)
+    small.thumbnail((1100, 1100))
+    best, best_score = 0, -1.0
+    for turn in (0, 90, 180, 270):
+        result = plain_engine()(np.array(small.rotate(turn, expand=True, fillcolor=(255, 255, 255))))
+        if result.boxes is None:
+            continue
+        score = sum(s * len(t) for t, s in zip(result.txts, result.scores, strict=True) if s > 0.8)
+        if score > best_score:
+            best, best_score = turn, score
+    return best
+
+
+def skew_degrees(image: np.ndarray) -> float:
+    """The page's residual tilt, from the median slope of its long text boxes."""
+    result = plain_engine()(image)
+    if result.boxes is None:
+        return 0.0
+    width = image.shape[1]
+    slopes = [np.degrees(np.arctan2(b[1][1] - b[0][1], b[1][0] - b[0][0]))
+              for b in result.boxes if b[1][0] - b[0][0] > 0.15 * width]
+    return float(np.median(slopes)) if len(slopes) >= 3 else 0.0
+
+
+def upright(image: np.ndarray) -> np.ndarray:
+    """The page turned upright (quarter turn) and straightened (residual skew)."""
+    from PIL import Image
+
+    page = Image.fromarray(image)
+    if turn := quarter_turn(image):
+        page = page.rotate(turn, expand=True, fillcolor=(255, 255, 255))
+    small = page.copy()
+    small.thumbnail((1600, 1600))
+    tilt = skew_degrees(np.array(small))
+    if abs(tilt) > 0.3:
+        page = page.rotate(tilt, expand=True, fillcolor=(255, 255, 255), resample=Image.BICUBIC)
+    return np.array(page)
+
+
+def band_text(pdf_path: Path) -> str:
+    """A third reading for panky.region: each page upright, straightened, grey, contrast stretched and
+    sharpened, then read in three overlapping bands, so the OCR sees each region of the page larger."""
+    from PIL import Image, ImageFilter, ImageOps
+
+    name = f"{pdf_path.name}:{pdf_path.stat().st_size}:{VIEW_SCALE}:{BAND_VIEW}"
+    cached = CACHE / f"{hashlib.sha256(name.encode()).hexdigest()}.json"
+    if cached.exists():
+        return json.loads(cached.read_text())["text"]
+    pages = []
+    for page in range(page_count(pdf_path)):
+        image = upright(render(pdf_path, page, VIEW_SCALE))
+        grey = ImageOps.autocontrast(Image.fromarray(image).convert("L"), cutoff=1)
+        sharp = grey.filter(ImageFilter.UnsharpMask(radius=1.8, percent=125, threshold=3)).convert("RGB")
+        width, height = sharp.size
+        for band, (top, bottom) in enumerate(BANDS, start=1):
+            tile = sharp.crop((0, int(top * height), width, int(bottom * height)))
+            pages.append(f"[page {page + 1} band {band}]\n{read(np.array(tile))}")
+    text = "\n\n".join(pages)
+    if text.strip():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        partial = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        partial.write_text(json.dumps({"text": text}))
+        partial.replace(cached)
+    return text
+
+
 def _warm(path: Path) -> str:
     document_text(path)
     return path.stem
