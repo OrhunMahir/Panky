@@ -54,7 +54,8 @@ PDF / scan / photo (untrusted)
         │                     another reading pays with no reason
         │  agreement.py:      a pay needs two readings with the same invoice number
         │  vision_codes.py:   codes and amounts from the transcription reading where the OCR answer has a value
-        │                     and check digits pass; names, street, city and dates stay from the OCR readings
+        │                     and check digits pass; names, street and city stay from the OCR readings, and so do
+        │                     the dates unless they break the payment terms and the transcription's keep them (C12)
         v
   submission.csv + per-invoice detail log ──> demo viewer (app/)
 ```
@@ -254,6 +255,7 @@ decision 0.98914: one wrong decision was left, most likely a good invoice refuse
 | C11: VAT checks allow 5-centime rounding (0.03) and read VAT-table rows | 3,000 constructed correct invoices (4 languages, 1–3 rates, tables, rounding): refused 772 before, 0 after; all 29 VAT frauds of train still refused (smallest fraud gap 0.16) | 0 decisions | Kept |
 | C11: mixed-rate net from the rate rows (PR 48) and `agreement` (a pay needs two readings with its number) | 0 decisions on dev, holdout, train, mild; damaged copies 5 good invoices paid in total, 0 false pays | 0 decisions | Kept |
 | C12: when both dates of the combined OCR answer break the payment terms (every training invoice is due 10, 14, 20, 30, 45 or 60 days after its date, 400 of 400) and both dates of the vision reading keep them, both dates are the vision reading's; the rule `second_opinion` already applies between the OCR readings, extended to the fourth reading | between the OCR readings of 93 damaged dev copies: the condition held 10 times, the reading that kept the terms had both dates right 9 times (in the tenth the base was wrong too), no right date lost; 400 clean train: held 0 times. Vision transcriptions exist for test pages only, so the fourth reading itself was not replayed on labelled data | 0 decisions, the 2 dates of 1 invoice | Kept |
+| C12: fields as the page prints them (`decide.corrected`): a payment reference wrapped over two lines, a city slip or lost accent, a postcode read as the city, the final dot of a name | the classes of the holdout's field errors, opened on 5 Dec: small-OCR holdout extraction 0.9953 → 0.9992, dev unchanged, train 400: 0 decisions | 0 fields with the vision reading (1 reference without it) | Kept |
 | Qwen3-VL-4B (4-bit, laptop) as a third opinion for reading-only refusals | paid 4 of 66 dev invoices that must be refused (2 hidden totals 'read' anyway, 2 VAT tables lost their layout) | 0 changes | Dropped |
 | C9: restore OCR-garbled legal forms in names ('Särf' → 'Sàrl') | 0 of 400 train names changed; mild copies 0.9553 → 0.9598 | 8 names; Kaggle public 0.98479 → 0.97794 | Dropped: test vendors print forms train lacks |
 
@@ -267,6 +269,14 @@ score from choosing for us (rule B6(c)(iii)), the two finals were fixed as C10 a
 `submissions/MANIFEST.md` and pushed before C11 was uploaded, and no upload varies that invoice again. C12 was
 proposed in place of C11 in the manifest, with its evidence, before its upload; it changes no decision of C11
 and does not touch the invoice C10 and C11 decide differently. Its public 1.00000 is not used as evidence for it.
+
+C12 came from the same kind of count. A census of value formats on the C11 answers, next to the same counts on
+the training answers (check digits, number shapes, empty fields on paid invoices, postcodes, VAT ratio classes,
+payment terms), showed one thing train never does: 1 of 200 answers whose two dates break the payment terms
+(train 0 of 400). The rule that mends such dates already existed between the OCR readings; C12 lets the fourth
+reading mend them too, and it was checked on labelled data only (table above). Its evidence and the proposal to
+take it in place of C11, whatever its public score, were written in `submissions/MANIFEST.md` before its one
+upload (Kaggle 59374624, public 1.00000).
 
 ## 5. Decision rules: the clerk's handbook
 
@@ -371,7 +381,8 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
   numbers anyway (hedge A) lowered Kaggle public from 0.947 to 0.907 (`docs/stream_d/B9_risk_report.md`).
 - Kaggle forces a binary answer; production would add HOLD for human review (analysed, not built).
 - The vision model corrects typos the answer key wants as printed, and a model that size can fill in a field an
-  invoice hides. It is therefore never used for names, addresses or dates, never fills an empty field, and never
+  invoice hides. It is therefore never used for names or addresses, for dates only when the OCR dates break the
+  payment terms and its own keep them (C12), never fills an empty field, and never
   decides; its readings alone would pay hidden-field frauds (the 4B trial did).
 - The vision reading needs a large GPU (we used an H200 with 141 GB; one 80 GB GPU is tight); without it, `make
   reproduce-c11-ocr` is the OCR-only pipeline (three readings, Kaggle public 0.99792, `docs/JUDGING_TECHNICAL.md`).
