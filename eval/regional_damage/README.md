@@ -1,28 +1,44 @@
-# Damaged dev replay for the regional OCR pilot
+# The third look by region (panky.region): measurements
 
-This bundle covers the first 100 sorted dev invoices degraded with seed 7 and 150 dpi. `inputs.sha256` records the exact PDF inputs. `views/` contains the 35 regional OCR views used when a refusal could be attributable to reading. `qr/` holds decoder results for the same damaged PDFs. The main cache directories contain the matching OCR text and Apertus answers.
+The step: an invoice still refused after the second look, every reason a reading problem and no signal, has
+each page turned upright, straightened, sharpened and read in three overlapping bands (`ocr.band_text`).
+Apertus is asked for the fields behind the refusal from that reading, each with its cited span (`reread.ask`),
+then, if needed, the net and identity confirmations. It pays only when every original rule holds on the band
+reading. `PANKY_REGION=0` turns it off; a recorded answer is then not applied either, so one detail file
+replays both ways.
 
-With the competition data in `data/` and the dependencies from `uv.lock` installed, run these commands in a scratch checkout.
+Each run below is one live `panky.run` with the step on (70B, `LLM_ROUTE=all`); "off" is `make replay` of the
+same detail file with `PANKY_REGION=0`. The live CSV and the replay with the step on are identical on every set.
+
+| Set | Third looks | Extraction off → on | False refusals off → on | False pays off → on | Changed decisions |
+|---|---|---|---|---|---|
+| dev 300 (originals) | 66 | 0.9986 → 0.9986 | 0 → 0 | 0 → 0 | 0 |
+| holdout 100 (run once) | 30 | 0.9950 → 0.9950 | 0 → 0 | 0 → 0 | 0 |
+| damaged copies, 100 dev (seed 7) | 37 | 0.9226 → 0.9322 | 13 → 7 | 0 → 0 | 6, all now right |
+| of these, the 7 copies with no page turned | | 0.9835 → 0.9835 | 0 → 0 | 0 → 0 | 0 |
+| mild copies, the same 100 dev (seed 7) | 29 | 0.9785 → 0.9788 | 4 → 3 | 0 → 0 | 1, now right |
+
+The damaged copies (`make degrade`) turn 93 of 100 invoices by a quarter or half turn, which real train and test
+pages never are. The mild copies (`python -m evaluation.degrade --split dev --limit 100 --seed 7 --mild`) keep the
+pages upright: up to 2.5 degrees of skew, 100 dpi, one light stain, light blur and JPEG compression. They are the
+closer stand-in for the test pages, and there the gain is one invoice in a hundred.
+
+On test (one run, 70B, no tuning, no invoice looked at) the step gives 48 invoices a third look and changes
+0 decisions and 0 extractions: `submissions/region_test.csv` is identical to the same run with `PANKY_REGION=0`.
+
+The pilot on `codex/panky-region-pilot` measured 13 → 5 false refusals on the damaged copies; it also carried the
+fixes of `codex/panky-evidence-fixes`, which are not in this branch.
+
+Reproduce (training invoices only; `.env` with a key, or the answers in your cache):
 
 ```sh
-uv run --offline --no-sync python -m evaluation.degrade --split dev --limit 100 --seed 7
+uv run python -m evaluation.degrade --split dev --limit 100 --seed 7
 shasum -a 256 -c eval/regional_damage/inputs.sha256
-mkdir -p cache/qr runs
-cp eval/regional_damage/qr/*.json cache/qr/
-export LLM_BASE_URL=http://127.0.0.1:9
-export LLM_NAME=apertus-v1-5-8b LLM_NAME_STRONG=apertus-v1-5-70b LLM_ROUTE=all
-export PANKY_CACHE=cache/llm
-uv run --offline --no-sync python -m panky.run --split degraded \
-  --ids eval/regional_damage/ids.txt --out runs/regional_base.csv
-uv run --offline --no-sync python eval/band_replay.py \
-  logs/regional_base_detail.jsonl runs/regional_pilot.csv --data degraded \
-  --views eval/regional_damage/views --confirm-net --confirm-identity
-shasum -a 256 runs/regional_base.csv runs/regional_pilot.csv
+uv run python -m panky.run --split degraded --ids eval/regional_damage/ids.txt --out runs/regional.csv
+PANKY_REGION=0 make replay DETAIL=logs/regional_detail.jsonl OUT=runs/regional_off.csv
+make replay DETAIL=logs/regional_detail.jsonl OUT=runs/regional_on.csv
 ```
 
-| Output | SHA-256 |
-|---|---|
-| `runs/regional_base.csv` | `5067983e560e9d29fefaccd20e775d8997855feceff32770553f83ba824b1c89` |
-| `runs/regional_pilot.csv` | `c30124b7489fe62289a1484873c94404f7644c166834b8366b457249ceef856a` |
+`eval/band_replay.py` adds the step to an existing labelled detail file without rereading the first pass.
 
 The invoice data is synthetic and distributed under CDLA-Permissive-2.0. See [LICENSE-DATA](../../LICENSE-DATA).
