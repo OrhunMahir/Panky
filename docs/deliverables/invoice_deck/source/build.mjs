@@ -90,6 +90,7 @@ text{font-family:'Inter Tight',sans-serif;fill:var(--ink);font-feature-settings:
 /* finale report */
 .rep-h{font-size:150px;font-weight:800;letter-spacing:-.045em}
 .rep-s{font-size:58px;font-weight:400;fill:var(--mute)}
+.scanl{pointer-events:none}
 .sbox{fill:none;stroke:#13a88f;stroke-width:6;opacity:0;transition:opacity .25s, stroke-width .25s}
 .sbox.seen{opacity:.5}.sbox.on{opacity:1;stroke-width:8}.sbox.done{opacity:.4;stroke-width:5}
 .pk{font-family:'Plex Mono',monospace;font-size:66px;fill:#41454c;font-feature-settings:normal}
@@ -97,7 +98,7 @@ text{font-family:'Inter Tight',sans-serif;fill:var(--ink);font-feature-settings:
 .pchk{fill:none;stroke:#13a88f;stroke-width:12;stroke-linecap:round;stroke-linejoin:round}
 .chip{font-size:92px;font-weight:600;letter-spacing:-.015em;fill:var(--ink);paint-order:stroke;stroke:rgba(246,243,234,.9);stroke-width:16px;stroke-linejoin:round}
 .stamp{fill:none;stroke:#1f9a5c}
-.payt{font-size:640px;font-weight:800;letter-spacing:-.04em;fill:#1f9a5c}
+.payt{font-size:430px;font-weight:800;letter-spacing:.12em;fill:#1f9a5c}
 .cl{font-size:108px;font-weight:300;letter-spacing:-.02em}.cl.b{font-weight:700}
 `;
 
@@ -107,6 +108,7 @@ const defs = `<defs id="defs">
 <radialGradient id="lamp" gradientUnits="userSpaceOnUse" cx="300" cy="200" r="6400"><stop offset="0" stop-color="#fff6e0" stop-opacity=".0"/><stop offset=".45" stop-color="#5a3c14" stop-opacity=".03"/><stop offset=".8" stop-color="#4a3010" stop-opacity=".11"/><stop offset="1" stop-color="#3a250c" stop-opacity=".2"/></radialGradient>
 <radialGradient id="cfg" cx=".46" cy=".52" r=".56"><stop offset="0" stop-color="#9a6332" stop-opacity=".20"/><stop offset=".55" stop-color="#8a5426" stop-opacity=".27"/><stop offset=".86" stop-color="#7a4520" stop-opacity=".38"/><stop offset="1" stop-color="#4a2810" stop-opacity=".55"/></radialGradient>
 <radialGradient id="cfgbw" cx=".46" cy=".52" r=".56"><stop offset="0" stop-color="#777" stop-opacity=".2"/><stop offset=".86" stop-color="#555" stop-opacity=".38"/><stop offset="1" stop-color="#2d2d2d" stop-opacity=".55"/></radialGradient>
+<linearGradient id="scang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8e6" stop-opacity="0"/><stop offset=".72" stop-color="#fff8e6" stop-opacity=".10"/><stop offset=".95" stop-color="#fffdf5" stop-opacity=".42"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
 <linearGradient id="noteg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff07e"/><stop offset="1" stop-color="#f8dc55"/></linearGradient>
 <filter id="f3" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur id="fb3" stdDeviation="0"/></filter>
 <filter id="f3b" x="-5%" y="-60%" width="110%" height="220%"><feGaussianBlur id="fb3b" stdDeviation="0"/></filter>

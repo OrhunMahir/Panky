@@ -92,6 +92,8 @@ svg .pt.final { fill: var(--accent2); stroke: var(--ink); stroke-width: 1.5; }
 svg .val { font-size: 16px; font-weight: 700; fill: var(--ink); } svg .val.dropped { fill: var(--muted); font-weight: 400; }
 .small3 b { font-size: 30px; } .small3 span { font-size: 20px; }
 .end b, .end span, .end small { display: block; }
+.end b { white-space: nowrap; } .end b img { height: .72em; margin-left: .15em; }
+.s-title .paw { position: absolute; right: .85in; top: 2.99in; height: 2.64in; }
 .num { display: none; }
 .split.wide { grid-template-columns: 1.6fr 1fr; }
 table.asked { margin-top: .3in; } table.asked td:first-child { font-weight: 700; white-space: nowrap; width: 3.2in; }
