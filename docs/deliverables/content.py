@@ -119,7 +119,8 @@ four times: medium and small PP-OCR models, the small models again with rows alo
 transcription by the open-weights vision model Qwen3-VL-32B, which only turns the image into text, as an OCR
 does. Code combines the four Apertus answers: a refusal for a reading problem gets a second opinion; a payment
 needs two readings that agree on the invoice number; codes and amounts are taken from the vision reading only
-where their check digits pass; names, streets and dates stay as the OCR printed them, typos included.</p>
+where their check digits pass; names and streets stay as the OCR printed them, typos included, and so do the
+dates, unless they break the vendor's payment terms and the transcription's keep them.</p>
 <figure class="shots2"><img src="assets/dashboard.jpg"><img src="assets/fraud.jpg">
 <figcaption>The demo app. Left: 300 invoices read, 126 to pay, 49 to check, 125 stopped, each with its reason.
 Right: a swapped IBAN, the changed digits marked next to the page.</figcaption></figure>
@@ -224,8 +225,9 @@ on 5 Dec, so our labelled numbers are optimistic; the honest numbers are Kaggle'
 <li><b>Rules come from one synthetic generator.</b> A real department has more reasons; a legitimate but unknown
 supplier is refused by design (onboarding first). Production would add a HOLD queue for a person (analysed:
 16% of dev, no good invoice in it; not built).</li>
-<li><b>The vision model corrects typos and could fill in a hidden field</b>, so it never sets names, addresses or
-dates, never fills an empty field and never decides. It needs a large GPU (we used an H200); without it, three OCR
+<li><b>The vision model corrects typos and could fill in a hidden field</b>, so it never sets names or
+addresses, sets dates only when the OCR dates break the payment terms and its own keep them, never fills an empty
+field and never decides. It needs a large GPU (we used an H200); without it, three OCR
 readings alone score 0.998 public.</li>
 <li><b>How we used test.</b> No answer was written by hand. Once, on 4 Dec, a rule for invoice numbers was written
 from a test page; it changed no dev or holdout result and was removed (PR #31) long before the finals. Since then only
