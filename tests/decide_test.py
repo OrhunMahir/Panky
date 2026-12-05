@@ -303,3 +303,12 @@ def test_the_net_is_the_sum_of_the_bases_the_vat_lines_name():
     # bases that do not give the total: unchanged
     assert summed_net(100.0, 999.0, "VAT 8.1% on 100.00 8.10") == 100.0
     assert summed_net(50.0, 113.5, "VAT 8.1% on 60.00\nVAT 2.6% on 50.00\nTotal 113.50") == 50.0
+
+
+def test_a_number_in_the_vendors_own_numbering_needs_no_label():
+    page = PAGE + "Total CHF 108.10\n"
+    own = invoice(number="2024-0007")  # vendor 1 numbers its invoices dddd-dddd
+    assert decide(own, RECORDS, page + "2024-0007   04.12.2024") == ("pay", [])  # at no label, in the vendor's shape
+    assert decide(own, RECORDS, page + "Projekt 2024-0007")[1] == ["missing:number"]  # a project number
+    assert decide(own, RECORDS, page + "Kundennummer\n2024-0007")[1] == ["missing:number"]  # under a customer label
+    assert decide(own, RECORDS, page)[1] == ["missing:number"]  # not printed at all

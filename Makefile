@@ -36,7 +36,7 @@ score: # score your train PREDICTIONS, against train's GROUND_TRUTHS; ONLY_SUBMI
 	uv run python -m utils.score "$(PREDICTIONS)" "$(GROUND_TRUTHS)" $(if $(filter true,$(ONLY_SUBMITTED)),--only-submitted)
 
 # --- Elsinore evaluation: src/evaluation, used by .claude/skills/elsinore-eval -----------------
-.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10
+.PHONY: install-ocr replay split-ids holdout eval peek errors history degrade ocr-bench test-eval reproduce reproduce-c3 reproduce-c7c reproduce-c10 reproduce-c11
 FINAL ?= submissions/final_test_ocr2.csv
 SPLIT ?= dev
 CHANGE ?=
@@ -86,6 +86,18 @@ reproduce-c10: # rebuild candidate C10 from the committed caches: the three OCR 
 	uv run python -m panky.second_opinion runs/c10_first.csv runs/c10_second.csv runs/c10_third.csv --out runs/c10_base.csv
 	uv run python -m panky.vision_codes runs/c10_base.csv runs/c10_vision.csv --out runs/reproduce_c10.csv
 	@cmp runs/reproduce_c10.csv $(C10) && echo "identical to $(C10)" && shasum -a 256 runs/reproduce_c10.csv
+
+C11 ?= submissions/candidate_c11_test.csv
+reproduce-c11: # rebuild candidate C11 from the committed caches: the four runs of C10 with the code of C11, second opinion, agreement, vision codes
+	@mkdir -p runs
+	PANKY_READER=m2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c11_first.csv
+	PANKY_READER=2 $(OFFLINE) uv run python -m panky.run --split test --out runs/c11_second.csv
+	PANKY_READER=2 PANKY_ROWS=level $(OFFLINE) uv run python -m panky.run --split test --out runs/c11_third.csv
+	PANKY_READER=q $(OFFLINE) uv run python -m panky.run --split test --out runs/c11_vision.csv
+	uv run python -m panky.second_opinion runs/c11_first.csv runs/c11_second.csv runs/c11_third.csv --out runs/c11_base.csv
+	uv run python -m panky.agreement runs/c11_base.csv runs/c11_first.csv runs/c11_second.csv runs/c11_third.csv runs/c11_vision.csv --out runs/c11_agreed.csv
+	uv run python -m panky.vision_codes runs/c11_agreed.csv runs/c11_vision.csv --out runs/reproduce_c11.csv
+	@cmp runs/reproduce_c11.csv $(C11) && echo "identical to $(C11)" && shasum -a 256 runs/reproduce_c11.csv
 
 replay: # re-decide DETAIL (a panky.run logs/*_detail.jsonl) with the current code, no model calls; OUT=runs/replay.csv; FROM=train|test|degraded for an old DETAIL
 	uv run python -m evaluation.replay "$(DETAIL)" "$(OUT)" $(if $(FROM),--split $(FROM))

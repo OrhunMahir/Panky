@@ -140,6 +140,11 @@ def vat_lines(page: str) -> tuple[list[str], list[tuple[float, float]], list[lis
     return lines, pairs, printed_vats
 
 
+# Swiss invoices may round VAT or the total to 5 centimes (up to 0.025 off). The smallest gap of a VAT fraud in
+# train is 0.16 (printed VAT vs base x rate) and 0.75 (printed VAT vs total - net): 0.03 lets none of them through.
+ROUNDING = 0.03
+
+
 def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) -> bool:
     """The VAT lines on the page do not add up. Dev, correct fields: 17 of 174 refusals, 0 of 126 to pay.
 
@@ -150,7 +155,7 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     page = page_view(text)
     lines, pairs, printed_vats = vat_lines(page)
     explained = {round(base * rate / 100, 2) for base, rate in pairs}
-    if any(all(abs(v - e) > 0.02 for v in small for e in explained) for small in printed_vats):
+    if any(all(abs(v - e) > ROUNDING for v in small for e in explained) for small in printed_vats):
         return True
     on_page = amounts(page)
     if not all(
@@ -160,7 +165,7 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     vat = round(total - subtotal, 2)
     if abs(vat) < 0.005:  # nothing added: wrong when the page prints a Swiss VAT rate
         return bool(SWISS_RATE.search(page))
-    if any(abs(a - vat) <= 0.011 for a in amounts(page, before_percent=True)):
+    if any(abs(a - vat) <= ROUNDING for a in amounts(page, before_percent=True)):
         return False
     bases, computed = [], 0.0
     for line in lines:
@@ -168,6 +173,16 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
         if len(rates) == 1 and found:
             bases.append(max(found))
             computed += round(max(found) * float(rates[0].replace(",", ".")) / 100, 2)
+    for line in page.split("\n"):
+        # a row of a VAT table ('8.1%  1'000.00  81.00'): no VAT word on the row, but one amount is the rate of another
+        rates, found = SWISS_RATE.findall(line), amounts(line)
+        if line in lines or len(rates) != 1:
+            continue
+        rate = float(rates[0].replace(",", "."))
+        rows = [(b, v) for b in found for v in found if 0 < v < b and abs(b * rate / 100 - v) <= ROUNDING]
+        if len(rows) == 1:
+            bases.append(rows[0][0])
+            computed += rows[0][1]
     if abs(computed - vat) <= 0.05:
         return False
     # mixed rates, the model took one rate's base for the net: the lines themselves add up to the total
@@ -177,7 +192,7 @@ def printed_vat_wrong(subtotal: float | None, total: float | None, text: str) ->
     candidates = sorted({a for line in lines for a in amounts(line)})
     if len(candidates) > 60:  # combinations grow as n**3; a page this long is not a VAT summary
         return False
-    return not any(abs(sum(c) - vat) <= 0.011 for k in (2, 3) for c in combinations(candidates, k))
+    return not any(abs(sum(c) - vat) <= ROUNDING for k in (2, 3) for c in combinations(candidates, k))
 
 
 def printed_invoice_numbers(text: str) -> set[str]:
@@ -479,10 +494,37 @@ def checked(x: InvoiceExtraction, text: str = "", rec: "Records | None" = None) 
             and any(abs(a * r / 100 - (total - a)) <= 0.02 for r in rates)
         }
         rows_net = nets.pop() if len(nets) == 1 else None
+    if total is not None and (mixed := net_over_rates(total, page, printed)) is not None:
+        rows_net = mixed  # PR #48: two or more VAT rates, the model read one rate's base as the net
     net_as_total = total is not None and net_read_as_total(total, page, printed)
     return Checked(
         uid, iban, total, subtotal, number, rows_net, net_as_total, unread_number, unlabelled_number
     )
+
+
+OTHER_NUMBER_LABEL = re.compile(rf"(?<![a-z0-9])(?:{NOT_NUMBER_LABEL}|projekt\w*|project\w*|projet\w*|progett\w*)(?![a-z])")
+
+
+def own_numbering(number: str, x: InvoiceExtraction, uid: str, rec: "Records", text: str) -> bool:
+    """The number fits the vendor's own numbering: the one shape of the vendor's paid invoices, or it carries the
+    year of the invoice date ('0012/2025' issued in 2025). Such a number needs no label next to it.
+
+    Why: the label test alone set aside 10 numbers on the training data (train, mildly degraded and damaged copies),
+    and all 10 were the true invoice number, printed at a label the list does not know or on a row the OCR split.
+    When a training invoice hides its number, Apertus never read another number of an invoice number's shape (8 of 8).
+    panky.agreement adds the second condition for paying: two readings have the same number."""
+    vendor = rec.by_uid.get(uid) or {}
+    shape = rec.shapes.get(vendor.get("vendor_key"))
+    year = str(x.issued_on.year) if x.issued_on else None
+    if not ((shape is not None and shape == shape_of(number)) or (year is not None and year in re.split(r"[/-]", number))):
+        return False
+    # never a number that stands with a customer, order, delivery-note or project label, on its line or the line above
+    lines = plain_lines(text)
+    value = re.compile(rf"(?<![\w/-]){re.escape(number.casefold())}(?![\w/-]|[.,]\d)")
+    printed = [at for at, line in enumerate(lines) if value.search(line)]
+    if not printed:  # a reading the page does not print is never the invoice number
+        return False
+    return not any(OTHER_NUMBER_LABEL.search(near) for at in printed for near in lines[max(at - 1, 0): at + 1])
 
 
 def read_number(
@@ -498,9 +540,15 @@ def read_number(
         return found, None, None
     if not (x.number or "").strip():
         return None, found, None
-    if found and text and not (found in printed_invoice_numbers(text) or at_invoice_label(found, text)):
+    if (
+        found
+        and text
+        and not (found in printed_invoice_numbers(text) or at_invoice_label(found, text))
+        and not own_numbering(found, x, uid, rec, text)
+    ):
         # 167 of 168 training invoices to pay print their number at an invoice-number label (the other has
-        # its header rows swapped by the OCR): elsewhere it is another number until the second look finds it
+        # its header rows swapped by the OCR). At no label, and not in the vendor's own numbering, it is
+        # another number until the second look finds it
         return None, None, found
     return found, None, None
 
@@ -536,6 +584,17 @@ def rate_rows(page: str, printed: list[float]) -> tuple[float, float, int] | Non
         for a, v in rows:
             bases, vat, found = bases + a, vat + v, found + 1
     return bases, vat, found
+
+
+def net_over_rates(total: float, page: str, printed: list[float]) -> float | None:
+    """The net of an invoice with two or more VAT rates: the rate rows' bases, when bases plus VAT
+    make the total and their sum is printed. The model tends to read one rate's base as the net (PR #48)."""
+    if (rows := rate_rows(page, printed)) is None:
+        return None
+    bases, vat, found = rows
+    if found < 2 or abs(bases + vat - total) > 0.02:
+        return None
+    return next((a for a in printed if abs(a - bases) <= 0.011), None)
 
 
 def net_read_as_total(total: float, page: str, printed: list[float]) -> bool:
