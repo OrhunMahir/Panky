@@ -178,7 +178,7 @@ test is reported only as an aggregate count. Train with the three OCR readings: 
 extraction dev 0.9987, holdout 0.9977; damaged copies 0 false pays, 8 false refusals **[measured, 5 Dec,
 `orhun/general-gates`]**.
 
-**Honest gap:** the vision model transcribed the test pages and 200 dev pages only (paid GPU runs), so the fourth
+**Honest gap:** the vision model transcribed the test pages and 200 dev invoices only (paid GPU runs), so the fourth
 reading was measured on 100 clean dev invoices and 100 mildly degraded dev copies, not on the full dev, holdout or
 the damaged copies. On its own it reads the mild copies better (0.9830 against 0.9553 for the OCR readings combined)
 and clean pages slightly worse (0.9941 against 0.9996: it "corrects" printed typos). As used in C10–C12 it may only
