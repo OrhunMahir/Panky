@@ -7,7 +7,7 @@ The notes below were written during the event; each carries its date and the num
 
 | File | What it is |
 | --- | --- |
-| [demo/](demo/) | The demo video (1 min 57 s), recorded from the site `app/web.py` |
+| [demo/](demo/) | The demo video (1 min 58 s), recorded from the site `app/web.py` |
 | [deliverables/](deliverables/) | The source of `Panky_Report.pdf` and `Panky_Pitch.pdf`: `python3 docs/deliverables/build.py B` (needs Google Chrome) |
 | [CLERKS_HANDBOOK.md](CLERKS_HANDBOOK.md) | The rules recovered from the 400 decisions, in a clerk's words |
 | [BUSINESS_VALUE.md](BUSINESS_VALUE.md) | What Panky is worth to a mid-size Swiss company, with its assumptions |

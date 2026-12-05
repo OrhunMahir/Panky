@@ -16,8 +16,8 @@ returns the fields a payment needs exactly as printed, and decides `pay` or `not
 | --- | --- |
 | Technical report, PDF (4 pages, LaTeX source in [docs/report/](docs/report/)) | [Panky_Report.pdf](Panky_Report.pdf) |
 | Technical report, full write-up | [technical_report.md](technical_report.md) |
-| Pitch deck (10 slides) | [Panky_Pitch.pdf](Panky_Pitch.pdf) |
-| Demo video (1 min 57 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
+| Pitch deck: the invoice on the clerk's desk (7 min, 10 beats; finals 5 min with `#finals`) | [panky_invoice_pitch.html](docs/deliverables/invoice_deck/panky_invoice_pitch.html) (download, open in Chrome), [Panky_Pitch_Invoice.pdf](docs/deliverables/invoice_deck/Panky_Pitch_Invoice.pdf), [speaker notes](docs/deliverables/invoice_deck/speaker_notes.md) |
+| Demo video (1 min 58 s) | [docs/demo/panky-demo.mp4](docs/demo/panky-demo.mp4) |
 | Final Kaggle submissions | **C12** (commit `27909dd`, public **1.00000**) and **C11-OCR**, the same pipeline without any vision model (public 0.99792); every upload with its commit and SHA-256 in [submissions/MANIFEST.md](submissions/MANIFEST.md) |
 | The pen test (live demo: handwriting on a printed invoice) | [eval/pen_test/](eval/pen_test/) |
 | Jury game "Be the clerk" (QR code, play on a phone) | [docs/game/](docs/game/): <https://julienlmu.github.io/panky-be-the-clerk/> |
@@ -111,7 +111,9 @@ The template's layout is kept as it is.
 | Path | What it is |
 | --- | --- |
 | `README.md`, `technical_report.md`, `challenge_description.md`, `LICENSE` | The template files: this page, the report, the challenge (unchanged), Apache-2.0 |
-| `Panky_Report.pdf`, `Panky_Pitch.pdf` | The report (LaTeX source [docs/report/](docs/report/)) and the pitch deck (source [docs/deliverables/](docs/deliverables/)) as PDF |
+| `Panky_Report.pdf` | The technical report as PDF (LaTeX source [docs/report/](docs/report/)) |
+| [docs/deliverables/invoice_deck/](docs/deliverables/invoice_deck/) | The pitch deck (HTML and PDF), its speaker notes and source |
+| `Panky_Pitch.pdf` | An earlier 10-slide deck (source [docs/deliverables/](docs/deliverables/)); the pitch we give is the invoice deck above |
 | `src/panky/` | The pipeline: OCR (`ocr.py`), Apertus (`llm.py`, `extract.py`), QR (`qr.py`), checks, decision (`decide.py`), guardrails (`guard.py`), combining the readings (`second_opinion.py`, `agreement.py`, `vision_codes.py`) |
 | `src/evaluation/` | Dev / holdout split, scoring tables, OCR benchmark, degraded copies |
 | `utils/` | The template's model of an extraction and the scoring code (unchanged) |
