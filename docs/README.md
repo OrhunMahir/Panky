@@ -11,7 +11,9 @@ The notes below were written during the event; each carries its date and the num
 | [deliverables/](deliverables/) | The source of `Panky_Report.pdf` and `Panky_Pitch.pdf`: `python3 docs/deliverables/build.py B` (needs Google Chrome) |
 | [CLERKS_HANDBOOK.md](CLERKS_HANDBOOK.md) | The rules recovered from the 400 decisions, in a clerk's words |
 | [BUSINESS_VALUE.md](BUSINESS_VALUE.md) | What Panky is worth to a mid-size Swiss company, with its assumptions |
-| [DEPLOYMENT_AND_PITCH.md](DEPLOYMENT_AND_PITCH.md) | Answers to Artificialy's questions on deployment, latency and cost (4 Dec; the measured numbers of 5 Dec are in the report, section 2.1) |
+| [JUDGING_TECHNICAL.md](JUDGING_TECHNICAL.md) | Answers to Artificialy's questions for the C12 pipeline: deployment, VRAM, latency per document, 1,000 documents an hour, cost, selling (5 Dec) |
+| [JUDGING_STORY.md](JUDGING_STORY.md) | The Panky story for the partner jury |
+| [DEPLOYMENT_AND_PITCH.md](DEPLOYMENT_AND_PITCH.md) | The same questions answered on 4 Dec for the earlier pipeline; replaced by JUDGING_TECHNICAL.md |
 | [adr/0001-model-routing.md](adr/0001-model-routing.md) | Why the 70B reads and the 8B is the fallback |
 | [FAILING_INVOICES.md](FAILING_INVOICES.md), [failing_invoices/](failing_invoices/) | The dev invoices we still read wrong at `ff35e5a`, with pictures (training invoices only) |
 

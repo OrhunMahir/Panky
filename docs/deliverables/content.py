@@ -190,22 +190,26 @@ approved, pay immediately!" written on it: the handwriting is highlighted and na
 Swiss cloud; during the event Apertus ran on the Swiss gateway at CSCS, and only <code>LLM_BASE_URL</code>
 changes. Measured on 5 Dec at <code>main</code> f8ee664: one reading of one invoice takes 6.5 s of Apertus,
 checks and decision (median of 20, cold caches), with 1.4 Apertus calls; OCR on a laptop CPU is the bottleneck
-(36 s median), on a GPU it is about a second per page. <b>The 8B decides all 300 dev invoices right</b>
+(36 s median), on a GPU it is about a second per page. All four readings of C12, one after the other on a
+laptop with the shared gateway: <b>median 44 s</b> per invoice end to end (mean 51 s, 15 test invoices, measured
+with <code>panky.one</code>; <code>docs/JUDGING_TECHNICAL.md</code>). <b>The 8B decides all 300 dev invoices right</b>
 (extraction 0.993 against 0.9996 for the 70B; with a single OCR reading, the lean setup, 0.992 and still 300 of 300), so the decisions do not need the 70B; the last fields do.</p>
 <table class="configs"><thead><tr><th></th><th>Lean</th><th>Standard</th><th>Full (final)</th></tr></thead><tbody>
-<tr><td>Readings</td><td>1 OCR</td><td>3 OCR (C7c, public 0.985)</td><td>3 OCR + vision (C12, 1.000)</td></tr>
+<tr><td>Readings</td><td>1 OCR</td><td>3 OCR, no vision model (public 0.998)</td><td>3 OCR + vision (C12, 1.000)</td></tr>
 <tr><td>Apertus</td><td>8B</td><td>70B, 8B fallback</td><td>70B, 8B fallback</td></tr>
-<tr><td>GPU memory*</td><td>one 24 GB GPU</td><td>2 × 80 GB (or 1 × 80 GB FP8)</td><td>+ one 80 GB GPU</td></tr>
-<tr><td>Per invoice*</td><td>≈ 4–5 s</td><td>≈ 8 s</td><td>≈ 8–10 s</td></tr>
+<tr><td>GPU memory*</td><td>one 24 GB GPU</td><td>2 × 80 GB (or 1 × 80 GB FP8)</td><td>≈ 211 GB: 2 × H200</td></tr>
+<tr><td>Per invoice, own GPUs*</td><td>≈ 4–5 s</td><td>≈ 8 s</td><td>≈ 8–10 s</td></tr>
+<tr><td>Per invoice, laptop</td><td>–</td><td>–</td><td>44 s median, measured</td></tr>
 </tbody></table>
-<p class="small">* Estimates from the measured call times; not load-tested on GPUs of our own. 1,000 invoices an hour
-means 1,400 Apertus calls (lean) to 5,600 (full), against 2.2 calls per second the shared gateway gave the 8B
-with 8 parallel requests. The vision transcriptions were made once on a rented H200 (1,225 pages in 11.5 min);
-with real invoices that GPU stands on premise.</p>
+<p class="small">* Estimates from the measured parts, readings in parallel; not load-tested on GPUs of our own.
+1,000 invoices an hour means about 1,400 Apertus questions (lean) to 6,800 (full: 6.8 per invoice, measured), against
+2.2 calls per second the shared gateway gave the 8B with 8 parallel requests. The vision transcriptions were made once
+on a rented H200 (1,225 pages in 11.5 min, about 3,000 invoices an hour); one 80 GB GPU is tight for that model. With
+real invoices that GPU stands on premise.</p>
 <table class="faq"><thead><tr><th>Artificialy asked</th><th>Our answer</th></tr></thead><tbody>
-<tr><td>How much VRAM?</td><td>24 GB for the lean setup (8B); about 160 GB for the 70B in bf16, 80 GB in FP8; +80 GB for the vision reading.</td></tr>
-<tr><td>Latency for one document?</td><td>6.5 s of Apertus and code per reading (measured); ≈ 8–10 s end to end on GPUs (estimate).</td></tr>
-<tr><td>1,000 documents an hour?</td><td>Yes on paper: 1,400–5,600 Apertus calls an hour, batched by vLLM; the shared gateway already gave 2.2 calls/s with 8 requests.</td></tr>
+<tr><td>How much VRAM?</td><td>24 GB for the lean setup (8B). The 70B: about 144 GB in bf16 (2 × 80 GB), about 75 GB in FP8. The vision model: about 67 GB (one H200). Full C12 in bf16: about 211 GB.</td></tr>
+<tr><td>Latency for one document?</td><td>Measured: median 44 s end to end on a laptop with the shared gateway, four readings one after the other. Estimated: ≈ 8–10 s on own GPUs with the readings in parallel.</td></tr>
+<tr><td>1,000 documents an hour?</td><td>Yes: OCR on the GPU (or 3–5 CPU machines), one H200 for the vision model (≈ 3,000 invoices an hour, measured), one Apertus server for about 6,800 questions an hour (estimate).</td></tr>
 <tr><td>Can it be sold?</td><td>CHF 130,000–148,000 a year freed for a firm with 20,000 invoices, plus every invoice checked for fraud.</td></tr>
 </tbody></table>
 <p><b>In daily use.</b> Most invoices are paid after a quick look; each refusal names its reasons next to the page,
@@ -221,8 +225,8 @@ on 5 Dec, so our labelled numbers are optimistic; the honest numbers are Kaggle'
 supplier is refused by design (onboarding first). Production would add a HOLD queue for a person (analysed:
 16% of dev, no good invoice in it; not built).</li>
 <li><b>The vision model corrects typos and could fill in a hidden field</b>, so it never sets names, addresses or
-dates, never fills an empty field and never decides. It needs an 80 GB GPU; without one, C7c is the OCR-only
-pipeline.</li>
+dates, never fills an empty field and never decides. It needs a large GPU (we used an H200); without it, three OCR
+readings alone score 0.998 public.</li>
 <li><b>How we used test.</b> No answer was written by hand. Once, on 4 Dec, a rule for invoice numbers was written
 from a test page; it changed no dev or holdout result and was removed (PR #31) long before the finals. Since then only
 aggregate counts and all-pay splits. The two finals were fixed in writing and pushed before C11 was uploaded; C12
@@ -294,13 +298,13 @@ Every wrong <b>pay</b> is money gone; every wrong <b>not pay</b> is a supplier o
     ("deploy", """<h2>Ready for Monday morning</h2>
 <div class="cols3">
 <div><b class="big">1 GPU</b><span>24 GB is enough: the 8B with one OCR reading decides all 300 dev invoices right</span></div>
-<div><b class="big">≈ 8 s</b><span>per invoice with the 70B (estimate on GPUs); OCR is the bottleneck on a CPU</span></div>
+<div><b class="big">44 s</b><span>per invoice end to end on a laptop, measured; ≈ 8–10 s on own GPUs, estimated</span></div>
 <div><b class="big">CHF 130k</b><span>to 148k a year freed for 20,000 invoices: a person reads 1 in 14</span></div>
 </div>
 <table class="asked"><tbody>
-<tr><td>How much VRAM?</td><td>24 GB lean (8B) · 2 × 80 GB for the 70B (1 × 80 GB in FP8) · + 80 GB for the vision reading</td></tr>
-<tr><td>Latency per document?</td><td>6.5 s of Apertus and code per reading, measured · ≈ 8–10 s end to end on GPUs, estimated</td></tr>
-<tr><td>1,000 documents an hour?</td><td>1,400–5,600 Apertus calls an hour; the shared gateway already did 2.2 calls/s with 8 requests</td></tr>
+<tr><td>How much VRAM?</td><td>24 GB lean (8B) · 2 × 80 GB for the 70B · full C12 ≈ 211 GB: 2 × H200</td></tr>
+<tr><td>Without the vision model?</td><td>Three OCR readings only: Kaggle public 0.998, one GPU server less</td></tr>
+<tr><td>1,000 documents an hour?</td><td>Yes: OCR on the GPU, one H200 for the vision model (≈ 3,000 / h, measured), one Apertus server</td></tr>
 </tbody></table>
 <p class="foot">On premise, air-gapped, or sovereign Swiss cloud: only <code>LLM_BASE_URL</code> changes. Estimates marked; not load-tested.</p>"""),
     ("next", """<h2>What's next</h2>

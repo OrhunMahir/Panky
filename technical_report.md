@@ -373,7 +373,8 @@ test page; it changed no dev or holdout result and was removed (PR #31, rule 6c 
 - The vision model corrects typos the answer key wants as printed, and a model that size can fill in a field an
   invoice hides. It is therefore never used for names, addresses or dates, never fills an empty field, and never
   decides; its readings alone would pay hidden-field frauds (the 4B trial did).
-- The vision reading needs a GPU with at least 80 GB; without one, `make reproduce-c7c` is the OCR-only pipeline.
+- The vision reading needs a large GPU (we used an H200 with 141 GB; one 80 GB GPU is tight); without it, `make
+  reproduce-c11-ocr` is the OCR-only pipeline (three readings, Kaggle public 0.99792, `docs/JUDGING_TECHNICAL.md`).
 
 ## 10. Reproducibility
 
