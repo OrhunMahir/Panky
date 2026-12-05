@@ -74,10 +74,11 @@ H200 (141 GB) with vLLM (one 80 GB GPU is tight); both models together need abou
 or about 110 GB in FP8 (untested). Its weights are public and self-hostable, so it fits all three architectures. **During the
 event** the transcriptions were made once on a rented Nvidia H200 on Hugging Face Jobs (1,225 pages in 11.5
 minutes): the competition invoices were uploaded to private Hugging Face repositories for this and deleted
-afterwards. The data is synthetic (CDLA-Permissive-2.0); real invoices would be transcribed on premise. Latency and throughput of the four-reading pipeline (`docs/JUDGING_TECHNICAL.md`, sections 3–5): the medium OCR is
-the bottleneck (33 s per invoice on a 12-core laptop CPU, measured); one invoice takes about 40–50 s with the OCR on
-CPU and about 15–25 s with it on the GPU; 1,000 invoices per hour need the OCR on the GPU (or about 10 CPU machines),
-one H200 for the vision model (measured about 3,000 invoices per hour) and one Apertus 70B server (estimates from
+afterwards. The data is synthetic (CDLA-Permissive-2.0); real invoices would be transcribed on premise. Latency and throughput of the four-reading pipeline (`docs/JUDGING_TECHNICAL.md`, sections 3–5): one invoice end to
+end on one laptop with live Apertus on the shared gateway and empty caches took a mean 51 s, median 44 s (15
+invoices, steps one after the other; measured), about 27–30 s with the two main readings in parallel (estimate).
+1,000 invoices per hour need the OCR on the GPU (or 3–5 CPU machines; one laptop does about 200–330 per hour), one
+H200 for the vision model (measured about 3,000 invoices per hour) and one Apertus 70B server (estimates from
 measured parts). The older "about 2.5 s per invoice" was throughput with 8 parallel requests on the single-reading
 pipeline, not the time of one document.
 

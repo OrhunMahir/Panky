@@ -16,8 +16,8 @@ measured parts or public data, assumption given).
 | What is it? | An invoice inbox that reads every supplier invoice (PDF, scan, photo; DE/FR/IT/EN), returns the payment fields and says pay or not pay with a reason a clerk can read. Apertus reads, code decides. |
 | How good? | Kaggle public **1.00000** (C12). Without any vision model (three OCR readings only): **0.99792**. A single OCR reading, 4 Dec: 0.95990. **[measured, Kaggle submissions 59374624, 59379405, PR 42]** |
 | VRAM? | Full C12 in BF16: about **211 GB** of weights (Apertus 70B about 144 GB + Qwen3-VL-32B about 67 GB): 2 × H200 or 4 × 80 GB. FP8 for both: about 110 GB (1 × H200 or 2 × 80 GB), untested by us. Without the vision model: the 70B alone. Cheapest: Apertus 8B on one 24 GB GPU. **[estimate, params × bytes; Qwen on one H200 measured]** |
-| Latency, one document? | About **15–25 s** with the OCR on the GPU, about **40–50 s** on a laptop CPU, for a typical 2-page invoice from an empty cache. The slowest part is the medium OCR (33 s per invoice on CPU, measured). **[estimate from measured parts, section 3]** |
-| 1,000 documents per hour? | **Yes**, with the OCR on the GPU (or about 10 CPU machines; one laptop does about 110 per hour), one H200 for the vision model (measured capacity about 3,000 per hour) and one Apertus 70B server. **[estimate from measured parts, section 4]** |
+| Latency, one document? | **Measured** on one laptop with live Apertus on the shared event gateway, empty caches, steps one after the other: **mean 51 s, median 44 s** (28–100 s, 15 invoices). With the two main readings side by side about **27–30 s [estimate]**; an own Apertus server shortens it further. |
+| 1,000 documents per hour? | **Yes**, with the OCR on the GPU or 3–5 laptop-class CPU machines (one laptop does about 200–330 per hour with the OCR speed settings), one H200 for the vision model (measured capacity about 3,000 per hour) and one Apertus 70B server. **[estimate from measured parts, section 4]** |
 | Cost per document? | Compute about **USD 0.01–0.02** per invoice; the vision model's share about USD 0.002 **[estimate, measured run time × list price]**. A clerk costs about CHF 9 per invoice. |
 | Can it be sold? | Yes: to Swiss AP teams, fiduciaries and ERP vendors, on premise or on Swiss sovereign cloud, about CHF 0.50–1.00 per invoice. Section 7. |
 
@@ -90,29 +90,31 @@ before use (`make eval`).
 
 | Step | Time | Source |
 |---|---|---|
-| Medium OCR (PP-OCRv6 medium, two readings per line), the base reading | **17.0 s per page, 33.2 s per invoice** | **[measured]** `docs/C12_COST.md` (branch `orhun/c12-cascade`), M3 Pro 12 cores, 20 train invoices (39 pages), empty OCR cache, models loaded first |
-| Small OCR | 1.72 s per page, 3.35 s per invoice (M3 Pro); 3.3 s per page on a 4-vCPU cloud container | **[measured]** same; cloud: `eval/time_ocr.py` on 12 red-team PDFs |
-| Small OCR, rows along the tilt | 1.61 s per page, 3.13 s per invoice | **[measured]** `docs/C12_COST.md` |
-| Qwen3-VL-32B transcription | 1,225 pages in 11.5 min on one H200 = **0.56 s per page** batched; one page alone about 12 s (about 400 output tokens at about 35 tokens/s) | **[measured]** HF Jobs run; single page **[estimate]** |
+| Medium OCR (PP-OCRv6 medium, two readings per line), the base reading | 17.0 s per page (33.2 s per invoice) as first read; **5.1 s per page** with the speed settings (`PANKY_OCR_ONE_DETECTION=1`, `PANKY_OCR_THREADS=8`, off by default), page text identical on 124 of 124 pages | **[measured]** `docs/C12_COST.md` (branch `orhun/c12-cascade`), M3 Pro 12 cores |
+| Small OCR | 1.7 s per page, 1.0 s with the speed settings (M3 Pro); 3.3 s per page on a 4-vCPU cloud container | **[measured]** same; cloud: `eval/time_ocr.py` |
+| Qwen3-VL-32B transcription | 1,225 pages in 11.5 min on one H200 = **0.56 s per page** batched; one page alone about 12 s (about 400 output tokens at about 35 tokens/s) | **[measured]** HF Jobs run; single page **[estimate]**, not measured live |
 | One Apertus 70B call | 4.7 s mean, 3.3 s median, 9.4 s p90 | **[measured]** 1,303 gateway calls, 4 Dec |
-| Apertus questions | **6.8 per invoice** for the four readings (1,369 for 200 test invoices, about 4.9k prompt characters each; 8B fallback 7 times); about 1.7 per reading, asked one after the other: about 8 s | **[measured]** `docs/C12_COST.md` |
+| Apertus questions | **6.8 per invoice** for the four readings (1,369 for 200 test invoices; 8B fallback 7 times), about 1.7 per reading | **[measured]** `docs/C12_COST.md` |
 
-### One document, end to end **[estimate from the measured parts]**
+### One document, end to end
 
-Run the medium OCR and the vision transcription side by side, then Apertus on both texts side by side (about 8 s).
-The small readings are needed only on about a quarter of invoices (cascade, section 8) and add about 3 s of OCR
-and about 8 s of Apertus there.
+**Measured** with `panky.one` (`make one FILE=invoice.pdf`: PDF in, JSON with fields, decision, reasons, readings
+used and seconds per step out) on one M3 Pro laptop, live Apertus on the shared Keera gateway, empty caches, speed
+settings on, 15 test invoices one after the other: **mean 51 s, median 44 s, fastest 28 s, slowest 100 s**.
 
-| Where the OCR runs | One invoice |
+| Step (mean) | Time |
 |---|---|
-| Laptop CPU (M3 Pro) | **about 40–50 s**, dominated by the medium OCR (33 s) |
-| GPU (the server that already hosts Qwen and Apertus; PP-OCR runs on GPU through ONNX Runtime) | **about 15–25 s** |
-| Without the vision model, OCR on CPU | same as the first row: Qwen is not on the critical path |
+| First reading: medium OCR + Apertus | 27.0 s |
+| Vision reading: Apertus only (transcription from the cache) | 18.9 s |
+| Small readings (needed by 4 of 15, cascade) | 5.1 s |
 
-Our batch scripts (`make reproduce-c12`) run each reading over the whole set one after the other; that is a batch
-layout, not a latency path. For a service the branches run in parallel per invoice.
+About 19 s of each reading is Apertus on the shared gateway (used by about 150 hackers); with the speed settings the
+OCR is no longer the largest part. Fed the 200 test PDFs, `panky.one` rebuilds the C12 file byte for byte.
 
-To measure on the final code: `evaluation.cost` and `make reproduce-c12-cascade` on branch `orhun/c12-cascade`.
+**Not measured yet:** the vision model live for one page (about 12 s **[estimate]**; `panky.vlm_client` asks a vLLM
+server at `VLM_BASE_URL`, tested against a stand-in only) and the readings in parallel. With the first and the
+vision reading side by side one invoice takes about **27–30 s** on the laptop **[estimate]**; an own Apertus server
+instead of the shared gateway shortens both.
 
 ## 4. 1,000 documents per hour
 
@@ -120,14 +122,14 @@ To measure on the final code: `evaluation.cost` and `make reproduce-c12-cascade`
 
 | Part | Work per invoice | Capacity | For 1,000 / h | Source |
 |---|---|---|---|---|
-| Medium OCR on CPU | 33 s on a 12-core laptop | about **110 invoices per hour** per laptop | about 10 such machines, **or** the OCR on the GPU server | **[measured]** time; **[estimate]** scaling |
-| Small OCR (with the cascade, 26% of invoices) | about 1.7 s on average | – | small | **[measured]** |
+| Medium OCR on CPU | about 11–17 s per invoice with the speed settings (33 s without) | about **200–330 invoices per hour** per 12-core laptop | 3–5 such machines, **or** the OCR on the GPU server | **[measured]** time; **[estimate]** scaling |
+| Small OCR (cascade: about 26% of invoices) | about 0.5 s on average | – | small | **[measured]** |
 | Qwen3-VL-32B | 2.1 pages | about **3,000 invoices per hour** on one H200 | 1 × H200, 3× headroom | **[measured]** |
 | Apertus 70B | 6.8 questions (about 4.6 with the cascade), about 1.2k tokens each | – | about 4,600–6,800 questions per hour, 1.3–1.9 per second: light load for vLLM on 2 × 80 GB (BF16) or 1 × 80 GB (FP8) | **[measured]** counts; **[estimate]** capacity |
 
-**Answer: yes**, with the OCR moved to the GPU (or about 10 CPU machines), one H200 for Qwen3-VL and one Apertus
+**Answer: yes**, with the OCR moved to the GPU (or 3–5 CPU machines), one H200 for Qwen3-VL and one Apertus
 server **[estimate]**. Reference set-up on premise: 2 × H200 (Apertus 70B and Qwen3-VL-32B in BF16, OCR on the same
-GPUs), no internet after setup. On a single laptop the pipeline does about 110 invoices per hour, enough for a
+GPUs), no internet after setup. On a single laptop the OCR handles about 200–330 invoices per hour, enough for a
 company with 20,000 invoices a year (about 80 a day) as a nightly batch.
 
 ## 5. Cost per document
@@ -136,7 +138,7 @@ company with 20,000 invoices a year (about 80 a day) as a nightly batch.
 |---|---|---|
 | Vision transcription | about **USD 0.0016** | **[measured run time × list price]** 11.5 min on one H200 at USD 5.00 per hour (HF Jobs) = USD 0.96 for 1,225 pages, 2.1 pages per invoice |
 | Apertus 70B, 4.6–6.8 questions | about USD 0.006–0.012 | **[estimate]** 2 × H100 at USD 5.72 per hour serving 500–1,000 invoices per hour |
-| OCR | about USD 0.001–0.005 | **[estimate]** on the GPU server, or 10 CPU machines at cloud list prices |
+| OCR | about USD 0.001–0.003 | **[estimate]** on the GPU server, or 3–5 CPU machines at cloud list prices |
 | **Total compute** | **about USD 0.01–0.02** | **[estimate]** |
 | Clerk by hand | about CHF 9 | 9 minutes at CHF 60 per hour (`docs/BUSINESS_VALUE.md`) |
 
@@ -230,9 +232,9 @@ refused until onboarded, by design.
 - **Cascade (branch `orhun/c12-cascade`, in progress):** run the two small-OCR readings only where they could change
   the answer (about 25–27% of invoices); the output stays byte-identical to C12 on train and test by construction.
   Apertus questions drop from 6.8 to about 4.6 per invoice **[estimate, `docs/C12_COST.md`]**; the medium OCR still runs on every invoice.
-- **Speed:** medium OCR on the GPU (the bottleneck), one-detection OCR (branch `orhun/ocr-one-detection`: small OCR
-  4.0 → 2.1 s per page, identical text on 83 dev pages **[measured, 4 Dec]**), concurrent Apertus calls, cache by
-  document hash.
+- **Speed:** readings in parallel, an own Apertus server, OCR on the GPU, cache by document hash. The OCR speed
+  settings (one detection, more threads: medium 17.0 → 5.1 s per page, identical text) are on branch
+  `orhun/c12-cascade`, off by default.
 - **Supplier onboarding:** a refusal for an unknown supplier opens a task (UID register check, IBAN confirmed by
   phone).
 
