@@ -4,6 +4,9 @@ const answer = document.querySelector(".answer");
 const button = form.querySelector("button");
 const make = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text, ...more });
 
+form.question.addEventListener("input", () => {
+  if (!form.question.value) answer.hidden = true; // the chart is shown again
+});
 for (const example of document.querySelectorAll(".examples button"))
   example.addEventListener("click", () => {
     form.question.value = example.textContent;

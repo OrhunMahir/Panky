@@ -12,13 +12,15 @@
   {{ picker(languages, language(), t('Language')) }}
 </header>
 <main class="stand" data-live>
-  {% if role() == "accountant" and (asked or to_approve) %}
-  <div class="for-you">
-    {% if asked %}<a href="/invoices?show=asked">{{ t("Questions for you: {count}", count=asked) }}</a>{% endif %}
-    {% if to_approve %}<a href="/payments">{{ t("Bank files to approve: {count}", count=to_approve) }}</a>{% endif %}
+  <div class="head">
+    <h1>{{ t("Where the invoices stand") }}</h1>
+    {% if role() == "accountant" and (asked or to_approve) %}
+    <div class="for-you">
+      {% if asked %}<a href="/invoices?show=asked">{{ t("Questions for you: {count}", count=asked) }}</a>{% endif %}
+      {% if to_approve %}<a href="/payments">{{ t("Bank files to approve: {count}", count=to_approve) }}</a>{% endif %}
+    </div>
+    {% endif %}
   </div>
-  {% endif %}
-  <h1>{{ t("Where the invoices stand") }}</h1>
   <div class="bar">
     {% for pile in piles() %}
     <section class="{{ pile.show }}" style="flex-grow: {{ pile.count }}">
@@ -28,7 +30,6 @@
       <a class="go" href="/payments">{{ icon("bank") }}{{ t("Bank files") }}</a>
       {% if sent %}<a class="also" href="/invoices?show=sent">{{ t("{count} in a bank file", count=sent) }}</a>{% endif %}
       {% elif pile.show == "unsure" %}
-      <a class="go" href="/history">{{ icon("history") }}{{ t("History") }}</a>
       {% if asked and role() == "worker" %}<a class="also" href="/invoices?show=asked">{{ t("{count} with the accountant", count=asked) }}</a>{% endif %}
       {% elif done %}
       <a class="also" href="/invoices?show=done">{{ t("{count} checked", count=done) }}</a>
@@ -69,6 +70,8 @@
       <div class="progress" hidden><progress></progress><span role="status"></span></div>
       <ul></ul>
     </section>
+  </div>
+  <div>
     {% if saved %}<p class="saved"><strong>{{ t("About {hours} hours of work saved", hours=saved.hours) }}</strong> {{ t("CHF {francs}. By hand, an invoice takes 9 minutes; here, 2.", francs=saved.francs | short_whole) }}</p>{% endif %}
     <nav class="more">
       <a class="go" href="/trick">{{ icon("trick") }}{{ t("Try to trick it") }}</a>
