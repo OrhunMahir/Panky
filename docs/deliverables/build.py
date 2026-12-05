@@ -50,6 +50,12 @@ pre.prompt { font-family: Menlo, monospace; font-size: 7.1pt; line-height: 1.45;
 pre.prompt .who { font-weight: 700; } pre.prompt i { font-family: inherit; opacity: .75; }
 figure.pen img { width: 100%; display: block; }
 .models td:nth-child(3), .models td:first-child { white-space: nowrap; }
+.steps td:nth-child(2), .steps td:nth-child(3), .steps th:nth-child(2), .steps th:nth-child(3) { text-align: right; white-space: nowrap; }
+.steps tr:last-child td { font-weight: 700; }
+.flow { margin: 4pt 0 6pt; break-inside: avoid; } .fence { position: relative; padding: 12pt 6pt 6pt; }
+.fence-label { position: absolute; top: -6pt; left: 8pt; padding: 0 4pt; font-size: 7.4pt; font-weight: 700; }
+.fsteps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4pt; }
+.f { padding: 4pt; font-size: .86em; } .f b, .f span { display: block; }
 """
 
 BASE_DECK = """
@@ -91,6 +97,10 @@ svg .val { font-size: 16px; font-weight: 700; fill: var(--ink); } svg .val.dropp
 table.asked { margin-top: .3in; } table.asked td:first-child { font-weight: 700; white-space: nowrap; width: 3.2in; }
 .end .qr { display: flex; gap: 16px; align-items: center; margin-top: 22px; } .end .qr img { width: 1.35in; height: 1.35in; }
 .end .qr span { font-size: 15px; }
+.msg { font-size: 30px; line-height: 1.25; margin: 0 0 .35in; max-width: 10.5in; }
+.slide .fence { position: relative; padding: 26px 16px 14px; margin-top: .1in; }
+.slide .fence-label { position: absolute; top: -12px; left: 18px; padding: 0 8px; font-size: 16px; font-weight: 700; }
+.slide .fence .pipeline { margin: 0; }
 """
 
 # ---------------------------------------------------------------- theme A: Elsinore (theatre, Hamlet)
@@ -163,6 +173,10 @@ B_REPORT = B_VARS + """
 .qr { top: 27mm; } .qr span { color: #444; }
 pre.prompt { background: #f4f4f4; border-left: 3pt solid var(--accent); }
 pre.prompt .who { color: var(--accent); text-transform: uppercase; font-size: 6.4pt; letter-spacing: .08em; }
+.fence { border: 1.4pt dashed var(--ink); } .fence-label { background: #fff; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.f { border-top: 2.5pt solid var(--ink); background: #f6f6f6; } .f.gpu { border-color: var(--accent); } .f.gpu b { color: var(--accent); }
+.f.human { background: var(--ink); color: #fff; }
+.steps tr:last-child td { color: var(--accent); }
 figure.pen { margin-top: 6pt; display: grid; grid-template-columns: 1.6fr 1fr; gap: 9pt; align-items: start; }
 figure.pen img { border: .6pt solid #ccc; } figure.pen figcaption { margin: 0; font-size: 8pt; opacity: 1; }
 .pentab { margin: 5pt 0; font-size: 7.8pt; } .pentab td { padding: 1.6pt 3pt; border-bottom: .5pt solid var(--rule); }
@@ -200,6 +214,9 @@ table.asked td { font-size: 18px; padding: 8px 10px; border-bottom: 1px solid va
 table.asked td:nth-child(2) { color: var(--ink) !important; font-weight: 400 !important; }
 table.asked tr:first-child td { border-top: 3px solid var(--ink); }
 .split ul li { font-size: 24px; }
+.slide .fence { border: 2.5px dashed var(--ink); } .slide .fence-label { background: #fff; color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+.msg { font-weight: 700; } .s-results .small3 b { color: var(--accent); }
+.pipeline .step { min-height: 2.9in; }
 body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); }
 .slide { background: var(--paper); font-size: 25px; }
 .slide::before { content: ""; position: absolute; top: .45in; left: .85in; width: 30px; height: 30px;
